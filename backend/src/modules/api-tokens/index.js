@@ -1,0 +1,43 @@
+const {
+  API_TOKEN_SCOPES,
+  ALL_API_TOKEN_SCOPES,
+  PHASE1_ISSUABLE_SCOPES,
+  normalizeScopes,
+  parseStoredScopes,
+  matchApiTokenScope,
+} = require('./lib/scopes')
+const {
+  API_TOKEN_PREFIX,
+  DEFAULT_TTL_DAYS,
+  MAX_TTL_DAYS,
+  isApiTokenFormat,
+  hashApiToken,
+  isMysqlDateTimeExpired,
+  ensureApiTokensTable,
+  resetTableReadyForTests,
+  createApiToken,
+  verifyApiToken,
+  revokeApiToken,
+  listApiTokens,
+} = require('./lib/store')
+
+module.exports = {
+  API_TOKEN_PREFIX,
+  DEFAULT_TTL_DAYS,
+  MAX_TTL_DAYS,
+  API_TOKEN_SCOPES,
+  ALL_API_TOKEN_SCOPES,
+  PHASE1_ISSUABLE_SCOPES,
+  normalizeScopes,
+  parseStoredScopes,
+  matchApiTokenScope,
+  isApiTokenFormat,
+  hashApiToken,
+  isMysqlDateTimeExpired,
+  ensureApiTokensTable,
+  resetTableReadyForTests,
+  createApiToken,
+  verifyApiToken,
+  revokeApiToken,
+  listApiTokens,
+}

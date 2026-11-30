@@ -5,6 +5,7 @@ const { ROLE_GROUPS } = require('../permissions/roles')
 const { hasAnyPermission } = require('../permissions/store')
 const { forbidden, unauthorized } = require('../utils/http-error')
 const { ensureUserLoginColumns } = require('../modules/users/schema')
+const { isApiTokenFormat, verifyApiToken, matchApiTokenScope } = require('../modules/api-tokens')
 
 function cookieToken(req) {
   const cookieHeader = req.get('cookie') || ''
@@ -26,7 +27,23 @@ function requiresOnboarding(user) {
 async function authenticate(req, res, next) {
   try {
     const header = req.get('authorization') || ''
-    const bearerToken = header.startsWith('Bearer ') ? header.slice(7) : ''
+    const bearerToken = header.startsWith('Bearer ') ? header.slice(7).trim() : ''
+
+    if (bearerToken && isApiTokenFormat(bearerToken)) {
+      const { user, apiToken } = await verifyApiToken(bearerToken)
+      req.user = user
+      req.authType = 'api_token'
+      req.apiToken = apiToken
+
+      const scopeCheck = matchApiTokenScope(req.method, req.originalUrl || `${req.baseUrl || ''}${req.path || ''}`, apiToken.scopes)
+      if (!scopeCheck.allowed) {
+        throw forbidden(scopeCheck.reason)
+      }
+
+      next()
+      return
+    }
+
     const token = bearerToken || cookieToken(req)
 
     if (!token) {
@@ -49,6 +66,7 @@ async function authenticate(req, res, next) {
     }
 
     req.user = user
+    req.authType = 'session'
     next()
   } catch (error) {
     if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
@@ -57,6 +75,21 @@ async function authenticate(req, res, next) {
     }
 
     next(error)
+  }
+}
+
+function requireApiScope(...requiredScopes) {
+  return (req, res, next) => {
+    if (req.authType !== 'api_token') {
+      next()
+      return
+    }
+    const granted = new Set(req.apiToken?.scopes || [])
+    if (requiredScopes.some((scope) => granted.has(scope))) {
+      next()
+      return
+    }
+    next(forbidden(`API 令牌缺少所需权限范围：${requiredScopes.join(' 或 ')}`))
   }
 }
 
@@ -117,6 +150,7 @@ function requireEngineerOnboardingComplete(req, res, next) {
 
 module.exports = {
   authenticate,
+  requireApiScope,
   requireRoles,
   requirePermission,
   requireEngineerOnboardingComplete,
