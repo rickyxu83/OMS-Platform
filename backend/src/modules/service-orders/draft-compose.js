@@ -257,6 +257,26 @@ function computeMissingFields(payload) {
   ) {
     missing.push({ field: 'customerSignatureFileId', label: '客户手写签名（现场签字或切电子签）' })
   }
+
+  const modules = Array.isArray(payload.serviceModules) ? payload.serviceModules : []
+  const parts = Array.isArray(payload.parts) ? payload.parts : []
+  if (modules.includes('replacement')) {
+    const replacementParts = parts.filter((part) => (part?.actionType || 'replacement') === 'replacement')
+    const hasValidPart = replacementParts.some((part) => String(part?.partName || '').trim() && Number(part?.quantity || 0) > 0)
+    if (!hasValidPart) {
+      missing.push({ field: 'parts', label: '备件更换明细（partName 备件名称、partNo 料号、quantity 数量）' })
+    } else {
+      const missingDevicePart = replacementParts.some((part) => {
+        if (part?.deviceInputMode === 'new') {
+          return !String(part?.newDeviceModel || '').trim() || !String(part?.newDeviceSerialNo || '').trim()
+        }
+        return !String(part?.deviceId || '').trim() && !String(payload.deviceId || '').trim()
+      })
+      if (missingDevicePart) {
+        missing.push({ field: 'parts[].deviceId', label: '备件更换关联设备（现有设备 deviceId，或新设备 newDeviceModel + newDeviceSerialNo）' })
+      }
+    }
+  }
   return missing
 }
 
@@ -687,6 +707,17 @@ async function composeSelfReportDraft(req, res) {
       }
     }
 
+    if (Array.isArray(basePayload.parts) && basePayload.parts.length) {
+      const deviceIds = new Set(customerDevices.map((d) => Number(d.id)))
+      const foreignPartDeviceIds = basePayload.parts
+        .filter((part) => part.deviceInputMode !== 'new' && Number(part.deviceId || 0) > 0)
+        .map((part) => Number(part.deviceId))
+        .filter((id) => !deviceIds.has(id))
+      if (foreignPartDeviceIds.length) {
+        throw badRequest(`备件关联设备 ID 不属于当前客户：${[...new Set(foreignPartDeviceIds)].join(', ')}`)
+      }
+    }
+
     if (serviceMode === 'onsite' && body.reuseCustomerSignature !== false && !basePayload.customerSignatureFileId) {
       reusedCustomerSignature = await findReusableCustomerSignature(req.user, resolvedCustomer.id, basePayload.customerConfirmName || basePayload.contactName)
       if (reusedCustomerSignature.matched) {
@@ -706,10 +737,14 @@ async function composeSelfReportDraft(req, res) {
     warnings.push('未填写返回时间（returnAt），可按需补充')
   }
   if (basePayload.serviceModules.includes('replacement') && (!basePayload.parts || !basePayload.parts.length)) {
-    warnings.push('已勾选备件更换模块，建议补充备件明细（parts）')
+    warnings.push('已勾选备件更换模块，请补充备件明细（parts：partName、partNo、quantity、unit 及关联设备 deviceId）')
   }
+  const modulesSupportTargetDevice = basePayload.serviceModules.includes('repair')
+    || (serviceMode === 'office' && basePayload.serviceModules.includes('office_materials'))
   if (
     serviceMode !== 'office'
+    && modulesSupportTargetDevice
+    && !basePayload.serviceModules.includes('replacement')
     && customerDevices.length > 0
     && (!basePayload.targetDeviceIds || !basePayload.targetDeviceIds.length)
   ) {

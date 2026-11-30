@@ -225,6 +225,52 @@ function mockRes() {
     assert.equal(out2.reusedCustomerSignature.matched, true)
     assert.match(out2.draftUrl, /^https:\/\/oms\.example\.test\/admin\/service-report\/new\?mode=onsite&draft=1&draftKey=/)
     assert.equal(out2.customerDevices.length, 1)
+    // 纯巡检模块不应发出「目标设备可关联」的误导提醒
+    assert.equal(out2.warnings.some((w) => /已登记设备/.test(w)), false)
+
+    // 3d. 备件更换模块：未填备件 → missingFields 提示缺 parts；填了硬盘+PN 但未绑设备 → 提示缺 parts[].deviceId；补上 deviceId → readyForSubmit=true
+    const resPartMissing = mockRes()
+    await composer.composeSelfReportDraft(
+      {
+        user: { id: 4, role: 'engineer' },
+        protocol: 'https',
+        get: () => 'oms.example.test',
+        body: {
+          customerId: 5,
+          serviceMode: 'onsite',
+          serviceModules: ['replacement'],
+          issueDescription: '更换故障硬盘（PN 270-301）',
+          workContent: '现场更换故障硬盘。',
+          departureAt: '2026-11-30 09:00',
+          actualStartAt: '2026-11-30 10:00',
+          actualEndAt: '2026-11-30 11:30',
+          returnAt: '2026-11-30 12:30',
+          result: 'resolved',
+          parts: [{ actionType: 'replacement', partName: '硬盘', partNo: '270-301', quantity: 1, unit: '块' }],
+        },
+      },
+      resPartMissing,
+    )
+    assert.equal(resPartMissing.state.body.readyForSubmit, false)
+    assert.ok(resPartMissing.state.body.missingFields.some((f) => f.field === 'parts[].deviceId'))
+
+    const resPartOk = mockRes()
+    await composer.composeSelfReportDraft(
+      {
+        user: { id: 4, role: 'engineer' },
+        protocol: 'https',
+        get: () => 'oms.example.test',
+        body: {
+          draftKey: resPartMissing.state.body.draftKey,
+          parts: [{ actionType: 'replacement', partName: '硬盘', partNo: '270-301', quantity: 1, unit: '块', deviceId: 88 }],
+        },
+      },
+      resPartOk,
+    )
+    assert.equal(resPartOk.state.body.readyForSubmit, true)
+    assert.deepEqual(resPartOk.state.body.missingFields, [])
+    assert.equal(resPartOk.state.body.item.payload.parts[0].partNo, '270-301')
+    assert.equal(resPartOk.state.body.item.payload.parts[0].deviceId, '88')
 
     // 3c. 按 draftKey 增量补齐设备与返程时间，保留原有标题与工作内容
     const res3 = mockRes()
