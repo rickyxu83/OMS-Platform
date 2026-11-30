@@ -272,6 +272,82 @@ function mockRes() {
     assert.equal(resPartOk.state.body.item.payload.parts[0].partNo, '270-301')
     assert.equal(resPartOk.state.body.item.payload.parts[0].deviceId, '88')
 
+    // 3e. 现场安装模块：installDevices + installation 硬件部件
+    const resInstall = mockRes()
+    await composer.composeSelfReportDraft(
+      {
+        user: { id: 4, role: 'engineer' },
+        protocol: 'https',
+        get: () => 'oms.example.test',
+        body: {
+          customerId: 5,
+          serviceMode: 'onsite',
+          serviceModules: ['install'],
+          issueDescription: '新购服务器安装与内存扩容',
+          workContent: '完成新服务器上架并安装 2 根 64G 内存。',
+          departureAt: '2026-12-01 09:00',
+          actualStartAt: '2026-12-01 10:00',
+          actualEndAt: '2026-12-01 14:00',
+          returnAt: '2026-12-01 15:00',
+          result: 'resolved',
+          installDevices: [{ id: 'inst-1', inputMode: 'manual', model: 'HPE DL380 Gen11', pn: 'P52534-AA1', serialNo: 'SN001' }],
+          parts: [{ actionType: 'installation', installDeviceDraftId: 'inst-1', partName: '64G 内存', partNo: 'P43331-B21', quantity: 2, unit: '根' }],
+        },
+      },
+      resInstall,
+    )
+    assert.equal(resInstall.state.body.readyForSubmit, true)
+    assert.deepEqual(resInstall.state.body.missingFields, [])
+    assert.equal(resInstall.state.body.item.payload.installDevices[0].model, 'HPE DL380 Gen11')
+    assert.equal(resInstall.state.body.item.payload.parts[0].installDeviceDraftId, 'inst-1')
+
+    // 3f. 远程换件模块：timesheetCategory 自动推导为「协调」，无需签名
+    const resRemote = mockRes()
+    await composer.composeSelfReportDraft(
+      {
+        user: { id: 4, role: 'engineer' },
+        protocol: 'https',
+        get: () => 'oms.example.test',
+        body: {
+          customerId: 5,
+          serviceMode: 'remote',
+          serviceModules: ['replacement'],
+          issueDescription: '远程协助更换故障硬盘',
+          workContent: '远程指导客户更换槽位 0 硬盘。',
+          actualStartAt: '2026-12-01 14:00',
+          actualEndAt: '2026-12-01 15:00',
+          result: 'resolved',
+          parts: [{ actionType: 'replacement', partName: '硬盘', partNo: '270-301', quantity: 1, unit: '块', deviceId: 88 }],
+        },
+      },
+      resRemote,
+    )
+    assert.equal(resRemote.state.body.readyForSubmit, true)
+    assert.equal(resRemote.state.body.item.payload.timesheetCategory, '协调')
+
+    // 3g. 内勤方案模块：可选绑定客户、无 result/签名要求
+    const resOffice = mockRes()
+    await composer.composeSelfReportDraft(
+      {
+        user: { id: 4, role: 'engineer' },
+        protocol: 'https',
+        get: () => 'oms.example.test',
+        body: {
+          serviceMode: 'office',
+          serviceModules: ['office_materials'],
+          customerId: 5,
+          issueDescription: '编写客户扩容方案',
+          workContent: '完成方案文档输出。',
+          actualStartAt: '2026-12-01 15:00',
+          actualEndAt: '2026-12-01 17:00',
+        },
+      },
+      resOffice,
+    )
+    assert.equal(resOffice.state.body.readyForSubmit, true)
+    assert.equal(resOffice.state.body.item.payload.timesheetCategory, '方案与资料')
+    assert.equal(resOffice.state.body.item.payload.customerId, '5')
+
     // 3c. 按 draftKey 增量补齐设备与返程时间，保留原有标题与工作内容
     const res3 = mockRes()
     await composer.composeSelfReportDraft(

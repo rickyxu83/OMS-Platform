@@ -111,7 +111,7 @@ function deriveTimesheetCategory(mode, modules, explicitCategory) {
   if (explicitCategory !== undefined && String(explicitCategory || '').trim()) {
     return String(explicitCategory).trim()
   }
-  if (mode === 'remote') return '排障'
+  if (mode === 'remote') return modules.includes('replacement') ? '协调' : '排障'
   if (mode === 'office') return modules.includes('office_materials') ? '方案与资料' : '内部支持'
   return ''
 }
@@ -153,10 +153,33 @@ function normalizePartsInput(rawParts) {
       unit: String(part?.unit || '个').trim(),
       remark: String(part?.remark || '').trim(),
       deviceInputMode: part?.deviceInputMode === 'new' ? 'new' : 'existing',
+      newDeviceRefDraftId: String(part?.newDeviceRefDraftId || '').trim(),
       newDeviceName: String(part?.newDeviceName || '').trim(),
       newDeviceModel: String(part?.newDeviceModel || '').trim(),
       newDeviceSerialNo: String(part?.newDeviceSerialNo || '').trim(),
       newDeviceRemark: String(part?.newDeviceRemark || '').trim(),
+    }
+  })
+}
+
+function normalizeDeviceRowsInput(rawRows, { prefix, fieldName }) {
+  if (rawRows === undefined) return undefined
+  if (!Array.isArray(rawRows)) {
+    throw badRequest(`${fieldName} 必须为数组`)
+  }
+  return rawRows.map((row, index) => {
+    const hasDeviceId = Boolean(row?.deviceId && Number(row.deviceId) > 0)
+    const inputMode = row?.inputMode === 'existing' || (row?.inputMode !== 'manual' && hasDeviceId)
+      ? 'existing'
+      : 'manual'
+    return {
+      id: String(row?.id || `${prefix}-${Date.now()}-${index}`).trim(),
+      inputMode,
+      deviceId: inputMode === 'existing' && row?.deviceId ? String(row.deviceId).trim() : '',
+      model: String(row?.model || '').trim(),
+      pn: String(row?.pn || '').trim(),
+      serialNo: String(row?.serialNo || '').trim(),
+      remark: String(row?.remark || '').trim(),
     }
   })
 }
@@ -260,7 +283,33 @@ function computeMissingFields(payload) {
 
   const modules = Array.isArray(payload.serviceModules) ? payload.serviceModules : []
   const parts = Array.isArray(payload.parts) ? payload.parts : []
-  if (modules.includes('replacement')) {
+  const installDevices = Array.isArray(payload.installDevices) ? payload.installDevices : []
+  const targetDevices = Array.isArray(payload.targetDevices) ? payload.targetDevices : []
+  const isInstall = mode === 'onsite' && modules.includes('install')
+  const hasReplacement = modules.includes('replacement')
+  const showTargetDevices = ((mode === 'onsite' && modules.includes('repair')) || (mode === 'remote' && modules.includes('repair'))) && !hasReplacement
+
+  if (isInstall) {
+    const activeInstalls = installDevices.filter((d) => d && (d.deviceId || d.model || d.pn || d.serialNo || d.remark))
+    const incompleteInstall = activeInstalls.some((d) => (d.inputMode === 'existing' ? !String(d.deviceId || '').trim() : !String(d.model || '').trim()))
+    if (incompleteInstall) {
+      missing.push({ field: 'installDevices', label: '安装设备明细（已有设备须填 deviceId，新设备须填 model 型号）' })
+    }
+  }
+
+  if (showTargetDevices) {
+    const activeTargets = targetDevices.filter((d) => d && (d.deviceId || d.model || d.pn || d.serialNo || d.remark))
+    const incompleteTarget = activeTargets.some((d) => (
+      d.inputMode === 'existing'
+        ? !String(d.deviceId || '').trim()
+        : (!String(d.model || '').trim() || !String(d.serialNo || '').trim())
+    ))
+    if (incompleteTarget) {
+      missing.push({ field: 'targetDevices', label: '目标设备明细（已有设备须填 deviceId，手动登记须填 model 型号与 serialNo 序列号）' })
+    }
+  }
+
+  if (hasReplacement) {
     const replacementParts = parts.filter((part) => (part?.actionType || 'replacement') === 'replacement')
     const hasValidPart = replacementParts.some((part) => String(part?.partName || '').trim() && Number(part?.quantity || 0) > 0)
     if (!hasValidPart) {
@@ -268,6 +317,7 @@ function computeMissingFields(payload) {
     } else {
       const missingDevicePart = replacementParts.some((part) => {
         if (part?.deviceInputMode === 'new') {
+          if (String(part?.newDeviceRefDraftId || '').trim()) return false
           return !String(part?.newDeviceModel || '').trim() || !String(part?.newDeviceSerialNo || '').trim()
         }
         return !String(part?.deviceId || '').trim() && !String(payload.deviceId || '').trim()
@@ -275,6 +325,20 @@ function computeMissingFields(payload) {
       if (missingDevicePart) {
         missing.push({ field: 'parts[].deviceId', label: '备件更换关联设备（现有设备 deviceId，或新设备 newDeviceModel + newDeviceSerialNo）' })
       }
+    }
+  }
+  const activeInstallParts = parts.filter((part) => part?.actionType === 'installation' && (part?.partName || part?.partNo || part?.remark))
+  if (activeInstallParts.length) {
+    const invalidInstallPart = activeInstallParts.some((part) => {
+      if (!String(part?.partName || '').trim() || Number(part?.quantity || 0) <= 0) return true
+      const linkedInstall = isInstall && part?.installDeviceDraftId
+        ? installDevices.find((d) => d.id === part.installDeviceDraftId && (d.inputMode === 'existing' ? d.deviceId : d.model))
+        : null
+      const newDeviceReady = part?.deviceInputMode === 'new' && (Boolean(part?.newDeviceRefDraftId) || (Boolean(part?.newDeviceModel) && Boolean(part?.newDeviceSerialNo)))
+      return !String(part?.deviceId || '').trim() && !linkedInstall && !newDeviceReady
+    })
+    if (invalidInstallPart) {
+      missing.push({ field: 'parts', label: '硬件部件安装明细（partName、quantity 及关联设备）' })
     }
   }
   return missing
@@ -576,13 +640,29 @@ async function composeSelfReportDraft(req, res) {
   if (normalizedParts !== undefined) {
     basePayload.parts = normalizedParts
   }
+  const normalizedInstallDevices = normalizeDeviceRowsInput(body.installDevices, { prefix: 'install', fieldName: 'installDevices' })
+  if (normalizedInstallDevices !== undefined) {
+    basePayload.installDevices = normalizedInstallDevices
+  }
+  const normalizedTargetDevices = normalizeDeviceRowsInput(body.targetDevices, { prefix: 'target', fieldName: 'targetDevices' })
+  if (normalizedTargetDevices !== undefined) {
+    basePayload.targetDevices = normalizedTargetDevices
+    basePayload.targetDeviceIds = normalizedTargetDevices
+      .filter((row) => row.inputMode === 'existing' && row.deviceId)
+      .map((row) => String(row.deviceId))
+  }
+  if (Array.isArray(body.engineerIds) && body.engineerIds.length) {
+    const ids = [...new Set(body.engineerIds.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))].map(String)
+    if (ids.length) basePayload.engineerIds = ids
+  }
 
-  // 解析客户：精确 customerId 优先；若仅传 customerKeyword 则走精确+拼音兜底，重名或同音命中均先返回候选确认
+  // 解析客户：精确 customerId 优先；若仅传 customerKeyword 则走精确+拼音兜底，重名或同音命中均先返回候选确认。
+  // office 模式客户为可选：若显式传了 customerId/customerKeyword（如给某客户写方案）也一并解析绑定。
   let resolvedCustomer = null
   const requestedCustomerId = Number(body.customerId || 0) || (body.customerKeyword ? 0 : Number(basePayload.customerId || 0))
   const customerKeyword = String(body.customerKeyword || '').trim()
 
-  if (serviceMode !== 'office') {
+  if (serviceMode !== 'office' || requestedCustomerId > 0 || customerKeyword) {
     if (requestedCustomerId > 0) {
       resolvedCustomer = await loadCustomerById(req.user, requestedCustomerId)
       if (!resolvedCustomer) {
@@ -705,6 +785,46 @@ async function composeSelfReportDraft(req, res) {
         basePayload.deviceSerialNo = primary.serialNo
         basePayload.deviceRemark = primary.remark
       }
+    }
+
+    if (Array.isArray(basePayload.installDevices) && basePayload.installDevices.length) {
+      const deviceMap = new Map(customerDevices.map((d) => [Number(d.id), d]))
+      const foreignInstallIds = basePayload.installDevices
+        .filter((d) => d.inputMode === 'existing' && Number(d.deviceId || 0) > 0)
+        .map((d) => Number(d.deviceId))
+        .filter((id) => !deviceMap.has(id))
+      if (foreignInstallIds.length) {
+        throw badRequest(`安装设备 ID 不属于当前客户：${[...new Set(foreignInstallIds)].join(', ')}`)
+      }
+      basePayload.installDevices = basePayload.installDevices.map((d) => {
+        if (d.inputMode === 'existing' && Number(d.deviceId || 0) > 0) {
+          const matched = deviceMap.get(Number(d.deviceId))
+          return matched
+            ? { ...d, deviceId: String(matched.id), model: d.model || matched.model, pn: d.pn || matched.pn, serialNo: d.serialNo || matched.serialNo }
+            : d
+        }
+        return d
+      })
+    }
+
+    if (Array.isArray(basePayload.targetDevices) && basePayload.targetDevices.length && body.targetDeviceIds === undefined) {
+      const deviceMap = new Map(customerDevices.map((d) => [Number(d.id), d]))
+      const foreignTargetIds = basePayload.targetDevices
+        .filter((d) => d.inputMode === 'existing' && Number(d.deviceId || 0) > 0)
+        .map((d) => Number(d.deviceId))
+        .filter((id) => !deviceMap.has(id))
+      if (foreignTargetIds.length) {
+        throw badRequest(`目标设备 ID 不属于当前客户：${[...new Set(foreignTargetIds)].join(', ')}`)
+      }
+      basePayload.targetDevices = basePayload.targetDevices.map((d) => {
+        if (d.inputMode === 'existing' && Number(d.deviceId || 0) > 0) {
+          const matched = deviceMap.get(Number(d.deviceId))
+          return matched
+            ? { ...d, deviceId: String(matched.id), model: d.model || matched.model, pn: d.pn || matched.pn, serialNo: d.serialNo || matched.serialNo }
+            : d
+        }
+        return d
+      })
     }
 
     if (Array.isArray(basePayload.parts) && basePayload.parts.length) {
