@@ -49,6 +49,8 @@ const env = {
   host: process.env.HOST || '127.0.0.1',
   jwtSecret,
   sessionCookieName: process.env.SESSION_COOKIE_NAME || 'oms_platform_token',
+  // 管理端前端基础路径（如测试服 /admin，生产留空），用于 API 合成草稿直达链接
+  adminBasePath: String(process.env.ADMIN_BASE_PATH || '').trim().replace(/\/+$/, ''),
   // 陌生设备识别的长效设备标记 Cookie（002-login-security 新设备登录提醒）
   deviceCookieName: process.env.DEVICE_COOKIE_NAME || 'oms_device_id',
   sessionCookieDomain: process.env.SESSION_COOKIE_DOMAIN || '',

@@ -68,6 +68,11 @@ const API_SCOPE_RULES = Object.freeze([
     anyOf: [API_TOKEN_SCOPES.ORDERS_DRAFT],
   },
   {
+    method: 'POST',
+    pattern: /^\/api\/v1\/service-orders\/draft\/compose$/,
+    anyOf: [API_TOKEN_SCOPES.ORDERS_DRAFT],
+  },
+  {
     method: 'DELETE',
     pattern: /^\/api\/v1\/service-orders\/draft\/self-report$/,
     anyOf: [API_TOKEN_SCOPES.ORDERS_DRAFT],

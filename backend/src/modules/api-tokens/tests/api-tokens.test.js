@@ -126,8 +126,10 @@ function runMiddleware(middleware, req) {
     assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/service-orders/customer-signature/latest?customerId=5', readOnly).allowed, true)
     assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/service-orders/draft/self-report?all=1', readOnly).allowed, true)
     assert.equal(apiTokens.matchApiTokenScope('PUT', '/api/v1/service-orders/draft/self-report', readOnly).allowed, false)
+    assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/service-orders/draft/compose', readOnly).allowed, false)
 
     assert.equal(apiTokens.matchApiTokenScope('PUT', '/api/v1/service-orders/draft/self-report', readDraft).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/service-orders/draft/compose', readDraft).allowed, true)
     assert.equal(apiTokens.matchApiTokenScope('DELETE', '/api/v1/service-orders/draft/self-report?draftKey=abc', readDraft).allowed, true)
     // 核心红线：草稿令牌绝不能调自报提交/编辑/删除/其他模块
     const submitDeny = apiTokens.matchApiTokenScope('POST', '/api/v1/service-orders/self-report', readDraft)
