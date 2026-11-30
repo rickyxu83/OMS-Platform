@@ -357,9 +357,9 @@ async function loadCustomerContacts(customerId, engineerId) {
             ccu.last_used_at AS engineer_last_used_at
      FROM customer_contacts cc
      LEFT JOIN customer_contact_usage ccu
-       ON ccu.contact_id = cc.id AND ccu.engineer_id = :engineerId
+       ON ccu.customer_contact_id = cc.id AND ccu.engineer_id = :engineerId
      WHERE cc.customer_id = :customerId
-     ORDER BY COALESCE(ccu.use_count, 0) DESC, ccu.last_used_at DESC, cc.use_count DESC, cc.last_used_at DESC, cc.id ASC`,
+     ORDER BY ccu.last_used_at DESC, COALESCE(ccu.use_count, 0) DESC, cc.use_count DESC, cc.last_used_at DESC, cc.id ASC`,
     { customerId: Number(customerId), engineerId: Number(engineerId) },
   )
   return rows.map((row) => ({
