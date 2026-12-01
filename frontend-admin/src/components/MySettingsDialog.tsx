@@ -103,11 +103,18 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
   const [newTokenTtlDays, setNewTokenTtlDays] = useState("90");
   const [createdTokenPlain, setCreatedTokenPlain] = useState("");
   const [confirmRevokeTokenId, setConfirmRevokeTokenId] = useState<number | null>(null);
+  const [showInactiveTokens, setShowInactiveTokens] = useState(false);
 
   const API_TOKEN_SCOPE_LABELS: Record<string, string> = {
     "orders:read": "只读（查客户/设备/工单）",
     "orders:draft": "保存草稿",
   };
+
+  function apiTokenExpiryLabel(expiresAt?: string) {
+    if (!expiresAt) return "-";
+    if (String(expiresAt).startsWith("9999")) return "永不过期";
+    return formatDateTime(expiresAt) || "-";
+  }
 
   const workspaces = useMemo(() => (
     Array.isArray(user?.availableWorkspaces) ? user.availableWorkspaces : []
@@ -247,7 +254,7 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
       const data = await api.post("/api-tokens/mine", {
         name,
         scopes: newTokenScopes,
-        ttlDays: Number(newTokenTtlDays) || 90,
+        ttlDays: newTokenTtlDays === "never" ? "never" : (Number(newTokenTtlDays) || 90),
       });
       setCreatedTokenPlain(String(data?.token?.plainToken || ""));
       setNewTokenName("");
@@ -702,7 +709,7 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
               </div>
               {apiTokens.length ? (
                 <div className="space-y-2">
-                  {apiTokens.map((item) => (
+                  {(showInactiveTokens ? apiTokens : apiTokens.filter((item) => item.status === "active")).map((item) => (
                     <div key={item.id} className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${item.status === "active" ? "bg-slate-50/60" : "bg-slate-50/30 opacity-60"}`}>
                       <KeyRound className="h-4 w-4 shrink-0 text-primary" />
                       <div className="min-w-0 flex-1">
@@ -716,7 +723,7 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
                           {item.tokenPrefix}… · {item.scopes.map((scope) => API_TOKEN_SCOPE_LABELS[scope] || scope).join("、")}
                         </div>
                         <div className="text-xs text-muted-foreground">
-                          创建于 {formatDateTime(item.createdAt) || "-"} · 到期 {formatDateTime(item.expiresAt) || "-"}
+                          创建于 {formatDateTime(item.createdAt) || "-"} · 到期 {apiTokenExpiryLabel(item.expiresAt)}
                           {item.lastUsedAt ? ` · 最近使用 ${formatDateTime(item.lastUsedAt)}` : ""}
                         </div>
                       </div>
@@ -738,6 +745,13 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
                       ) : null}
                     </div>
                   ))}
+                  {apiTokens.some((item) => item.status !== "active") ? (
+                    <Button variant="ghost" size="sm" className="h-7 w-full text-xs text-muted-foreground" onClick={() => setShowInactiveTokens((prev) => !prev)}>
+                      {showInactiveTokens
+                        ? "收起已失效令牌"
+                        : `展开已失效令牌（${apiTokens.filter((item) => item.status !== "active").length}）`}
+                    </Button>
+                  ) : null}
                 </div>
               ) : (
                 <p className="text-xs text-muted-foreground">还没有生成过令牌。</p>
@@ -787,10 +801,12 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
                       <SelectItem value="90">90 天</SelectItem>
                       <SelectItem value="180">180 天</SelectItem>
                       <SelectItem value="365">365 天</SelectItem>
+                      <SelectItem value="never">永不过期</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
               </div>
+              <p className="text-xs text-muted-foreground">「永不过期」请谨慎使用：令牌泄露后长期有效，建议优先选择有限期并定期更换。</p>
               <div className="flex justify-end">
                 <Button variant="outline" onClick={createApiToken} disabled={apiTokenBusy}>
                   {apiTokenBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
