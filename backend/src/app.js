@@ -10,6 +10,7 @@ const { errorHandler, notFoundHandler } = require('./middleware/error-handler')
 const { simplifyInput } = require('./middleware/simplify-input')
 
 const authRoutes = require('./modules/auth/routes')
+const apiTokenRoutes = require('./modules/api-tokens/routes')
 const announcementRoutes = require('./modules/announcements/routes')
 const attendanceRoutes = require('./modules/attendance/routes')
 const auditLogRoutes = require('./modules/audit-logs/routes')
@@ -89,6 +90,7 @@ pool
   })
 
 app.use('/api/v1/auth', authRoutes)
+app.use('/api/v1/api-tokens', auditLogger, authenticate, apiTokenRoutes)
 app.use('/api/v1/customer-signature-requests', customerSignatureRequestRoutes)
 if (!env.featureModulesDisabled.has('user-signature')) app.use('/api/v1/user-signature', userSignatureRequestRoutes)
 app.use('/api/v1/announcements', auditLogger, authenticate, announcementRoutes)
