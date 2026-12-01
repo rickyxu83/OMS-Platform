@@ -2,6 +2,12 @@ const fs = require('fs')
 const { query, transaction } = require('../../config/db')
 const { badRequest, forbidden, notFound } = require('../../utils/http-error')
 const { customerNameKey, toSimplified, toTraditional } = require('../../utils/chinese')
+const {
+  hasChinese,
+  pinyinSyllables,
+  customerMatchesTextKeyword,
+  customerMatchesPinyinKeyword,
+} = require('../../utils/pinyin-search')
 const { normalizePhoneNumber } = require('../../utils/phone')
 const {
   assertSalesCanAccessSalesperson,
@@ -19,49 +25,13 @@ const SALES_DELIVERY_ADDRESS_ROLES = new Set(['admin', 'assistant', 'operations_
 let ensureCustomerColumnsPromise = null
 let ensureCustomerContactEmailColumnPromise = null
 let ensureCustomerProfileTablesPromise = null
-let pinyinFn = null
-
-try {
-  pinyinFn = require('pinyin-pro').pinyin
-} catch {
-  pinyinFn = null
-}
 
 function deviceDisplaySql(alias = 'd') {
   return `COALESCE(NULLIF(CONCAT_WS(' / ', NULLIF(${alias}.model, ''), NULLIF(${alias}.serial_no, '')), ''), NULLIF(${alias}.name, ''), '-')`
 }
 
-function searchTextVariants(value) {
-  const text = String(value ?? '').trim()
-  if (!text) return []
-  return [...new Set([text, toSimplified(text), toTraditional(text), toTraditional(toSimplified(text)), toSimplified(toTraditional(text))]
-    .map((item) => String(item || '').toLowerCase().replace(/\s+/g, '').trim())
-    .filter(Boolean))]
-}
-
-function matchesSearchText(value, keyword) {
-  const keywordVariants = searchTextVariants(keyword)
-  if (!keywordVariants.length) return true
-  const valueVariants = searchTextVariants(value)
-  return valueVariants.some((valueVariant) => keywordVariants.some((keywordVariant) => (
-    valueVariant.includes(keywordVariant) || keywordVariant.includes(valueVariant)
-  )))
-}
-
 function customerMatchesKeyword(row, keyword) {
-  if (!String(keyword || '').trim()) return true
-  return [
-    row.name,
-    row.name_key,
-    row.code,
-    row.contact_name,
-    row.contact_phone,
-    row.salesperson,
-    row.address,
-    row.remark,
-    row.map_poi_name,
-    row.map_address,
-  ].some((value) => matchesSearchText(value, keyword))
+  return customerMatchesTextKeyword(row, keyword)
 }
 
 async function ensureCustomerColumns() {
@@ -168,10 +138,6 @@ function contactPayload(row) {
   }
 }
 
-function hasChinese(value) {
-  return /[\u3400-\u9fff]/u.test(String(value || ''))
-}
-
 function firstVisibleCharacter(value) {
   return String(value || '').trim().charAt(0)
 }
@@ -181,17 +147,6 @@ function normalizeAsciiSortText(value) {
     .trim()
     .toLowerCase()
     .replace(/\s+/g, ' ')
-}
-
-function pinyinSyllables(value) {
-  if (!pinyinFn) return []
-  try {
-    return pinyinFn(String(value || ''), { toneType: 'none', type: 'array' })
-      .map((item) => String(item || '').toLowerCase().replace(/[^a-z0-9]/g, ''))
-      .filter(Boolean)
-  } catch {
-    return []
-  }
 }
 
 function toMps2Syllable(syllable) {
@@ -272,6 +227,12 @@ function customerPayload(row, contacts = [], sortLocale = 'zh-CN', includeSalesD
     mapPoiName: row.map_poi_name,
     mapAddress: row.map_address,
     serviceOrderCount: Number(row.service_order_count || 0),
+    ...(row.engineer_order_count !== undefined
+      ? {
+          engineerServiceOrderCount: Number(row.engineer_order_count || 0),
+          engineerLastServicedAt: row.engineer_last_used_at || null,
+        }
+      : {}),
     // 客户资讯标记：有天眼查资料的客户（前端列表加角标）
     profileFetchedAt: row.profile_fetched_at || null,
     profileIndustry: row.profile_industry || null,
@@ -945,8 +906,12 @@ async function list(req, res) {
   const normalizedPageSize = Math.min(200, Math.max(1, Number(req.query.pageSize) || 200))
   const limitSql = shouldPostFilterKeyword ? '' : `LIMIT ${normalizedPageSize}`
   const mineQuery = mine === '1' || mine === 'true'
-  const effectiveEngineerId = mineQuery ? Number(req.user.id) : null
-  const engineerCustomerWhere = effectiveEngineerId
+  const mineFirstParam = String(req.query.mineFirst ?? '').trim().toLowerCase()
+  const mineFirst = mineFirstParam === '1' || mineFirstParam === 'true' || (req.authType === 'api_token' && mineFirstParam !== '0' && mineFirstParam !== 'false')
+  const pinyinFallbackParam = String(req.query.pinyinFallback ?? '').trim().toLowerCase()
+  const enablePinyinFallback = pinyinFallbackParam !== '0' && pinyinFallbackParam !== 'false'
+  const effectiveEngineerId = mineQuery || mineFirst ? Number(req.user.id) : null
+  const engineerCustomerWhere = mineQuery
     ? `AND EXISTS (
           SELECT 1
           FROM service_orders mine_so
@@ -963,9 +928,11 @@ async function list(req, res) {
             )
         )`
     : ''
-  const orderBy = effectiveEngineerId
-    ? 'COALESCE(es.last_used_at, c.updated_at, c.created_at) DESC, COALESCE(es.engineer_order_count, 0) DESC, c.id DESC'
-    : 'c.id DESC'
+  const orderBy = mineFirst && !mineQuery
+    ? 'COALESCE(es.engineer_order_count, 0) DESC, es.last_used_at DESC, COALESCE(soc.service_order_count, 0) DESC, c.id DESC'
+    : effectiveEngineerId
+      ? 'COALESCE(es.last_used_at, c.updated_at, c.created_at) DESC, COALESCE(es.engineer_order_count, 0) DESC, c.id DESC'
+      : 'c.id DESC'
   const salesScope = buildSalesCustomerScope(req.user, 'c')
   const rows = await query(
       `SELECT c.id, c.name, c.name_key, c.code, c.address, c.sales_delivery_address, c.contact_name, c.contact_phone, c.salesperson,
@@ -973,6 +940,7 @@ async function list(req, res) {
             latitude, longitude, map_provider, map_poi_id, map_poi_name, map_address,
             remark, c.created_at, c.updated_at,
             COALESCE(soc.service_order_count, 0) AS service_order_count,
+            ${effectiveEngineerId ? 'COALESCE(es.engineer_order_count, 0) AS engineer_order_count, es.last_used_at AS engineer_last_used_at,' : ''}
             cp.fetched_at AS profile_fetched_at,
             cp.industry AS profile_industry,
             cp.changed_fields AS profile_changed_fields
@@ -1031,9 +999,27 @@ async function list(req, res) {
     },
   )
 
-  const visibleRows = shouldPostFilterKeyword ? rows.filter((row) => customerMatchesKeyword(row, rawKeyword)).slice(0, normalizedPageSize) : rows
+  let matchMode = 'exact'
+  let visibleRows = rows
+  if (shouldPostFilterKeyword) {
+    const exactRows = rows.filter((row) => customerMatchesKeyword(row, rawKeyword))
+    if (exactRows.length || !enablePinyinFallback) {
+      visibleRows = exactRows.slice(0, normalizedPageSize)
+    } else {
+      const pinyinRows = rows.filter((row) => customerMatchesPinyinKeyword(row, rawKeyword))
+      if (pinyinRows.length) {
+        matchMode = 'pinyin'
+        visibleRows = pinyinRows.slice(0, normalizedPageSize)
+      } else {
+        visibleRows = []
+      }
+    }
+  }
   const contactsByCustomer = await loadContacts(visibleRows.map((row) => row.id), req.user.id)
-  res.json({ items: visibleRows.map((row) => customerPayload(row, contactsByCustomer.get(row.id) || [], sortLocale, canAccessSalesDeliveryAddress(req.user))) })
+  res.json({
+    items: visibleRows.map((row) => customerPayload(row, contactsByCustomer.get(row.id) || [], sortLocale, canAccessSalesDeliveryAddress(req.user))),
+    ...(shouldPostFilterKeyword ? { matchMode } : {}),
+  })
 }
 
 async function create(req, res) {

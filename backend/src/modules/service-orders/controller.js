@@ -1147,6 +1147,15 @@ function assertEditable(order) {
   }
 }
 
+function apiTokenAuditDetail(req) {
+  if (req?.authType !== 'api_token') return {}
+  return {
+    authType: 'api_token',
+    apiTokenId: req.apiToken?.id || null,
+    apiTokenName: req.apiToken?.name || '',
+  }
+}
+
 async function writeAudit(connection, actorId, targetId, action, detail = {}) {
   await connection.execute(
     `INSERT INTO audit_logs (actor_id, target_type, target_id, action, detail_json)
@@ -2954,7 +2963,7 @@ async function createSelfReport(req, res) {
     })
     await syncPartDevicesToTargetDevices(connection, orderResult.insertId, createdPartDeviceIds)
 
-    await writeAudit(connection, req.user.id, orderResult.insertId, 'self_report_submit')
+    await writeAudit(connection, req.user.id, orderResult.insertId, 'self_report_submit', apiTokenAuditDetail(req))
     const submittedDraftKey = normalizeDraftKey(req.body?.draftKey || req.body?.draftId || req.body?.selfReportDraftKey)
     if (submittedDraftKey) {
       await connection.execute(
@@ -4134,7 +4143,7 @@ async function updateSelfReport(req, res) {
     if (effectiveServiceMode !== 'office') {
       await recordCustomerContact(connection, effectiveCustomerId, contactName || customerConfirmName, contactPhone, req.user.id)
     }
-    await writeAudit(connection, req.user.id, req.params.id, 'self_report_update')
+    await writeAudit(connection, req.user.id, req.params.id, 'self_report_update', apiTokenAuditDetail(req))
     await connection.execute(
       `DELETE FROM self_report_drafts
        WHERE engineer_id = :engineerId

@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+/**
+ * 通用 OMS 工单草稿助手（零第三方依赖，Node 18+）
+ *
+ * 环境变量：
+ *   OMS_BASE_URL         必填，如 https://oms.example.com
+ *   OMS_API_TOKEN        必填，oms_pat_...
+ *   OMS_ADMIN_BASE_PATH  可选，如测试服 /admin，生产留空
+ *
+ * 用法：
+ *   node oms-draft.mjs search-customers <关键词>
+ *   node oms-draft.mjs compose < payload.json
+ *   node oms-draft.mjs list-drafts
+ *   node oms-draft.mjs delete-draft <draftKey>
+ */
+const baseUrl = String(process.env.OMS_BASE_URL || '').trim().replace(/\/+$/, '')
+const apiToken = String(process.env.OMS_API_TOKEN || '').trim()
+const adminBasePath = process.env.OMS_ADMIN_BASE_PATH !== undefined
+  ? String(process.env.OMS_ADMIN_BASE_PATH || '').trim()
+  : undefined
+
+function requireEnv() {
+  if (!baseUrl) throw new Error('缺少环境变量 OMS_BASE_URL')
+  if (!apiToken) throw new Error('缺少环境变量 OMS_API_TOKEN')
+}
+
+async function readStdin() {
+  const chunks = []
+  for await (const chunk of process.stdin) chunks.push(chunk)
+  return Buffer.concat(chunks).toString('utf8').trim()
+}
+
+async function apiRequest(method, path, body = undefined) {
+  requireEnv()
+  const headers = {
+    Authorization: `Bearer ${apiToken}`,
+  }
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+  }
+  const response = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  const text = await response.text()
+  let parsed = null
+  try {
+    parsed = text ? JSON.parse(text) : null
+  } catch {
+    parsed = { raw: text }
+  }
+  if (!response.ok) {
+    const message = parsed?.error?.message || parsed?.message || `HTTP ${response.status}`
+    const error = new Error(message)
+    error.status = response.status
+    error.body = parsed
+    throw error
+  }
+  return parsed
+}
+
+async function main() {
+  const [cmd, ...rest] = process.argv.slice(2)
+  if (!cmd || cmd === '--help' || cmd === '-h') {
+    console.log([
+      '用法:',
+      '  node oms-draft.mjs search-customers <关键词>',
+      '  node oms-draft.mjs compose < payload.json',
+      '  node oms-draft.mjs list-drafts',
+      '  node oms-draft.mjs delete-draft <draftKey>',
+    ].join('\n'))
+    return
+  }
+
+  if (cmd === 'search-customers') {
+    const keyword = rest.join(' ').trim()
+    const qs = new URLSearchParams({ keyword, mineFirst: '1', pageSize: '10' })
+    const data = await apiRequest('GET', `/api/v1/customers?${qs.toString()}`)
+    console.log(JSON.stringify(data, null, 2))
+    return
+  }
+
+  if (cmd === 'compose') {
+    const raw = await readStdin()
+    if (!raw) throw new Error('请通过 stdin 传入 JSON 请求体')
+    const payload = JSON.parse(raw)
+    if (adminBasePath !== undefined && payload.adminBasePath === undefined) {
+      payload.adminBasePath = adminBasePath
+    }
+    const data = await apiRequest('POST', '/api/v1/service-orders/draft/compose', payload)
+    console.log(JSON.stringify(data, null, 2))
+    return
+  }
+
+  if (cmd === 'list-drafts') {
+    const data = await apiRequest('GET', '/api/v1/service-orders/draft/self-report?all=1')
+    console.log(JSON.stringify(data, null, 2))
+    return
+  }
+
+  if (cmd === 'delete-draft') {
+    const draftKey = String(rest[0] || '').trim()
+    if (!draftKey) throw new Error('请提供 draftKey')
+    await apiRequest('DELETE', `/api/v1/service-orders/draft/self-report?draftKey=${encodeURIComponent(draftKey)}`)
+    console.log(JSON.stringify({ deleted: true, draftKey }, null, 2))
+    return
+  }
+
+  throw new Error(`未知子命令：${cmd}`)
+}
+
+main().catch((error) => {
+  console.error(JSON.stringify({
+    error: error.message,
+    status: error.status || undefined,
+    body: error.body || undefined,
+  }, null, 2))
+  process.exit(1)
+})

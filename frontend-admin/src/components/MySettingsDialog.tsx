@@ -85,6 +85,36 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
   const [renamingPasskeyId, setRenamingPasskeyId] = useState<number | null>(null);
   const [passkeyRenameValue, setPasskeyRenameValue] = useState("");
   const [confirmDeletePasskeyId, setConfirmDeletePasskeyId] = useState<number | null>(null);
+  // API 令牌（022-api-token-self-service）：自助生成/吊销给 AI 用的令牌
+  type ApiTokenItem = {
+    id: number;
+    name: string;
+    tokenPrefix: string;
+    scopes: string[];
+    status: "active" | "expired" | "revoked";
+    expiresAt?: string;
+    lastUsedAt?: string | null;
+    createdAt?: string;
+  };
+  const [apiTokens, setApiTokens] = useState<ApiTokenItem[]>([]);
+  const [apiTokenBusy, setApiTokenBusy] = useState(false);
+  const [newTokenName, setNewTokenName] = useState("");
+  const [newTokenScopes, setNewTokenScopes] = useState<string[]>(["orders:read", "orders:draft"]);
+  const [newTokenTtlDays, setNewTokenTtlDays] = useState("90");
+  const [createdTokenPlain, setCreatedTokenPlain] = useState("");
+  const [confirmRevokeTokenId, setConfirmRevokeTokenId] = useState<number | null>(null);
+  const [showInactiveTokens, setShowInactiveTokens] = useState(false);
+
+  const API_TOKEN_SCOPE_LABELS: Record<string, string> = {
+    "orders:read": "只读（查客户/设备/工单）",
+    "orders:draft": "保存草稿",
+  };
+
+  function apiTokenExpiryLabel(expiresAt?: string) {
+    if (!expiresAt) return "-";
+    if (String(expiresAt).startsWith("9999")) return "永不过期";
+    return formatDateTime(expiresAt) || "-";
+  }
 
   const workspaces = useMemo(() => (
     Array.isArray(user?.availableWorkspaces) ? user.availableWorkspaces : []
@@ -190,6 +220,73 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
       toast.error(error instanceof Error ? error.message : "删除失败");
     } finally {
       setPasskeyBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    api.get("/api-tokens/mine")
+      .then((data) => { if (active) setApiTokens(Array.isArray(data?.items) ? data.items : []); })
+      .catch(() => { if (active) setApiTokens([]); });
+    return () => { active = false; };
+  }, [open]);
+
+  async function reloadApiTokens() {
+    try {
+      const data = await api.get("/api-tokens/mine");
+      setApiTokens(Array.isArray(data?.items) ? data.items : []);
+    } catch { /* 静默 */ }
+  }
+
+  async function createApiToken() {
+    const name = newTokenName.trim();
+    if (!name) {
+      toast.error("请填写令牌名称");
+      return;
+    }
+    if (!newTokenScopes.length) {
+      toast.error("请至少勾选一个权限范围");
+      return;
+    }
+    setApiTokenBusy(true);
+    try {
+      const data = await api.post("/api-tokens/mine", {
+        name,
+        scopes: newTokenScopes,
+        ttlDays: newTokenTtlDays === "never" ? "never" : (Number(newTokenTtlDays) || 90),
+      });
+      setCreatedTokenPlain(String(data?.token?.plainToken || ""));
+      setNewTokenName("");
+      toast.success("令牌已生成，请立即复制保存");
+      await reloadApiTokens();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "生成失败");
+    } finally {
+      setApiTokenBusy(false);
+    }
+  }
+
+  async function revokeApiToken(id: number) {
+    setApiTokenBusy(true);
+    try {
+      await api.delete(`/api-tokens/mine/${id}`);
+      setConfirmRevokeTokenId(null);
+      toast.success("已吊销，该令牌即刻失效");
+      await reloadApiTokens();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "吊销失败");
+    } finally {
+      setApiTokenBusy(false);
+    }
+  }
+
+  async function copyCreatedToken() {
+    try {
+      await navigator.clipboard.writeText(createdTokenPlain);
+      toast.success("令牌已复制");
+    } catch {
+      toast.error("复制失败，请手动选择复制");
     }
   }
 
@@ -604,6 +701,121 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
                 <Separator className="my-5" />
               </>
             ) : null}
+
+            <section className="space-y-4">
+              <div>
+                <h3 className="text-sm font-semibold">API 令牌</h3>
+                <p className="text-xs text-muted-foreground">生成给 AI 助手（如 Muse）代你查数据、存草稿用的令牌。令牌权限不超过你本人的权限，可随时吊销。</p>
+              </div>
+              {apiTokens.length ? (
+                <div className="space-y-2">
+                  {(showInactiveTokens ? apiTokens : apiTokens.filter((item) => item.status === "active")).map((item) => (
+                    <div key={item.id} className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${item.status === "active" ? "bg-slate-50/60" : "bg-slate-50/30 opacity-60"}`}>
+                      <KeyRound className="h-4 w-4 shrink-0 text-primary" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span title={item.name} className="truncate text-sm font-medium">{item.name}</span>
+                          <Badge variant={item.status === "active" ? "success" : "outline"}>
+                            {item.status === "active" ? "正常" : item.status === "expired" ? "已过期" : "已吊销"}
+                          </Badge>
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {item.tokenPrefix}… · {item.scopes.map((scope) => API_TOKEN_SCOPE_LABELS[scope] || scope).join("、")}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          创建于 {formatDateTime(item.createdAt) || "-"} · 到期 {apiTokenExpiryLabel(item.expiresAt)}
+                          {item.lastUsedAt ? ` · 最近使用 ${formatDateTime(item.lastUsedAt)}` : ""}
+                        </div>
+                      </div>
+                      {item.status === "active" ? (
+                        confirmRevokeTokenId === item.id ? (
+                          <>
+                            <Button size="sm" variant="destructive" className="h-8 gap-1" disabled={apiTokenBusy} onClick={() => revokeApiToken(item.id)}>
+                              确认吊销
+                            </Button>
+                            <Button size="sm" variant="ghost" className="h-8" disabled={apiTokenBusy} onClick={() => setConfirmRevokeTokenId(null)}>
+                              取消
+                            </Button>
+                          </>
+                        ) : (
+                          <Button size="sm" variant="ghost" className="h-8 gap-1 text-destructive hover:text-destructive" disabled={apiTokenBusy} onClick={() => setConfirmRevokeTokenId(item.id)}>
+                            <Trash2 className="h-3.5 w-3.5" /> 吊销
+                          </Button>
+                        )
+                      ) : null}
+                    </div>
+                  ))}
+                  {apiTokens.some((item) => item.status !== "active") ? (
+                    <Button variant="ghost" size="sm" className="h-7 w-full text-xs text-muted-foreground" onClick={() => setShowInactiveTokens((prev) => !prev)}>
+                      {showInactiveTokens
+                        ? "收起已失效令牌"
+                        : `展开已失效令牌（${apiTokens.filter((item) => item.status !== "active").length}）`}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">还没有生成过令牌。</p>
+              )}
+              {createdTokenPlain ? (
+                <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50/60 px-3 py-2.5">
+                  <p className="text-xs font-medium text-amber-700">新令牌只显示这一次，请立即复制保存；关闭或刷新后无法再查看。</p>
+                  <div className="flex items-center gap-2">
+                    <Input value={createdTokenPlain} readOnly className="bg-white text-xs" />
+                    <Button variant="outline" className="shrink-0 gap-1.5" onClick={copyCreatedToken}>
+                      <Copy className="h-4 w-4" />
+                      复制
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+              <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+                <div className="space-y-1.5">
+                  <Label>名称</Label>
+                  <Input value={newTokenName} onChange={(event) => setNewTokenName(event.target.value)} placeholder="例如：Muse 填单" maxLength={128} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>权限范围</Label>
+                  <div className="flex h-9 items-center gap-3">
+                    {Object.entries(API_TOKEN_SCOPE_LABELS).map(([scope, label]) => (
+                      <label key={scope} className="flex cursor-pointer items-center gap-1.5 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={newTokenScopes.includes(scope)}
+                          onChange={(event) => {
+                            setNewTokenScopes((prev) => event.target.checked
+                              ? [...prev, scope]
+                              : prev.filter((item) => item !== scope));
+                          }}
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>有效期</Label>
+                  <Select value={newTokenTtlDays} onValueChange={setNewTokenTtlDays}>
+                    <SelectTrigger className="h-9 w-28"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="30">30 天</SelectItem>
+                      <SelectItem value="90">90 天</SelectItem>
+                      <SelectItem value="180">180 天</SelectItem>
+                      <SelectItem value="365">365 天</SelectItem>
+                      <SelectItem value="never">永不过期</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">「永不过期」请谨慎使用：令牌泄露后长期有效，建议优先选择有限期并定期更换。</p>
+              <div className="flex justify-end">
+                <Button variant="outline" onClick={createApiToken} disabled={apiTokenBusy}>
+                  {apiTokenBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+                  {apiTokenBusy ? "生成中..." : "生成令牌"}
+                </Button>
+              </div>
+            </section>
+
+            <Separator className="my-5" />
 
             <section className="space-y-2">
               <h3 className="text-sm font-semibold">账号备注</h3>

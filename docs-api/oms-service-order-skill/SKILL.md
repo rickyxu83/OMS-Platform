@@ -1,0 +1,324 @@
+---
+name: oms-service-order
+description: 通过自然口述或上下文排错记录，帮工程师在 OMS（运维智管）自动整理并保存工单草稿（支持全模式现场/远程/内勤、全模块巡检/技术处理/安装/备件更换/方案资料、语音同音字客户识别、四段时间推算、反推简短工单标题、自动带出常用联系人与可复用客户签名，并返回网页一键审单直达链接）。适用于 Muse 及任意支持 Skill / HTTP 调用的 AI Agent。
+---
+
+# OMS 智能填单 Skill（全模式 × 全模块完整版）
+
+本 Skill 只操作 **OMS 工单草稿**（令牌权限为 `orders:read` + `orders:draft`，物理上无法直接正式提交），核心流程是：**用户口述或排错后触发 → Agent 解析/推算/反推标题 → 仅对缺失或歧义项简短反问 → 调 OMS 语义合成接口落草稿 → 返回网页直达链接由用户一键核对提交**。
+
+---
+
+## 一、运行环境（零硬编码）
+
+| 环境变量 | 必填 | 说明 |
+|---|---|---|
+| `OMS_BASE_URL` | 是 | OMS 服务地址（测试服或生产服 HTTPS 根地址，不带末尾 `/`） |
+| `OMS_API_TOKEN` | 是 | 一期草稿令牌（`oms_pat_...`，权限 `orders:read,orders:draft`） |
+| `OMS_ADMIN_BASE_PATH` | 否 | 管理端前端路径前缀（测试服为 `/admin`，生产留空） |
+
+同目录附带零依赖辅助脚本 `scripts/oms-draft.mjs`（Node 18+ 原生 `fetch`），也可以直接用 `curl` 或 HTTP 工具调用相同端点。
+
+---
+
+## 二、两种触发模式
+
+### 模式 A：口述填单
+用户直接口述一次服务经历（例如：*「今天去晶圆巡检了，没有发现问题，早上 9 点出发用了一个小时，巡检花了两个小时」* 或 *「去精元换了块硬盘，PN 270-301」*）→ 按第 3、4 节规则直接提取字段、推算时间、反推简短标题，只对缺失/歧义项简短反问后落草稿。
+
+### 模式 B：上下文排错转工单（先预览确认，再落草稿）
+用户在当前对话里刚借助 Agent 完成故障排查、方案分析或问题处理，随后直接说 *「把刚才的工作内容填到 OMS 里」*：
+1. **自动回溯本对话上下文**，提炼结构化预览：
+   - **工单标题（`issueDescription`）**：简短精准摘要（8～20 字）；
+   - **技术处理记录（`workContent`）**：按「问题现象 → 排查过程 → 处理/结论」整理成专业可读记录；**自动剔除闲聊、调试废话及密码/Token/私密凭据**；
+   - **服务方式与模块**：结合上下文初步判断 `serviceMode`（远程排障多为 `remote`，写方案多为 `office`）、`serviceModules` 与 `result`。
+2. **落草稿前先发简明预览给用户确认**，并在同一条回复里顺带补问上下文里没有的元信息（通常仅 2～3 项）：
+   - 总结内容是否 OK（可微调）？
+   - 归属哪家客户（支持简称或同音字；纯内部内勤可不填）？
+   - 服务方式（现场 / 远程 / 内勤）与大致起止时间？
+3. 用户确认并补齐信息后，立刻调用 `POST /api/v1/service-orders/draft/compose` 写入草稿并返回 `draftUrl`。
+
+---
+
+## 三、全模式 × 全模块变化字段速查矩阵
+
+不同 `serviceMode` 与 `serviceModules` 在前端显示的卡片、必填字段和变化数据完全不同，**必须严格按此表组装**：
+
+| 服务方式 `serviceMode` | 服务事项 `serviceModules` | 月报类别 `timesheetCategory` | 客户 / 联系人 / 签名 | 时间字段 | 资产 / 设备 / 备件变化字段 | 服务结果 `result` | 网页端可选附件（API 不传，仅提醒） |
+|---|---|---|---|---|---|---|---|
+| `onsite`（现场） | `["inspect"]`（巡检） | 不填 | 客户、地址、联系人、电话、客户签名**必填**（自动复用历史签名） | 建议填全四段：`departureAt`、`actualStartAt`（必填）、`actualEndAt`（必填）、`returnAt` | **无目标设备卡片**；不要塞 `targetDeviceIds`，具体设备型号可按用户所述写进 `workContent` | 必填 | 巡检文档、现场照片 |
+| `onsite`（现场） | `["repair"]`（技术处理） | 不填 | 同上 | 同上 | 显示**目标设备卡片**：用 `targetDeviceIds`（已有设备）或 `targetDevices[]`（支持手动新设备，须填 `model` + `serialNo`） | 必填 | 配置/日志文件、现场照片 |
+| `onsite`（现场） | `["install"]`（安装） | 不填 | 同上 | 同上 | 显示**安装设备卡片** `installDevices[]`（可选；若填行：已有设备须 `deviceId`，新设备须 `model`，可选 `pn`/`serialNo`）+ 可选**硬件部件安装** `parts[]`（`actionType: "installation"`，可用 `installDeviceDraftId` 关联上面的安装设备） | 必填 | 现场照片、配置/支持文件 |
+| `onsite`（现场） | `["replacement"]`（备件更换） | 不填 | 同上 | 同上 | **不显示独立目标设备卡片**；必须填 **`parts[]`**（`actionType: "replacement"`，含 `partName`、`partNo`、`quantity`、`unit` 及每行关联设备 `deviceId` 或现场新设备 `newDeviceModel`+`newDeviceSerialNo`） | 必填 | 现场照片、配置/日志文件 |
+| `remote`（远程） | `["repair"]`（远程技术支持） | 默认自动 `排障`（可选：`排障`/`调配`/`协调`/`会议`/`培训`/`其他`） | 客户、联系人、电话必填；**无客户地址、无客户签名** | 只需 `actualStartAt`（开始）、`actualEndAt`（结束）；无出发/返回 | 显示**目标设备卡片**：`targetDeviceIds` 或 `targetDevices[]` | 必填 | 截图/日志文件 |
+| `remote`（远程） | `["replacement"]`（备件更换远程协助） | 默认自动 `协调` | 同上（无地址、无签名） | 同上（仅开始/结束） | **不显示目标设备卡片**；必须填 **`parts[]`**（`actionType: "replacement"` + 关联设备） | 必填 | 截图/日志文件 |
+| `office`（内勤） | `["office_materials"]`（方案与资料）或 `[]`（内部支持） | 勾 `office_materials` 自动 `方案与资料`，否则 `内部支持`（必填） | **客户可选**（给某客户做方案可传 `customerId`/`customerKeyword`，纯内部不传）；**无地址、无联系人、无签名** | 只需 `actualStartAt`（开始）、`actualEndAt`（结束） | 勾 `office_materials` 时可选关联 `targetDeviceIds` / `targetDevices[]` | **不填**（内勤无服务结果） | 方案与资料附件 |
+
+> **多模块组合说明**：现场单支持多选（例如 `["inspect", "replacement"]` 巡检顺便换件、`["repair", "replacement"]` 排查并换件、`["install", "repair"]` 安装并调试）。**只要包含 `replacement`，前端就会隐藏独立目标设备卡片，统一由 `parts[]` 行的关联设备承担**。
+
+---
+
+## 四、Agent 解析口述的 6 条工作规则
+
+1. **判断方式与模块**：听到“出发/去现场”→ `onsite`；听到“远程连上去/电话微信协助”→ `remote`；听到“在公司做方案/文档/内部整理”→ `office`。模块值严格用白名单（`inspect` 不是 `inspection`）。
+2. **四段时间自动推算**（格式 `YYYY-MM-DDTHH:mm` 或 `YYYY-MM-DD HH:mm`）：
+   - 例如“今天早上 9 点出发用了一个小时，巡检花了两个小时”→ `departureAt=09:00`、`actualStartAt=10:00`、`actualEndAt=12:00`、`returnAt=13:00`（未说明返程耗时时按去程对称推算，回复里明示请用户核对）。
+   - 必须满足 `departureAt <= actualStartAt <= actualEndAt <= returnAt`，否则服务端会 `400` 拦截。
+3. **整理工作内容 + 反推简短标题**：
+   - `workContent`：条理清晰、专业自然，**绝不编造未提及的故障、型号或序列号**；
+   - `issueDescription`：从工作内容反推 8～20 字简短标题（内勤场景下对应「内勤工作事项」，远程场景下对应「月报工作内容」）。
+4. **客户模糊/语音同音字处理（绝不瞎猜）**：
+   - 直接传 `customerKeyword`（即使语音把「精元」听成「晶圆」也能拼音兜底命中，并按当前工程师历史服务频次排序）；
+   - 当接口返回 `status: "needs_confirmation"`（`customer_pinyin_confirm` / `customer_ambiguous`），列出 `candidates` 让用户确认具体 `customerId` 后再落草稿。
+5. **联系人、签名、多工程师**：
+   - 联系人与可复用历史签名交给后端自动带出；若 `warnings` 提示无历史签名，提醒用户现场签字或切 `customerSignatureMode: "electronic"`（电子签）；
+   - 多人协同现场可传 `engineerIds: [4, 8]`（默认自动填当前本人）。
+6. **多轮追问增量补齐**：
+   - 查看接口返回的 `missingFields` 与 `warnings`，只问真正缺的项；用户答复后带同一 `draftKey` 再次调 `compose` 增量更新。
+
+---
+
+## 五、`POST /api/v1/service-orders/draft/compose` 完整字段契约
+
+### 1. 顶层请求字段
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `draftKey` | string | 可选；追问补全时传上次返回的 `draftKey`，服务端自动增量合并 |
+| `serviceMode` | enum | `onsite` / `remote` / `office`（默认 `onsite`） |
+| `customerId` | number | 客户 ID（已知或用户确认候选后传；`office` 模式可选） |
+| `customerKeyword` | string | 客户简称或语音词（支持简繁+拼音兜底；未传 `customerId` 时使用） |
+| `customerAddress` | string | 可选；不传自动带客户档案地址 |
+| `contactName` / `contactPhone` | string | 可选；不传自动带当前工程师最常用联系人 |
+| `serviceModules` | string[] | 现场：`repair`/`install`/`inspect`/`replacement`；远程：`repair`/`replacement`；内勤：`office_materials` |
+| `serviceType` | string | 可选；不传自动从 `serviceModules` 推导（允许：`repair`/`install`/`maintain`/`inspect`/`training`/`other`） |
+| `timesheetCategory` | string | 可选；远程自动 `排障`（含 `replacement` 为 `协调`），内勤自动 `方案与资料` / `内部支持` |
+| `priority` | enum | 可选：`low` / `normal`（默认）/ `high` / `urgent` |
+| `issueDescription` | string | **简短工单标题 / 需求说明**（8～20 字） |
+| `workContent` | string | **详细技术处理记录 / 工作内容** |
+| `departureAt` / `actualStartAt` / `actualEndAt` / `returnAt` | string | 时间点 `YYYY-MM-DD HH:mm` 或 `YYYY-MM-DDTHH:mm` |
+| `result` | enum | 现场/远程必填：`resolved`（已完成）/ `unresolved`（未完成）/ `follow_up_required`（需后续跟进）；内勤不填 |
+| `resultDescription` | string | 可选，结果补充说明 |
+| `customerConfirmName` | string | 可选，客户确认人姓名（默认同 `contactName`） |
+| `customerSignatureMode` | enum | `onsite`（默认）/ `electronic`（电子签确认函） |
+| `reuseCustomerSignature` | boolean | 默认 `true`；现场单自动查找并复用本人最近历史客户签名 |
+| `engineerIds` | number[] | 可选，参与工程师 ID 数组（默认当前本人） |
+| `targetDeviceIds` | number[] | 目标设备 ID 快捷数组（已有设备；仅用于 `repair`/远程支持/`office_materials` 且无 `replacement`） |
+| `targetDevices` | object[] | 目标设备完整数组（支持**已有设备**与**手动登记新设备**，见下表 2） |
+| `installDevices` | object[] | **安装设备数组**（仅用于现场 `install` 模块，见下表 3） |
+| `parts` | object[] | **备件更换 / 硬件部件安装明细数组**（用于 `replacement` 或 `install` 装硬件部件，见下表 4） |
+
+### 2. 目标设备 `targetDevices[]` 字段结构（现场 `repair` / 远程 `repair` / 内勤 `office_materials`，且未选 `replacement`）
+
+| 字段 | 类型 | 必填规则 | 说明 |
+|---|---|---|---|
+| `inputMode` | enum | 可选 | `"existing"`（已有设备，有 `deviceId` 时自动判为 existing）或 `"manual"`（手动登记新设备） |
+| `deviceId` | number / string | `existing` 模式必填 | 客户名下已有设备 ID（从 `customerDevices` 选） |
+| `model` | string | `manual` 模式**必填** | 设备型号，如 `"H3C S6850-56HF"` |
+| `serialNo` | string | `manual` 模式**必填** | 设备序列号（目标设备手动模式须同时有型号+序列号） |
+| `pn` | string | 可选 | 设备料号 / PN |
+| `remark` | string | 可选 | 备注（如机柜位置、主机名） |
+
+### 3. 安装设备 `installDevices[]` 字段结构（现场 `install` 模块）
+
+| 字段 | 类型 | 必填规则 | 说明 |
+|---|---|---|---|
+| `id` | string | 可选 | 行稳定 ID（如 `"inst-1"`）；若同单 `parts[]` 有 `actionType: "installation"` 部件装在该设备上，用 `installDeviceDraftId` 引用此 ID |
+| `inputMode` | enum | 可选 | `"manual"`（新设备安装，默认）或 `"existing"`（客户已有设备） |
+| `deviceId` | number / string | `existing` 模式必填 | 客户档案中已有设备 ID |
+| `model` | string | `manual` 模式**必填** | 新装设备型号，如 `"HPE ProLiant DL380 Gen11"` |
+| `pn` | string | 可选 | 设备料号 / PN |
+| `serialNo` | string | 强烈建议 | 设备序列号 |
+| `remark` | string | 可选 | 安装位置/机柜/备注 |
+
+### 4. 备件与硬件部件 `parts[]` 字段结构（`replacement` 备件更换 / `install` 硬件部件安装）
+
+只要用户口述提到更换或安装备件（如**硬盘、电源、内存、光模块、风扇等及 PN/料号、数量**），**必须结构化填入 `parts[]`**，不得只写进 `workContent` 纯文本：
+
+| 字段 | 类型 | 必填规则 | 说明与示例 |
+|---|---|---|---|
+| `draftId` | string | 可选 | 行稳定 ID（如 `"part-1"`），供同单其他备件行通过 `newDeviceRefDraftId` 复用同一台现场新设备 |
+| `actionType` | enum | 必填（默认 `replacement`） | `replacement`（备件更换）/ `installation`（硬件部件安装）/ `general`（部件记录） |
+| `partName` | string | **必填** | 备件名称/类型，如 `"硬盘"`、`"电源模块"`、`"64G DDR5 内存"` |
+| `partNo` | string | 口述提到 PN 必填 | 备件料号 / PN，如 `"270-301"` |
+| `quantity` | number / string | 必填（> 0，默认 `"1"`） | 数量，如 `1` 或 `2` |
+| `unit` | string | 可选（默认 `"个"`） | 单位，如 `"块"`、`"根"`、`"个"`、`"套"` |
+| `remark` | string | 可选 | 槽位、旧件/新件序列号等，如 `"Slot 0 故障盘更换"` |
+| `installDeviceDraftId` | string | `installation` 关联新装设备时填 | 对应上方 `installDevices[].id` |
+| `deviceInputMode` | enum | 可选（默认 `"existing"`） | `"existing"`（客户档案已有设备）或 `"new"`（现场登记新设备） |
+| `deviceId` | number / string | `existing` 模式提交必填 | 客户名下已有设备 ID（从 `customerDevices` 选取） |
+| `newDeviceRefDraftId` | string | 同单多行换件共用新设备时填 | 引用本单前一条已填新设备信息的 `parts[].draftId`（同一台新设备换多个件时只填一次型号/序列号） |
+| `newDeviceModel` | string | `new` 模式提交必填 | 现场登记新设备型号，如 `"HPE 3PAR 8400"` |
+| `newDeviceSerialNo` | string | `new` 模式提交必填 | 现场登记新设备序列号，如 `"2M28120001"` |
+| `newDeviceName` / `newDeviceRemark` | string | 可选 | 新设备别名与备注 |
+
+---
+
+## 六、全场景 `compose` 示例（可直接套用）
+
+### 场景 1：现场巡检（`onsite` + `inspect`）
+```bash
+node scripts/oms-draft.mjs compose <<'JSON'
+{
+  "customerId": 42,
+  "serviceMode": "onsite",
+  "serviceModules": ["inspect"],
+  "issueDescription": "常熟精元例行现场设备巡检",
+  "workContent": "1. 现场对客户机房核心设备进行例行健康检查；\n2. 运行状态、散热、电源及告警日志均正常，未发现异常。",
+  "departureAt": "2026-12-01T09:00",
+  "actualStartAt": "2026-12-01T10:00",
+  "actualEndAt": "2026-12-01T12:00",
+  "returnAt": "2026-12-01T13:00",
+  "result": "resolved"
+}
+JSON
+```
+
+### 场景 2：现场技术处理（`onsite` + `repair`，关联已有或手动目标设备）
+```bash
+node scripts/oms-draft.mjs compose <<'JSON'
+{
+  "customerId": 42,
+  "serviceMode": "onsite",
+  "serviceModules": ["repair"],
+  "issueDescription": "核心交换机端口丢包故障排查与恢复",
+  "workContent": "1. 现场检查交换机接口错误计数与光功率；\n2. 重新规划链路并更新端口配置，丢包告警消除，业务恢复正常。",
+  "departureAt": "2026-12-01T09:00",
+  "actualStartAt": "2026-12-01T10:00",
+  "actualEndAt": "2026-12-01T11:30",
+  "returnAt": "2026-12-01T12:30",
+  "result": "resolved",
+  "targetDevices": [
+    { "inputMode": "existing", "deviceId": 40 }
+  ]
+}
+JSON
+```
+
+### 场景 3：现场新设备安装 + 硬件部件安装（`onsite` + `install`）
+```bash
+node scripts/oms-draft.mjs compose <<'JSON'
+{
+  "customerId": 42,
+  "serviceMode": "onsite",
+  "serviceModules": ["install"],
+  "issueDescription": "新购 DL380 服务器上架安装与内存扩容",
+  "workContent": "1. 完成 HPE ProLiant DL380 Gen11 上架、接电与网络连线；\n2. 安装 2 根 64G 内存并完成开机自检与阵列初始化。",
+  "departureAt": "2026-12-01T09:00",
+  "actualStartAt": "2026-12-01T10:00",
+  "actualEndAt": "2026-12-01T14:00",
+  "returnAt": "2026-12-01T15:00",
+  "result": "resolved",
+  "installDevices": [
+    {
+      "id": "inst-1",
+      "inputMode": "manual",
+      "model": "HPE ProLiant DL380 Gen11",
+      "pn": "P52534-AA1",
+      "serialNo": "CN74100088",
+      "remark": "机房 B03 机柜"
+    }
+  ],
+  "parts": [
+    {
+      "actionType": "installation",
+      "installDeviceDraftId": "inst-1",
+      "partName": "64G DDR5 内存",
+      "partNo": "P43331-B21",
+      "quantity": 2,
+      "unit": "根",
+      "remark": "插槽 A1/B1"
+    }
+  ]
+}
+JSON
+```
+
+### 场景 4：现场备件更换（`onsite` + `replacement`，硬盘 PN `270-301`）
+```bash
+node scripts/oms-draft.mjs compose <<'JSON'
+{
+  "customerId": 42,
+  "serviceMode": "onsite",
+  "serviceModules": ["replacement"],
+  "issueDescription": "更换故障硬盘（PN 270-301）",
+  "workContent": "1. 现场核查存储告警，确认故障硬盘；\n2. 更换备件硬盘（PN: 270-301），确认 RAID 重建正常。",
+  "departureAt": "2026-12-01T09:00",
+  "actualStartAt": "2026-12-01T10:00",
+  "actualEndAt": "2026-12-01T11:30",
+  "returnAt": "2026-12-01T12:30",
+  "result": "resolved",
+  "parts": [
+    {
+      "draftId": "part-1",
+      "actionType": "replacement",
+      "partName": "硬盘",
+      "partNo": "270-301",
+      "quantity": 1,
+      "unit": "块",
+      "deviceInputMode": "existing",
+      "deviceId": 40,
+      "remark": "故障盘更换"
+    }
+  ]
+}
+JSON
+```
+
+### 场景 5：远程技术支持（`remote` + `repair`，无出发/返程与客户签名）
+```bash
+node scripts/oms-draft.mjs compose <<'JSON'
+{
+  "customerId": 42,
+  "serviceMode": "remote",
+  "serviceModules": ["repair"],
+  "timesheetCategory": "排障",
+  "issueDescription": "远程排查存储节点告警并确认更换方案",
+  "workContent": "1. 远程审阅客户采集的 3PAR showsys/shownode/checkhealth 日志；\n2. 定位 Node 1 故障并输出控制器移植与 Node Rescue 操作步骤。",
+  "actualStartAt": "2026-12-01T14:00",
+  "actualEndAt": "2026-12-01T15:30",
+  "result": "resolved"
+}
+JSON
+```
+
+### 场景 6：内勤方案与资料（`office` + `office_materials`，客户可选、无 `result`、无签名）
+```bash
+node scripts/oms-draft.mjs compose <<'JSON'
+{
+  "serviceMode": "office",
+  "serviceModules": ["office_materials"],
+  "customerId": 42,
+  "issueDescription": "编写客户存储控制器更换方案文档",
+  "workContent": "1. 结合客户设备硬件配置整理控制器移植前置核查表；\n2. 输出完整命令级更换与验收文档。",
+  "actualStartAt": "2026-12-01T15:30",
+  "actualEndAt": "2026-12-01T17:00"
+}
+JSON
+```
+
+### 其他常用命令
+```bash
+# 搜索客户（支持语音同音字拼音兜底 + 本人常去优先）
+node scripts/oms-draft.mjs search-customers "晶圆"
+
+# 查看全部草稿 / 删除草稿
+node scripts/oms-draft.mjs list-drafts
+node scripts/oms-draft.mjs delete-draft "<draftKey>"
+```
+
+---
+
+## 七、给用户的最终回复格式建议
+
+草稿保存成功后，用精炼清单向用户汇报并附上 `draftUrl` 直达链接：
+1. **客户与联系人**：客户全称、自动带出的联系人及电话（内勤未选客户可省略）
+2. **方式与模块**：如「现场服务 / 备件更换」「远程服务 / 排障」
+3. **工单标题**：反推生成的 `issueDescription`
+4. **时间**：标明哪些为自动推算（如返程时间）
+5. **设备 / 备件明细**：列出已填入的 `installDevices` / `targetDevices` / `parts`（含 PN、数量、关联设备）
+6. **签名、缺项与附件提醒**：
+   - 是否已自动复用历史签名（或需现场签/电子签）；
+   - 列出 `missingFields`（如有）；
+   - 如涉及现场照片、巡检文档、截图日志或方案附件，提醒用户在打开网页草稿后补充上传；
+7. **一键核对提交链接**：`draftUrl`

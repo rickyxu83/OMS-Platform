@@ -1,5 +1,6 @@
 const express = require('express')
 const controller = require('./controller')
+const draftComposer = require('./draft-compose')
 const { requirePermission } = require('../../middleware/auth')
 const { aiSummaryLimiter } = require('../../middleware/rate-limit')
 
@@ -21,6 +22,7 @@ router.delete('/timesheet/manual-entries/:id', requirePermission('order.engineer
 router.get('/customer-signature/latest', requirePermission('order.engineer.own'), controller.latestCustomerSignature)
 router.get('/draft/self-report', requirePermission('order.engineer.own'), controller.getSelfReportDraft)
 router.put('/draft/self-report', requirePermission('order.engineer.own'), controller.saveSelfReportDraft)
+router.post('/draft/compose', requirePermission('order.engineer.own'), draftComposer.composeSelfReportDraft)
 router.delete('/draft/self-report', requirePermission('order.engineer.own'), controller.deleteSelfReportDraft)
 router.post('/bulk-delete', requirePermission('order.bulk-delete'), controller.bulkDelete)
 router.get('/', requirePermission('order.engineer.own', 'order.view', 'dashboard.view'), controller.list)

@@ -77,6 +77,13 @@ function auditLogger(req, res, next) {
       durationMs: Date.now() - startedAt,
       query: safePayload(req.query) || {},
       body: req.method === 'GET' ? undefined : safePayload(req.body),
+      ...(req.authType === 'api_token'
+        ? {
+            authType: 'api_token',
+            apiTokenId: req.apiToken?.id || null,
+            apiTokenName: req.apiToken?.name || '',
+          }
+        : {}),
     }
 
     query(
