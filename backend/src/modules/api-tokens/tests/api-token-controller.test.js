@@ -139,6 +139,43 @@ async function invoke(handler, req) {
     assert.ok(!Object.values(insert.params).some((v) => String(v).startsWith('oms_pat_') && String(v).length > 24))
   }
 
+  // 2b. createMine 永不过期：ttlDays='never' 时写入 9999-12-31，不传 ttlSeconds
+  {
+    const { controller, dbCalls } = loadController({
+      dbHandler: async (sql, params) => {
+        if (/^CREATE TABLE IF NOT EXISTS api_tokens/.test(sql)) return []
+        if (/SELECT COUNT\(\*\) AS active_count/.test(sql)) return [{ active_count: 0 }]
+        if (/FROM users\s+WHERE id = :userId/.test(sql)) return [activeEngineer]
+        if (/^INSERT INTO api_tokens/.test(sql)) return { insertId: 8 }
+        if (/SELECT id, user_id, name, token_prefix, scopes_json, status, expires_at, created_at\s+FROM api_tokens/.test(sql)) {
+          return [{
+            id: 8,
+            user_id: activeEngineer.id,
+            name: 'Muse 长期令牌',
+            token_prefix: 'oms_pat_mock',
+            scopes_json: JSON.stringify(['orders:read']),
+            status: 'active',
+            expires_at: '9999-12-31 23:59:59',
+            created_at: '2026-11-19 10:00:00',
+          }]
+        }
+        return undefined
+      },
+    })
+
+    const { res, error } = await invoke(controller.createMine, {
+      user: { id: activeEngineer.id },
+      authType: 'session',
+      body: { name: 'Muse 长期令牌', scopes: ['orders:read'], ttlDays: 'never' },
+    })
+    assert.equal(error, null)
+    assert.equal(res.statusCode, 201)
+    const insert = dbCalls.find((c) => /^INSERT INTO api_tokens/.test(c.sql))
+    assert.ok(insert)
+    assert.match(insert.sql, /9999-12-31 23:59:59/)
+    assert.equal(insert.params.ttlSeconds, undefined)
+  }
+
   // 3. createMine 拒绝场景：10 枚上限 / orders:submit / 空名称
   {
     const { controller } = loadController({

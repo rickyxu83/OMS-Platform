@@ -7,6 +7,8 @@ const { normalizeScopes, parseStoredScopes } = require('./scopes')
 const API_TOKEN_PREFIX = 'oms_pat_'
 const DEFAULT_TTL_DAYS = 90
 const MAX_TTL_DAYS = 365
+// 永不过期令牌：api_tokens.expires_at 为 NOT NULL DATETIME，用 MySQL 最大值兜底
+const NEVER_EXPIRES_AT = '9999-12-31 23:59:59'
 
 let apiTokensTableReady = false
 
@@ -90,11 +92,15 @@ async function createApiToken({
     throw new Error('令牌名称不能超过 128 个字符')
   }
 
-  const normalizedTtlDays = Number(ttlDays)
-  if (!Number.isFinite(normalizedTtlDays) || normalizedTtlDays <= 0 || normalizedTtlDays > MAX_TTL_DAYS) {
-    throw new Error(`有效期天数必须在 1 到 ${MAX_TTL_DAYS} 之间`)
+  const neverExpires = String(ttlDays || '').trim().toLowerCase() === 'never'
+  let ttlSeconds = null
+  if (!neverExpires) {
+    const normalizedTtlDays = Number(ttlDays)
+    if (!Number.isFinite(normalizedTtlDays) || normalizedTtlDays <= 0 || normalizedTtlDays > MAX_TTL_DAYS) {
+      throw new Error(`有效期天数必须在 1 到 ${MAX_TTL_DAYS} 之间，或传入 'never' 表示永不过期`)
+    }
+    ttlSeconds = Math.round(normalizedTtlDays * 24 * 60 * 60)
   }
-  const ttlSeconds = Math.round(normalizedTtlDays * 24 * 60 * 60)
 
   const normalizedScopes = normalizeScopes(scopes, { allowSubmit })
 
@@ -120,7 +126,8 @@ async function createApiToken({
        user_id, name, token_prefix, token_hash, scopes_json, status, expires_at, created_by
      )
      VALUES (
-       :userId, :name, :tokenPrefix, :tokenHash, :scopesJson, 'active', DATE_ADD(NOW(), INTERVAL :ttlSeconds SECOND), :createdBy
+       :userId, :name, :tokenPrefix, :tokenHash, :scopesJson, 'active',
+       ${neverExpires ? `'${NEVER_EXPIRES_AT}'` : 'DATE_ADD(NOW(), INTERVAL :ttlSeconds SECOND)'}, :createdBy
      )`,
     {
       userId: normalizedUserId,
@@ -128,7 +135,7 @@ async function createApiToken({
       tokenPrefix: prefix,
       tokenHash,
       scopesJson: JSON.stringify(normalizedScopes),
-      ttlSeconds,
+      ...(neverExpires ? {} : { ttlSeconds }),
       createdBy: createdBy || normalizedUserId,
     },
   )
@@ -284,6 +291,7 @@ module.exports = {
   API_TOKEN_PREFIX,
   DEFAULT_TTL_DAYS,
   MAX_TTL_DAYS,
+  NEVER_EXPIRES_AT,
   isApiTokenFormat,
   hashApiToken,
   generatePlainApiToken,
