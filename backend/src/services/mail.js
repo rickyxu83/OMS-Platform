@@ -1154,9 +1154,19 @@ async function sendAttendanceNotificationMail(payload = {}, recipients = []) {
     rows.length = 0
     rows.push(['员工', payload.employeeName || '-'])
     rows.push(['当前特休余额', `${payload.balanceDays || 0} 天`])
-    rows.push(['折算规则', `12-31 晚按 ${Math.round(Number(payload.carryoverRate || 0) * 100)}% 折算，向下取整至 0.5 天`])
-    rows.push(['预计结转次年', `${payload.resultDays || 0} 天`])
-    rows.push(['提醒', '未休完部分按上述比例折算，请尽早在年内安排休假'])
+    if (payload.carryoverMode === 'zero') {
+      rows.push(['结算规则', `12-31 晚按特殊规则清零${payload.carryoverNote ? `（${payload.carryoverNote}）` : ''}`])
+      rows.push(['预计结转次年', '0 天'])
+      rows.push(['提醒', '未休完部分将于 12 月 31 日晚清零，请尽早在年内安排休假'])
+    } else {
+      if (Number(payload.priorExpiredDays || 0) > 0) {
+        rows.push(['往年未用完作废', `${payload.priorExpiredDays} 天（12-31 晚整笔作废）`])
+        rows.push(['当年剩余待折算', `${payload.remainingDays || 0} 天`])
+      }
+      rows.push(['折算规则', `先扣往年未用完部分，当年剩余按 ${Math.round(Number(payload.carryoverRate || 0) * 100)}% 折算，向下取整至 0.5 天`])
+      rows.push(['预计结转次年', `${payload.resultDays || 0} 天`])
+      rows.push(['提醒', '未休完部分按上述规则结算，请尽早在年内安排休假'])
+    }
   }
   const detailUrl = adminLink(settings.notification?.serviceOrderAdminBaseUrl, '/attendance')
   const linkBlock = detailUrl

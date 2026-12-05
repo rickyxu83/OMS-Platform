@@ -35,11 +35,12 @@ import { SettingsHolidays, type HolidayDraft, type HolidaySyncPreview } from "@/
 import { SettingsLeaveTypes } from "@/components/attendance/SettingsLeaveTypes";
 import { ReportExportDialog } from "@/components/attendance/ReportExportDialog";
 import { BatchBalanceDialog, EmployeeManageDialog } from "@/components/attendance/EmployeeDialogs";
+import { AnnualLeaveSettlementCard } from "@/components/attendance/AnnualLeaveSettlementCard";
 
 // 法定节假日说明文案已迁 SettingsHolidays；审批链规则说明保留在本页（设置-审批流程视图使用）
 const APPROVAL_RULE_HELP = "审批链按固定模型自动推导，无需逐级配置：普通员工 = 直属主管 → 行政主管；工程/销售主管 = 行政主管 → 运营负责人；行政主管本人 = 运营负责人；请假满 3 天自动追加运营负责人终审。直属主管映射为「行政主管」时等同无直属主管步骤（自动去重）。管理员与行政主管拥有全部假勤权限，可审批任意环节。";
 
-const ANNUAL_LEAVE_HELP = "特休（特别休假，即年假）按天计，1 天＝8 小时；余额由行政在员工页签的「余额控制台」中初始化或调整，请假通过后自动扣减。";
+const ANNUAL_LEAVE_HELP = "特休（特别休假，即年假）按天计，1 天＝8 小时；年初按档位表自动发放、跨档自动补差；年末先作废往年未用完余额，当年剩余按折算率（陆籍/台籍·常规 50%，台籍·特批 60%）向下取整 0.5 天结转次年（特殊规则员工以档案配置为准）。";
 import {
   LEAVE_TYPE_LABELS,
   OVERTIME_DAY_TYPE_LABELS,
@@ -56,6 +57,7 @@ import {
   dateIndex,
   dateValue,
   days,
+  formatCarryoverSummary,
   formatDateTime,
   hours,
   nowLocalValue,
@@ -262,6 +264,7 @@ export function Attendance() {
   // 员工余额表多选：点击行切换、Shift 连选、按住拖动框选（交互与 MR 采购卡一致）
   const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<Set<string>>(new Set());
   // 员工相关弹窗：draft 与保存态内化在 components/attendance/EmployeeDialogs
+  const [settlementRefreshKey, setSettlementRefreshKey] = useState(0);
   const [manageEmployee, setManageEmployee] = useState<EmployeeProfile | null>(null);
   const [batchBalanceOpen, setBatchBalanceOpen] = useState(false);
   const selectedEmployeesList = useMemo(() => employees.filter((employee) => selectedEmployeeIds.has(String(employee.id))), [employees, selectedEmployeeIds]);
@@ -330,6 +333,7 @@ export function Attendance() {
         const supervisorRulesData = (roleRuleData || {}) as { roles?: RoleOption[]; items?: Array<{ applicantRole: string; applicantRoleLabel?: string; supervisorRole: string }> };
         const ruleItems = supervisorRulesData.items || [];
         setEmployees((employeeData?.items || []) as EmployeeProfile[]);
+        setSettlementRefreshKey((current) => current + 1);
         setRoleOptions(supervisorRulesData.roles || []);
         setSupervisorRules(ruleItems);
         setSupervisorRuleDrafts(Object.fromEntries(ruleItems.map((item) => [item.applicantRole, item.supervisorRole])));
@@ -1499,6 +1503,7 @@ export function Attendance() {
       ) : null}
 
       {activeTab === "employees" && canManage ? (
+        <div className="space-y-4 md:space-y-6">
         <div ref={employeeCardRef}>
         <Card className="gap-0 overflow-hidden">
           <CardHeader className="border-b bg-muted/20 max-md:px-4 max-md:py-3.5 [.border-b]:max-md:pb-3.5">
@@ -1541,6 +1546,13 @@ export function Attendance() {
                       />
                       <span title={employee.employeeName || "-"} className="truncate">{employee.employeeName || "-"}</span>
                       <span className="shrink-0 text-xs font-normal text-muted-foreground">{roleLabel(employee.role)}</span>
+                      {employee.attendanceEnabled === false ? <Badge variant="outline">不参与假勤</Badge> : null}
+                      {employee.attendanceEnabled !== false && employee.annualLeaveEntitled === false ? (
+                        <Badge variant="outline" title={employee.annualLeaveEntitledNote || undefined}>无特休权益</Badge>
+                      ) : null}
+                      {employee.attendanceEnabled !== false && employee.annualLeaveEntitled !== false && employee.annualLeaveCarryoverMode === "zero" ? (
+                        <Badge variant="warning" title={employee.annualLeaveCarryoverNote || undefined}>年末清零</Badge>
+                      ) : null}
                     </span>
                   )}
                   subtitle={employee.username || "-"}
@@ -1549,8 +1561,8 @@ export function Attendance() {
                     { label: "特休余额", value: employee.annualLeaveTierYears === null || employee.annualLeaveTierYears === undefined
                       ? `${days(annualBalanceDays(employee))} 天`
                       : `${days(annualBalanceDays(employee))} 天（满 ${employee.annualLeaveTierYears} 年档 · ${employee.annualLeaveSuggestedDays ?? "-"} 天/年）` },
-                    ...(employee.annualLeaveCarryoverPreview && employee.annualLeaveCarryoverPreview.balanceDays > 0
-                      ? [{ label: "年末结转", value: `≈ ${employee.annualLeaveCarryoverPreview.resultDays} 天（${employee.annualLeaveCarryoverPreview.balanceDays} × ${employee.annualLeaveCarryoverPreview.rate}）` }]
+                    ...(formatCarryoverSummary(employee.annualLeaveCarryoverPreview)
+                      ? [{ label: "年末结转", value: formatCarryoverSummary(employee.annualLeaveCarryoverPreview) }]
                       : []),
                     { label: "调休余额", value: ["engineer", "driver"].includes(employee.role || "") ? `${hours(employee.compTimeBalanceHours)} 小时` : "-" },
                     ...(["engineer", "driver"].includes(employee.role || "") && employee.compTimeExpiryPreview && employee.compTimeExpiryPreview.remainingHours > 0
@@ -1587,7 +1599,7 @@ export function Attendance() {
                   {employees.map((employee, index) => (
                     <TableRow
                       key={employee.id}
-                      className={`cursor-pointer select-none ${selectedEmployeeIds.has(String(employee.id)) ? "bg-primary/10 hover:bg-primary/10" : ""}`}
+                      className={`cursor-pointer select-none ${selectedEmployeeIds.has(String(employee.id)) ? "bg-primary/10 hover:bg-primary/10" : ""} ${employee.attendanceEnabled === false ? "opacity-60" : ""}`}
                       onMouseDown={(event) => onEmployeeRowMouseDown(index, event)}
                       onMouseEnter={() => onEmployeeRowMouseEnter(index)}
                     >
@@ -1599,9 +1611,20 @@ export function Attendance() {
                         />
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-baseline gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-medium">{employee.employeeName || "-"}</span>
                           <span className="text-xs text-muted-foreground">{roleLabel(employee.role)}</span>
+                          {employee.attendanceEnabled === false ? <Badge variant="outline">不参与假勤</Badge> : null}
+                          {employee.attendanceEnabled !== false && employee.annualLeaveEntitled === false ? (
+                            <Badge variant="outline" title={employee.annualLeaveEntitledNote || (employee.annualLeaveEntitledEffectiveDate ? `自 ${employee.annualLeaveEntitledEffectiveDate} 起生效` : undefined)}>
+                              无特休权益{employee.annualLeaveEntitledEffectiveDate ? `（${employee.annualLeaveEntitledEffectiveDate}起）` : ""}
+                            </Badge>
+                          ) : null}
+                          {employee.attendanceEnabled !== false && employee.annualLeaveEntitled !== false && employee.annualLeaveCarryoverMode === "zero" ? (
+                            <Badge variant="warning" title={employee.annualLeaveCarryoverNote || (employee.annualLeaveCarryoverEffectiveDate ? `自 ${employee.annualLeaveCarryoverEffectiveDate} 起生效` : undefined)}>
+                              年末清零{employee.annualLeaveCarryoverEffectiveDate ? `（${employee.annualLeaveCarryoverEffectiveDate}起）` : ""}
+                            </Badge>
+                          ) : null}
                         </div>
                         <div className="text-xs text-muted-foreground">{employee.username || "-"}</div>
                       </TableCell>
@@ -1616,9 +1639,9 @@ export function Attendance() {
                             满 {employee.annualLeaveTierYears} 年档 · {employee.annualLeaveSuggestedDays ?? "-"} 天/年
                           </div>
                         )}
-                        {employee.annualLeaveCarryoverPreview && employee.annualLeaveCarryoverPreview.balanceDays > 0 ? (
+                        {formatCarryoverSummary(employee.annualLeaveCarryoverPreview) ? (
                           <div className="mt-0.5 text-xs text-muted-foreground">
-                            年末结转 ≈ {employee.annualLeaveCarryoverPreview.resultDays} 天（{employee.annualLeaveCarryoverPreview.balanceDays} × {employee.annualLeaveCarryoverPreview.rate}）
+                            {formatCarryoverSummary(employee.annualLeaveCarryoverPreview)}
                           </div>
                         ) : null}
                       </TableCell>
@@ -1663,6 +1686,8 @@ export function Attendance() {
             ) : null}
           </CardContent>
         </Card>
+        </div>
+        <AnnualLeaveSettlementCard refreshKey={settlementRefreshKey} />
         </div>
       ) : null}
 

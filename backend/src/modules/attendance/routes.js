@@ -33,6 +33,8 @@ router.delete('/leave-types/:id', requirePermission('attendance.manage'), contro
 // 特休档位表（spec 005）：满 N 年 → 年度天数，行政可配
 router.get('/annual-leave-tiers', requirePermission('attendance.apply', 'attendance.approve', 'attendance.view', 'attendance.manage', 'attendance.admin.approve'), controller.listAnnualLeaveTiers)
 router.put('/annual-leave-tiers', requirePermission('attendance.manage'), controller.replaceAnnualLeaveTiers)
+// 年末结转与次年跨档预告（spec 023）：集中展示当年年末结转（含 vintage 作废/清零）、次年跨档名单及自动发放对账流水
+router.get('/annual-leave-settlement-preview', requirePermission('attendance.view', 'attendance.manage', 'attendance.admin.approve'), controller.annualLeaveSettlementPreview)
 router.put('/legal-holidays/:date', requirePermission('attendance.manage'), controller.upsertLegalHoliday)
 router.delete('/legal-holidays/:date', requirePermission('attendance.manage'), controller.deleteLegalHoliday)
 router.post('/legal-holidays/sync-preview', requirePermission('attendance.manage'), controller.syncLegalHolidaysPreview)

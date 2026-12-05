@@ -26,6 +26,15 @@ export interface EmployeeProfile {
   leaveDate?: string;
   attendanceEnabled?: boolean;
   annualLeaveRule?: string;
+  /** 员工级特休特殊规则（spec 023 需求 4）：特休权益（有/无）与年末结转方式（正常/清零），各带生效日期与备注 */
+  annualLeaveEntitled?: boolean;
+  annualLeaveEntitledEffectiveDate?: string | null;
+  annualLeaveEntitledNote?: string;
+  annualLeaveEntitledActive?: boolean;
+  annualLeaveCarryoverMode?: "normal" | "zero";
+  annualLeaveCarryoverEffectiveDate?: string | null;
+  annualLeaveCarryoverNote?: string;
+  annualLeaveCarryoverModeActive?: "normal" | "zero";
   annualLeaveBalanceDays?: number;
   annualLeaveBalanceHours?: number;
   compTimeBalanceHours?: number;
@@ -36,11 +45,38 @@ export interface EmployeeProfile {
   annualLeaveScheme?: string;
   annualLeaveTierYears?: number | null;
   annualLeaveSuggestedDays?: number | null;
-  /** 年末折算预览（spec 005 v3）：当前余额 × 折扣向下取整 0.5 天，结转次年 */
-  annualLeaveCarryoverPreview?: { balanceDays: number; rate: number; resultDays: number } | null;
+  /** 年末结转预览（spec 005 v3 + spec 023）：前年作废 + 当年折算 / 特殊清零 */
+  annualLeaveCarryoverPreview?: AnnualLeaveCarryoverPreview | null;
   /** 调休季末清零预览（spec 005 v3）：当季入账剩余将于次季末清零 */
   compTimeExpiryPreview?: { quarterLabel: string; remainingHours: number; expiresAt: string } | null;
   unavailableReason?: string | null;
+}
+
+export interface AnnualLeaveCarryoverPreview {
+  balanceDays: number;
+  priorBalanceDays?: number;
+  priorExpiredDays?: number;
+  remainingDays?: number;
+  rate: number;
+  resultDays: number;
+  mode?: "normal" | "zero" | "no_entitlement";
+  settled?: boolean;
+}
+
+export function formatCarryoverSummary(preview?: AnnualLeaveCarryoverPreview | null) {
+  if (!preview) return "";
+  if (preview.mode === "no_entitlement") return "无特休权益（不参与折算）";
+  if (preview.settled) return "已完成本年年末结转";
+  if (preview.mode === "zero") {
+    return preview.balanceDays > 0 ? `年末清零 → 0 天（当前 ${days(preview.balanceDays)} 天）` : "年末清零规则";
+  }
+  if (!(preview.balanceDays > 0)) return "";
+  const expired = Number(preview.priorExpiredDays || 0);
+  const remaining = preview.remainingDays !== undefined ? preview.remainingDays : preview.balanceDays;
+  if (expired > 0) {
+    return `年末结转 ≈ ${days(preview.resultDays)} 天（往年作废 ${days(expired)} 天，当年 ${days(remaining)} × ${preview.rate}）`;
+  }
+  return `年末结转 ≈ ${days(preview.resultDays)} 天（${days(remaining)} × ${preview.rate}）`;
 }
 
 export interface LegalHolidayItem {

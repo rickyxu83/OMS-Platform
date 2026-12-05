@@ -17,6 +17,11 @@ function schemeOf(value) {
   return SCHEME_CODES.has(code) ? code : 'mainland'
 }
 
+function schemeLabelOf(value) {
+  const code = schemeOf(value)
+  return SCHEMES.find((scheme) => scheme.code === code)?.label || '陆籍'
+}
+
 // seed：佬 2026-09-02 提供的现行规则
 const SEED_TIERS = Object.freeze([
   { schemeCode: 'mainland', minYears: 1, days: 5 },
@@ -129,23 +134,161 @@ function suggestedDaysOf(tierYears, tiers, schemeCode = 'mainland') {
   return Math.round(days * 100) / 100
 }
 
-// ===== 年末折算 / 季末清零（spec 005 v3，佬 2026-09-03） =====
+// ===== 年末折算 / 季末清零 / 特殊规则（spec 005 v3 + spec 023） =====
+
+function roundDays(value) {
+  return Math.round(Number(value || 0) * 100) / 100
+}
+
+function normalizeDateKey(value) {
+  if (!value) return null
+  if (value instanceof Date) {
+    if (!Number.isFinite(value.getTime())) return null
+    const pad = (n) => String(n).padStart(2, '0')
+    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
+  }
+  const match = String(value).trim().match(/^(\d{4}-\d{2}-\d{2})/)
+  return match ? match[1] : null
+}
+
+// 特休权益生效判定（spec 023 需求 4）：
+// 默认 entitled=true；若设为无（0/false），当 effectiveDate 为空或 refDate >= effectiveDate 时生效（返回 false）
+function isAnnualLeaveEntitledOn(profile, refDate) {
+  if (!profile) return true
+  const raw = profile.annual_leave_entitled !== undefined ? profile.annual_leave_entitled : profile.annualLeaveEntitled
+  const entitled = raw === undefined || raw === null ? true : Boolean(raw)
+  if (entitled) return true
+  const eff = normalizeDateKey(
+    profile.annual_leave_entitled_effective_date !== undefined
+      ? profile.annual_leave_entitled_effective_date
+      : profile.annualLeaveEntitledEffectiveDate,
+  )
+  if (!eff) return false
+  const ref = normalizeDateKey(refDate)
+  if (!ref) return false
+  return ref < eff
+}
+
+// 年末结转方式生效判定（spec 023 需求 4）：
+// 默认 'normal'；若设为 'zero'，当 effectiveDate 为空或 refDate >= effectiveDate 时生效（返回 'zero'）
+function effectiveCarryoverModeOn(profile, refDate) {
+  if (!profile) return 'normal'
+  const raw = profile.annual_leave_carryover_mode !== undefined
+    ? profile.annual_leave_carryover_mode
+    : profile.annualLeaveCarryoverMode
+  if (String(raw || 'normal').trim() !== 'zero') return 'normal'
+  const eff = normalizeDateKey(
+    profile.annual_leave_carryover_effective_date !== undefined
+      ? profile.annual_leave_carryover_effective_date
+      : profile.annualLeaveCarryoverEffectiveDate,
+  )
+  if (!eff) return 'zero'
+  const ref = normalizeDateKey(refDate)
+  if (!ref) return 'zero'
+  return ref >= eff ? 'zero' : 'normal'
+}
 
 // 特休年末折算率：台籍·特批 0.6，其他所有人 0.5
 function carryoverRateOf(schemeCode) {
   return schemeOf(schemeCode) === 'taiwan_special' ? 0.6 : 0.5
 }
 
-// 向下取整到 0.5（特休最小请休单位为半天：零头不足半天抹掉，超过半天算半天）
+// 向下取整到 0.5（特休最小请休单位为半天：零头不足半天抹掉，超过半天算半天；四位小数预舍入防 IEEE-754 精度误差）
 function floorHalfDay(days) {
-  return Math.floor(Number(days || 0) * 2) / 2
+  const safe = Math.round(Number(days || 0) * 10000) / 10000
+  return Math.floor(safe * 2) / 2
 }
 
-// 特休年末折算预览：当前余额 × 折扣 → 向下取整 0.5 天，结转次年
-function carryoverPreviewOf(balanceDays, schemeCode) {
-  const balance = Math.round(Number(balanceDays || 0) * 100) / 100
+// 特休年末结转计算（spec 023 需求 1 + 需求 4）：
+// 1. 无特休权益：跳过（mode='no_entitlement'）
+// 2. 结转方式为清零（mode='zero'）：整笔余额归零，不走 vintage + 折算率
+// 3. 正常模式（mode='normal'）：FIFO 先扣除上年及以前发放未用完的 vintage，剩余（当年部分）× 折算率向下取整 0.5 天
+function calculateVintageCarryover({
+  totalBalance = 0,
+  priorBalance = 0,
+  leaveUsedInYear = 0,
+  leaveVoidInYear = 0,
+  otherDeductInYear = 0,
+  schemeCode = 'mainland',
+  carryoverMode = 'normal',
+  entitled = true,
+  settled = false,
+} = {}) {
+  const balanceDays = roundDays(Math.max(0, Number(totalBalance || 0)))
   const rate = carryoverRateOf(schemeCode)
-  return { balanceDays: balance, rate, resultDays: floorHalfDay(balance * rate) }
+  if (!entitled) {
+    return {
+      balanceDays,
+      priorBalanceDays: roundDays(Math.max(0, Number(priorBalance || 0))),
+      priorExpiredDays: 0,
+      remainingDays: 0,
+      rate,
+      resultDays: 0,
+      mode: 'no_entitlement',
+      settled: Boolean(settled),
+    }
+  }
+  if (carryoverMode === 'zero') {
+    return {
+      balanceDays,
+      priorBalanceDays: roundDays(Math.max(0, Number(priorBalance || 0))),
+      priorExpiredDays: 0,
+      remainingDays: balanceDays,
+      rate: 0,
+      resultDays: 0,
+      mode: 'zero',
+      settled: Boolean(settled),
+    }
+  }
+  const prior = roundDays(Math.max(0, Number(priorBalance || 0)))
+  const netLeaveUsed = roundDays(Math.max(0, Number(leaveUsedInYear || 0) - Number(leaveVoidInYear || 0)))
+  const consumedInYear = roundDays(netLeaveUsed + Math.max(0, Number(otherDeductInYear || 0)))
+  const priorExpiredDays = roundDays(Math.min(balanceDays, Math.max(0, prior - consumedInYear)))
+  const remainingDays = roundDays(Math.max(0, balanceDays - priorExpiredDays))
+  const resultDays = floorHalfDay(remainingDays * rate)
+  return {
+    balanceDays,
+    priorBalanceDays: prior,
+    priorExpiredDays,
+    remainingDays,
+    rate,
+    resultDays,
+    mode: 'normal',
+    settled: Boolean(settled),
+  }
+}
+
+// 兼容旧签名的简化预览（无历史 vintage 拆分时回退）
+function carryoverPreviewOf(balanceDays, schemeCode) {
+  return calculateVintageCarryover({ totalBalance: balanceDays, schemeCode })
+}
+
+// 下一年跨档升级计算（spec 023 需求 2）：基于满年对齐自然年底公式，跨档生效日为 (year+1)-01-01
+function calculateNextYearTierUpgrade({ hireDate, leaveDate = null, schemeCode = 'mainland', tiers = [], year, entitledNextYear = true }) {
+  if (!hireDate) return null
+  const nextYear = Number(year) + 1
+  const effectiveDate = `${nextYear}-01-01`
+  const leaveKey = normalizeDateKey(leaveDate)
+  if (leaveKey && leaveKey <= effectiveDate) return null
+  const currentTierYears = tierYearsOf(hireDate, new Date(Number(year), 0, 1))
+  const nextTierYears = tierYearsOf(hireDate, new Date(nextYear, 0, 1))
+  if (currentTierYears === null || nextTierYears === null) return null
+  const scheme = schemeOf(schemeCode)
+  const currentDays = suggestedDaysOf(currentTierYears, tiers, scheme) ?? 0
+  const nextDays = suggestedDaysOf(nextTierYears, tiers, scheme) ?? 0
+  const deltaDays = roundDays(nextDays - currentDays)
+  if (deltaDays <= 0) return null
+  return {
+    effectiveDate,
+    currentTierYears,
+    currentDays,
+    nextTierYears,
+    nextDays,
+    deltaDays,
+    schemeCode: scheme,
+    schemeLabel: schemeLabelOf(scheme),
+    skippedNoEntitlement: !entitledNextYear,
+  }
 }
 
 // 季度边界（本地时区字符串）：month 1-12
@@ -235,26 +378,49 @@ async function replaceTiers(body) {
   return items.length
 }
 
-// 给员工 payload 附加档位年限与建议额度（spec 005；建议值仅供参考，入账由行政确认）
-async function decorateAnnualLeaveSuggestion(items) {
+// 给员工 payload 附加档位年限、建议额度与年末结转预览（spec 005 + spec 023）
+async function decorateAnnualLeaveSuggestion(items, options = {}) {
   const tiers = await listTierRows()
-  const today = new Date()
+  const today = options.today || new Date()
+  const year = today.getFullYear()
+  const yearEndKey = `${year}-12-31`
+  const vintageMap = options.vintageMap || null
   return items.map((item) => {
     const tierYears = tierYearsOf(item.hireDate, today)
     const schemeCode = schemeOf(item.annualLeaveRule)
+    const entitledAtYearEnd = isAnnualLeaveEntitledOn(item, yearEndKey)
+    const carryoverModeAtYearEnd = effectiveCarryoverModeOn(item, yearEndKey)
+    const stats = vintageMap ? vintageMap.get(Number(item.id)) : null
+    const preview = item.attendanceEnabled === false
+      ? null
+      : calculateVintageCarryover({
+        totalBalance: stats ? stats.totalBalance : item.annualLeaveBalanceDays,
+        priorBalance: stats ? stats.priorBalance : 0,
+        leaveUsedInYear: stats ? stats.leaveUsedInYear : 0,
+        leaveVoidInYear: stats ? stats.leaveVoidInYear : 0,
+        otherDeductInYear: stats ? stats.otherDeductInYear : 0,
+        schemeCode,
+        carryoverMode: carryoverModeAtYearEnd,
+        entitled: entitledAtYearEnd,
+        settled: Boolean(stats?.settled),
+      })
     return {
       ...item,
       annualLeaveScheme: schemeCode,
       annualLeaveTierYears: tierYears,
       annualLeaveSuggestedDays: suggestedDaysOf(tierYears, tiers, schemeCode),
-      // 年末折算预览（spec 005 v3）：当前余额 × 折扣向下取整 0.5 天
-      annualLeaveCarryoverPreview: carryoverPreviewOf(item.annualLeaveBalanceDays, schemeCode),
+      annualLeaveCarryoverPreview: preview,
     }
   })
 }
 
 module.exports = {
   SCHEMES,
+  schemeOf,
+  schemeLabelOf,
+  normalizeDateKey,
+  isAnnualLeaveEntitledOn,
+  effectiveCarryoverModeOn,
   ensureAnnualLeaveTierSchema,
   listTierRows,
   tierPayload,
@@ -264,7 +430,9 @@ module.exports = {
   decorateAnnualLeaveSuggestion,
   carryoverRateOf,
   floorHalfDay,
+  calculateVintageCarryover,
   carryoverPreviewOf,
+  calculateNextYearTierUpgrade,
   quarterOfMonth,
   quarterRange,
   compExpiryOf,

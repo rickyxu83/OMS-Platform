@@ -38,12 +38,21 @@ const {
 } = require('./leave-types')
 const {
   SCHEMES,
+  schemeOf,
+  schemeLabelOf,
+  normalizeDateKey,
+  isAnnualLeaveEntitledOn,
+  effectiveCarryoverModeOn,
   ensureAnnualLeaveTierSchema,
   listTierRows,
   tierPayload,
+  tierYearsOf,
+  suggestedDaysOf,
   replaceTiers,
   decorateAnnualLeaveSuggestion,
+  calculateVintageCarryover,
   carryoverPreviewOf,
+  calculateNextYearTierUpgrade,
   quarterOfMonth,
   quarterRange,
   compExpiryOf,
@@ -295,10 +304,28 @@ function toIsoMinute(value) {
 }
 
 function dateKey(value) {
+  if (typeof value === 'string') {
+    const match = value.trim().match(/^(\d{4}-\d{2}-\d{2})/)
+    if (match) return match[1]
+  }
   const date = value instanceof Date ? value : new Date(value)
   if (!Number.isFinite(date.getTime())) return ''
   const pad = (number) => String(number).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function shanghaiDateParts(date = new Date()) {
+  const shifted = new Date(date.getTime() + 8 * 60 * 60 * 1000)
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+  }
+}
+
+function shanghaiDateKey(date = new Date()) {
+  const { year, month, day } = shanghaiDateParts(date)
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
 function overtimeDayType(startAt) {
@@ -334,6 +361,12 @@ async function ensureSchema() {
           supervisor_employee_id BIGINT UNSIGNED NULL,
           attendance_enabled TINYINT(1) NOT NULL DEFAULT 1,
           annual_leave_rule VARCHAR(64) NOT NULL DEFAULT 'mainland',
+          annual_leave_entitled TINYINT(1) NOT NULL DEFAULT 1,
+          annual_leave_entitled_effective_date DATE NULL,
+          annual_leave_entitled_note VARCHAR(255) NULL,
+          annual_leave_carryover_mode VARCHAR(32) NOT NULL DEFAULT 'normal',
+          annual_leave_carryover_effective_date DATE NULL,
+          annual_leave_carryover_note VARCHAR(255) NULL,
           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
           PRIMARY KEY (id),
@@ -425,13 +458,15 @@ async function ensureSchema() {
           balance_type VARCHAR(32) NOT NULL,
           delta_hours DECIMAL(8,2) NOT NULL,
           action VARCHAR(32) NOT NULL,
+          settlement_year SMALLINT NULL,
           note TEXT NULL,
           created_by BIGINT UNSIGNED NULL,
           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           PRIMARY KEY (id),
           KEY idx_attendance_ledger_employee (employee_id),
           KEY idx_attendance_ledger_request (request_id),
-          KEY idx_attendance_ledger_balance_type (balance_type)
+          KEY idx_attendance_ledger_balance_type (balance_type),
+          KEY idx_attendance_balance_settlement (balance_type, action, settlement_year)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
       )
 
@@ -486,6 +521,8 @@ async function ensureSchema() {
       await ensureLegalHolidayDayTypeColumn()
       await ensureRequestsBatchIdColumn()
       await ensureRequestsReminderColumns()
+      await ensureEmployeeSpecialRuleColumns()
+      await ensureBalanceLedgerSettlementYearColumn()
       await ensureAttendanceEmailNotificationsTable()
 
       await seedBuiltinLegalHolidays()
@@ -534,6 +571,58 @@ async function ensureRequestsReminderColumns() {
   }
   if (!existing.has('last_auto_reminded_at')) {
     await query("ALTER TABLE attendance_requests ADD COLUMN last_auto_reminded_at DATETIME NULL AFTER last_reminded_at")
+  }
+}
+
+// 员工级特休特殊规则（spec 023 需求 4）：特休权益（有/无）与年末结转方式（正常/清零），各带生效日期与备注
+async function ensureEmployeeSpecialRuleColumns() {
+  const rows = await query(
+    `SELECT COLUMN_NAME AS columnName
+     FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'attendance_employee_profiles'
+       AND COLUMN_NAME IN (
+         'annual_leave_entitled',
+         'annual_leave_entitled_effective_date',
+         'annual_leave_entitled_note',
+         'annual_leave_carryover_mode',
+         'annual_leave_carryover_effective_date',
+         'annual_leave_carryover_note'
+       )`,
+  )
+  const existing = new Set(rows.map((row) => row.columnName || row.COLUMN_NAME))
+  if (!existing.has('annual_leave_entitled')) {
+    await query('ALTER TABLE attendance_employee_profiles ADD COLUMN annual_leave_entitled TINYINT(1) NOT NULL DEFAULT 1 AFTER annual_leave_rule')
+  }
+  if (!existing.has('annual_leave_entitled_effective_date')) {
+    await query('ALTER TABLE attendance_employee_profiles ADD COLUMN annual_leave_entitled_effective_date DATE NULL AFTER annual_leave_entitled')
+  }
+  if (!existing.has('annual_leave_entitled_note')) {
+    await query('ALTER TABLE attendance_employee_profiles ADD COLUMN annual_leave_entitled_note VARCHAR(255) NULL AFTER annual_leave_entitled_effective_date')
+  }
+  if (!existing.has('annual_leave_carryover_mode')) {
+    await query("ALTER TABLE attendance_employee_profiles ADD COLUMN annual_leave_carryover_mode VARCHAR(32) NOT NULL DEFAULT 'normal' AFTER annual_leave_entitled_note")
+  }
+  if (!existing.has('annual_leave_carryover_effective_date')) {
+    await query('ALTER TABLE attendance_employee_profiles ADD COLUMN annual_leave_carryover_effective_date DATE NULL AFTER annual_leave_carryover_mode')
+  }
+  if (!existing.has('annual_leave_carryover_note')) {
+    await query('ALTER TABLE attendance_employee_profiles ADD COLUMN annual_leave_carryover_note VARCHAR(255) NULL AFTER annual_leave_carryover_effective_date')
+  }
+}
+
+// 台账归属年份（spec 023）：用于特休年度自动发放、跨档补差、vintage 作废与年末折算的精确幂等与年度累计
+async function ensureBalanceLedgerSettlementYearColumn() {
+  const rows = await query(
+    `SELECT COLUMN_NAME AS columnName
+     FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'attendance_balance_ledger'
+       AND COLUMN_NAME = 'settlement_year'`,
+  )
+  if (!rows.length) {
+    await query('ALTER TABLE attendance_balance_ledger ADD COLUMN settlement_year SMALLINT NULL AFTER action')
+    await query('ALTER TABLE attendance_balance_ledger ADD INDEX idx_attendance_balance_settlement (balance_type, action, settlement_year)')
   }
 }
 
@@ -782,6 +871,12 @@ async function syncUserProfiles() {
 
 function profilePayload(row) {
   const annualLeaveBalanceDays = Number(row.annual_leave_balance_days ?? row.annual_leave_balance_hours ?? 0)
+  const today = shanghaiDateKey()
+  const yearEnd = `${shanghaiDateParts().year}-12-31`
+  const annualLeaveEntitled = row.annual_leave_entitled === undefined || row.annual_leave_entitled === null
+    ? true
+    : Boolean(row.annual_leave_entitled)
+  const annualLeaveCarryoverMode = String(row.annual_leave_carryover_mode || 'normal').trim() === 'zero' ? 'zero' : 'normal'
   return {
     id: row.id,
     userId: row.user_id,
@@ -795,6 +890,14 @@ function profilePayload(row) {
     supervisorName: row.supervisor_name,
     attendanceEnabled: Boolean(row.attendance_enabled),
     annualLeaveRule: row.annual_leave_rule,
+    annualLeaveEntitled,
+    annualLeaveEntitledEffectiveDate: normalizeDateKey(row.annual_leave_entitled_effective_date),
+    annualLeaveEntitledNote: row.annual_leave_entitled_note || '',
+    annualLeaveEntitledActive: isAnnualLeaveEntitledOn(row, today),
+    annualLeaveCarryoverMode,
+    annualLeaveCarryoverEffectiveDate: normalizeDateKey(row.annual_leave_carryover_effective_date),
+    annualLeaveCarryoverNote: row.annual_leave_carryover_note || '',
+    annualLeaveCarryoverModeActive: effectiveCarryoverModeOn(row, yearEnd),
     annualLeaveBalanceDays,
     annualLeaveBalanceHours: roundBalance(annualLeaveBalanceDays * WORK_HOURS_PER_DAY),
     compTimeBalanceHours: Number(row.comp_time_balance_hours || 0),
@@ -1274,9 +1377,12 @@ async function listEmployees(req, res) {
      LIMIT 500`,
     { keyword, likeKeyword: `%${keyword}%` },
   )
-  const items = await decorateAnnualLeaveSuggestion(rows.map(profilePayload))
+  const currentYear = shanghaiDateParts().year
+  const employeeIds = rows.map((row) => Number(row.id))
+  const vintageMap = await annualLeaveVintageStatsMap(employeeIds, currentYear)
+  const items = await decorateAnnualLeaveSuggestion(rows.map(profilePayload), { vintageMap })
   // 调休季末清零预览（spec 005 v3）：本季入账剩余与到期日
-  const compPreview = await compExpiryPreviewMap(items.map((item) => Number(item.id)))
+  const compPreview = await compExpiryPreviewMap(employeeIds)
   for (const item of items) item.compTimeExpiryPreview = compPreview.get(Number(item.id)) || null
   res.json({ items })
 }
@@ -1364,8 +1470,26 @@ async function me(req, res) {
     const quotas = {}
     for (const [key, value] of usage) quotas[String(key).split(':')[1]] = value
     item.leaveQuotas = quotas
-    // 年末折算/季末清零预览（spec 005 v3）：员工自己也能随时看到结算口径
-    item.annualLeaveCarryoverPreview = carryoverPreviewOf(item.annualLeaveBalanceDays, item.annualLeaveRule)
+    // 年末折算/季末清零预览（spec 005 v3 + spec 023）：按 vintage + 折算率 / 特殊规则展示
+    const currentYear = shanghaiDateParts().year
+    const yearEndKey = `${currentYear}-12-31`
+    if (item.attendanceEnabled === false) {
+      item.annualLeaveCarryoverPreview = null
+    } else {
+      const vintageMap = await annualLeaveVintageStatsMap([Number(item.id)], currentYear)
+      const stats = vintageMap.get(Number(item.id)) || null
+      item.annualLeaveCarryoverPreview = calculateVintageCarryover({
+        totalBalance: stats ? stats.totalBalance : item.annualLeaveBalanceDays,
+        priorBalance: stats ? stats.priorBalance : 0,
+        leaveUsedInYear: stats ? stats.leaveUsedInYear : 0,
+        leaveVoidInYear: stats ? stats.leaveVoidInYear : 0,
+        otherDeductInYear: stats ? stats.otherDeductInYear : 0,
+        schemeCode: item.annualLeaveRule,
+        carryoverMode: effectiveCarryoverModeOn(item, yearEndKey),
+        entitled: isAnnualLeaveEntitledOn(item, yearEndKey),
+        settled: Boolean(stats?.settled),
+      })
+    }
     const compPreview = await compExpiryPreviewMap([item.id])
     item.compTimeExpiryPreview = compPreview.get(Number(item.id)) || null
   }
@@ -1379,42 +1503,87 @@ async function updateEmployee(req, res) {
   const rows = await query('SELECT id FROM attendance_employee_profiles WHERE id = :id LIMIT 1', { id })
   if (!rows[0]) throw notFound('员工档案不存在')
 
-  const hasSupervisorEmployeeId = Object.prototype.hasOwnProperty.call(req.body || {}, 'supervisorEmployeeId')
-  const supervisorEmployeeId = hasSupervisorEmployeeId && req.body?.supervisorEmployeeId ? Number(req.body.supervisorEmployeeId) : null
+  const body = req.body || {}
+  const hasOwn = (key) => Object.prototype.hasOwnProperty.call(body, key)
+  const hasSupervisorEmployeeId = hasOwn('supervisorEmployeeId')
+  const supervisorEmployeeId = hasSupervisorEmployeeId && body.supervisorEmployeeId ? Number(body.supervisorEmployeeId) : null
   if (hasSupervisorEmployeeId && supervisorEmployeeId === id) throw badRequest('直属主管不能是本人')
   if (hasSupervisorEmployeeId && supervisorEmployeeId) {
     const supervisors = await query('SELECT id FROM attendance_employee_profiles WHERE id = :id LIMIT 1', { id: supervisorEmployeeId })
     if (!supervisors[0]) throw badRequest('直属主管不存在')
   }
 
-  const employeeName = text(req.body?.employeeName)
+  const employeeName = text(body.employeeName)
   if (!employeeName) throw badRequest('员工姓名不能为空')
-  const nationality = text(req.body?.nationality) || 'mainland'
-  const annualLeaveRule = text(req.body?.annualLeaveRule) || nationality
-  const attendanceEnabled = req.body?.attendanceEnabled === false || req.body?.attendanceEnabled === 0 ? 0 : 1
+  const nationality = text(body.nationality) || 'mainland'
+  const annualLeaveRule = text(body.annualLeaveRule) || nationality
+  const attendanceEnabled = body.attendanceEnabled === false || body.attendanceEnabled === 0 ? 0 : 1
+
+  const hasHireDate = hasOwn('hireDate')
+  const hasLeaveDate = hasOwn('leaveDate')
+  const hasEntitled = hasOwn('annualLeaveEntitled')
+  const hasEntitledEff = hasOwn('annualLeaveEntitledEffectiveDate')
+  const hasEntitledNote = hasOwn('annualLeaveEntitledNote')
+  const hasCarryoverMode = hasOwn('annualLeaveCarryoverMode')
+  const hasCarryoverEff = hasOwn('annualLeaveCarryoverEffectiveDate')
+  const hasCarryoverNote = hasOwn('annualLeaveCarryoverNote')
+
+  const annualLeaveEntitled = body.annualLeaveEntitled === false || body.annualLeaveEntitled === 0 ? 0 : 1
+  const annualLeaveCarryoverMode = hasCarryoverMode ? text(body.annualLeaveCarryoverMode) || 'normal' : 'normal'
+  if (hasCarryoverMode && !['normal', 'zero'].includes(annualLeaveCarryoverMode)) {
+    throw badRequest('年末结转方式不正确（仅支持 normal / zero）')
+  }
 
   await query(
     `UPDATE attendance_employee_profiles
      SET employee_name = :employeeName,
          nationality = :nationality,
-         hire_date = :hireDate,
-         leave_date = :leaveDate,
+         hire_date = CASE WHEN :hasHireDate = 1 THEN :hireDate ELSE hire_date END,
+         leave_date = CASE WHEN :hasLeaveDate = 1 THEN :leaveDate ELSE leave_date END,
          supervisor_employee_id = CASE WHEN :hasSupervisorEmployeeId = 1 THEN :supervisorEmployeeId ELSE supervisor_employee_id END,
          attendance_enabled = :attendanceEnabled,
-         annual_leave_rule = :annualLeaveRule
+         annual_leave_rule = :annualLeaveRule,
+         annual_leave_entitled = CASE WHEN :hasEntitled = 1 THEN :annualLeaveEntitled ELSE annual_leave_entitled END,
+         annual_leave_entitled_effective_date = CASE WHEN :hasEntitledEff = 1 THEN :annualLeaveEntitledEffectiveDate ELSE annual_leave_entitled_effective_date END,
+         annual_leave_entitled_note = CASE WHEN :hasEntitledNote = 1 THEN :annualLeaveEntitledNote ELSE annual_leave_entitled_note END,
+         annual_leave_carryover_mode = CASE WHEN :hasCarryoverMode = 1 THEN :annualLeaveCarryoverMode ELSE annual_leave_carryover_mode END,
+         annual_leave_carryover_effective_date = CASE WHEN :hasCarryoverEff = 1 THEN :annualLeaveCarryoverEffectiveDate ELSE annual_leave_carryover_effective_date END,
+         annual_leave_carryover_note = CASE WHEN :hasCarryoverNote = 1 THEN :annualLeaveCarryoverNote ELSE annual_leave_carryover_note END
      WHERE id = :id`,
     {
       id,
       employeeName,
       nationality,
-      hireDate: optionalDate(req.body?.hireDate),
-      leaveDate: optionalDate(req.body?.leaveDate),
+      hasHireDate: hasHireDate ? 1 : 0,
+      hireDate: optionalDate(body.hireDate),
+      hasLeaveDate: hasLeaveDate ? 1 : 0,
+      leaveDate: optionalDate(body.leaveDate),
       hasSupervisorEmployeeId: hasSupervisorEmployeeId ? 1 : 0,
       supervisorEmployeeId,
       attendanceEnabled,
       annualLeaveRule,
+      hasEntitled: hasEntitled ? 1 : 0,
+      annualLeaveEntitled,
+      hasEntitledEff: hasEntitledEff ? 1 : 0,
+      annualLeaveEntitledEffectiveDate: optionalDate(body.annualLeaveEntitledEffectiveDate),
+      hasEntitledNote: hasEntitledNote ? 1 : 0,
+      annualLeaveEntitledNote: nullableText(body.annualLeaveEntitledNote)?.slice(0, 255) || null,
+      hasCarryoverMode: hasCarryoverMode ? 1 : 0,
+      annualLeaveCarryoverMode,
+      hasCarryoverEff: hasCarryoverEff ? 1 : 0,
+      annualLeaveCarryoverEffectiveDate: optionalDate(body.annualLeaveCarryoverEffectiveDate),
+      hasCarryoverNote: hasCarryoverNote ? 1 : 0,
+      annualLeaveCarryoverNote: nullableText(body.annualLeaveCarryoverNote)?.slice(0, 255) || null,
     },
   )
+
+  // 若该员工当年已有自动发放记录且此次改了入职日期/级别/特休权益导致档位提升，自动补足差额（spec 023 需求 2）
+  if (attendanceEnabled === 1 && (hasHireDate || hasEntitled || hasOwn('annualLeaveRule'))) {
+    await runAnnualLeaveTierUpgradeCheck(shanghaiDateParts().year, {
+      employeeIds: [id],
+      operatorUserId: req.user?.id || null,
+    })
+  }
 
   res.json({ ok: true })
 }
@@ -1573,6 +1742,11 @@ async function createRequest(req, res) {
     }
   }
   if (input.requestType === 'leave' && input.leaveType === 'annual') {
+    const todayKey = shanghaiDateKey()
+    const startDateKey = normalizeDateKey(input.startAt) || todayKey
+    if (!isAnnualLeaveEntitledOn(employee, todayKey) || !isAnnualLeaveEntitledOn(employee, startDateKey)) {
+      throw badRequest('当前员工档案已设为无特休权益，不可申请特休')
+    }
     const balanceDays = await queryBalanceHours(employee.id, 'annual_leave')
     if (balanceDays < Number(workingDays || 0)) {
       throw badRequest(`特休余额不足（当前可用 ${balanceDays} 天）`)
@@ -1694,6 +1868,11 @@ async function updateRequest(req, res) {
     }
   }
   if (input.requestType === 'leave' && input.leaveType === 'annual') {
+    const todayKey = shanghaiDateKey()
+    const startDateKey = normalizeDateKey(input.startAt) || todayKey
+    if (!isAnnualLeaveEntitledOn(employee, todayKey) || !isAnnualLeaveEntitledOn(employee, startDateKey)) {
+      throw badRequest('当前员工档案已设为无特休权益，不可申请特休')
+    }
     const balanceDays = await queryBalanceHours(employee.id, 'annual_leave')
     if (balanceDays < Number(workingDays || 0)) {
       throw badRequest(`特休余额不足（当前可用 ${balanceDays} 天）`)
@@ -2695,7 +2874,8 @@ async function listApprovalTaskItems(user, view = 'pending') {
 async function requestForUpdate(connection, id) {
   const [rows] = await connection.execute(
     `SELECT r.*, p.employee_name, p.user_id, u.email AS applicant_email,
-            u.role AS applicant_role, p.supervisor_employee_id, p.nationality AS applicant_nationality
+            u.role AS applicant_role, p.supervisor_employee_id, p.nationality AS applicant_nationality,
+            p.annual_leave_entitled, p.annual_leave_entitled_effective_date
      FROM attendance_requests r
      JOIN attendance_employee_profiles p ON p.id = r.employee_id
      LEFT JOIN users u ON u.id = p.user_id
@@ -2836,6 +3016,13 @@ async function submitRequest(req, res) {
       if (conflict) throw badRequest('所选代理人在申请时段已有请假，请选择其他代理人')
     }
     if (request.request_type === 'leave') {
+      if (request.leave_type === 'annual') {
+        const todayKey = shanghaiDateKey()
+        const startDateKey = normalizeDateKey(request.start_at) || todayKey
+        if (!isAnnualLeaveEntitledOn(request, todayKey) || !isAnnualLeaveEntitledOn(request, startDateKey)) {
+          throw badRequest('当前员工档案已设为无特休权益，不可提交特休申请')
+        }
+      }
       // 假别表驱动（spec 004）：提交草稿时刷新快照（假别文案可能在草稿期间被管理员调整），并按表字段校验证明要求
       const leaveTypeRows = await leaveTypeMap()
       const leaveTypeRow = leaveTypeRows.get(request.leave_type) || null
@@ -3770,50 +3957,398 @@ async function compExpiryMapForQuarter(employeeIds, year, quarter) {
 }
 
 async function compExpiryPreviewMap(employeeIds) {
-  const now = new Date()
-  return compExpiryMapForQuarter(employeeIds, now.getFullYear(), quarterOfMonth(now.getMonth() + 1))
+  const { year, month } = shanghaiDateParts()
+  return compExpiryMapForQuarter(employeeIds, year, quarterOfMonth(month))
 }
 
-// 特休年末折算（12-31 晚自动执行）：余额 × 0.5/0.6 向下取整 0.5 天，差额台账调整；幂等
-async function runAnnualLeaveCarryover(year, operatorUserId = null) {
-  await ensureSchema()
-  return transaction(async (connection) => {
-    const [existing] = await connection.execute(
-      `SELECT COUNT(*) AS n FROM attendance_balance_ledger WHERE action = 'year_end_carryover' AND note LIKE :marker`,
-      { marker: `${year} 年末折算%` },
-    )
-    if (Number(existing[0]?.n || 0) > 0) return { skipped: true, count: 0 }
-    const [rows] = await connection.execute(
-      `SELECT p.id AS employee_id, p.employee_name, p.annual_leave_rule,
-              COALESCE(SUM(l.delta_hours), 0) AS balance_days
-       FROM attendance_employee_profiles p
-       LEFT JOIN attendance_balance_ledger l ON l.employee_id = p.id AND l.balance_type = 'annual_leave'
-       WHERE p.attendance_enabled = 1
-       GROUP BY p.id, p.employee_name, p.annual_leave_rule`,
-    )
-    let count = 0
-    for (const row of rows) {
-      const balance = roundBalance(Number(row.balance_days || 0))
-      if (balance <= 0) continue
-      const preview = carryoverPreviewOf(balance, row.annual_leave_rule)
-      const delta = roundBalance(preview.resultDays - preview.balanceDays)
-      if (delta === 0) continue
-      await connection.execute(
-        `INSERT INTO attendance_balance_ledger
-           (employee_id, request_id, balance_type, delta_hours, action, note, created_by)
-         VALUES (:employeeId, NULL, 'annual_leave', :delta, 'year_end_carryover', :note, :createdBy)`,
-        {
-          employeeId: row.employee_id,
-          delta,
-          note: `${year} 年末折算：剩余 ${preview.balanceDays} 天 × ${preview.rate} → ${preview.resultDays} 天（结转次年）`,
-          createdBy: operatorUserId,
-        },
-      )
-      count += 1
-    }
-    console.log(`[attendance] ${year} 年末特休折算完成：${count} 人入账`)
-    return { skipped: false, count }
+// 特休年度 vintage 统计（spec 023 需求 1）：
+// 统计进入 settlementYear 前的历史结存（priorBalance）、当年净使用（use - void）与其他扣减，
+// 用于 FIFO 拆出「上年及以前发放且到今年底未用完」的作废部分，并检测是否已执行过该年年末结算。
+async function annualLeaveVintageStatsMap(employeeIds, year, connection = null) {
+  const result = new Map()
+  if (!employeeIds.length) return result
+  const targetYear = Number(year)
+  const yearStart = `${targetYear}-01-01 00:00:00`
+  const yearEnd = `${targetYear}-12-31 23:59:59`
+  const params = {
+    year: targetYear,
+    yearStart,
+    yearEnd,
+    yearMarker: `${targetYear} 年末%`,
+  }
+  const idList = employeeIds.map((id, index) => {
+    params[`emp${index}`] = Number(id)
+    return `:emp${index}`
   })
+  const sql = `SELECT employee_id,
+            COALESCE(SUM(CASE WHEN created_at <= :yearEnd AND NOT (action IN ('year_end_carryover', 'vintage_expire') AND (settlement_year = :year OR (settlement_year IS NULL AND note LIKE :yearMarker))) THEN delta_hours ELSE 0 END), 0) AS total_balance,
+            COALESCE(SUM(CASE WHEN created_at <= :yearEnd THEN delta_hours ELSE 0 END), 0) AS current_balance,
+            COALESCE(SUM(CASE WHEN created_at < :yearStart THEN delta_hours ELSE 0 END), 0) AS prior_balance,
+            COALESCE(SUM(CASE WHEN created_at >= :yearStart AND created_at <= :yearEnd AND action = 'use' AND delta_hours < 0 THEN -delta_hours ELSE 0 END), 0) AS leave_used_in_year,
+            COALESCE(SUM(CASE WHEN created_at >= :yearStart AND created_at <= :yearEnd AND action = 'void' AND delta_hours > 0 THEN delta_hours ELSE 0 END), 0) AS leave_void_in_year,
+            COALESCE(SUM(CASE WHEN created_at >= :yearStart AND created_at <= :yearEnd AND action NOT IN ('use', 'year_end_carryover', 'vintage_expire') AND delta_hours < 0 THEN -delta_hours ELSE 0 END), 0) AS other_deduct_in_year,
+            COALESCE(SUM(CASE WHEN action IN ('year_end_carryover', 'vintage_expire') AND (settlement_year = :year OR (settlement_year IS NULL AND note LIKE :yearMarker)) THEN 1 ELSE 0 END), 0) AS settled_count
+     FROM attendance_balance_ledger
+     WHERE balance_type = 'annual_leave'
+       AND employee_id IN (${idList.join(', ')})
+     GROUP BY employee_id`
+  let rows
+  if (connection) {
+    ;[rows] = await connection.execute(sql, params)
+  } else {
+    rows = await query(sql, params)
+  }
+  for (const row of rows) {
+    const settled = Number(row.settled_count || 0) > 0
+    result.set(Number(row.employee_id), {
+      totalBalance: roundBalance(Number(settled ? row.current_balance : row.total_balance) || 0),
+      preSettlementBalance: roundBalance(Number(row.total_balance || 0)),
+      priorBalance: roundBalance(Number(row.prior_balance || 0)),
+      leaveUsedInYear: roundBalance(Number(row.leave_used_in_year || 0)),
+      leaveVoidInYear: roundBalance(Number(row.leave_void_in_year || 0)),
+      otherDeductInYear: roundBalance(Number(row.other_deduct_in_year || 0)),
+      settled,
+    })
+  }
+  return result
+}
+
+// 特休年末结算（spec 023 需求 1 + 需求 4，12-31 晚自动执行，幂等）：
+// - attendance_enabled = 0 或特休权益为无（已生效）的员工跳过
+// - 结转方式为「清零」（已生效）：整笔余额归零（action='year_end_carryover'）
+// - 正常模式：先将上年及以前发放未用完部分整笔作废（action='vintage_expire'），
+//   剩余余额（当年部分）× 折算率（0.5/0.6）向下取整 0.5 天结转次年（action='year_end_carryover'）
+async function runAnnualLeaveCarryover(year, operatorUserId = null, options = {}) {
+  await ensureSchema()
+  const targetYear = Number(year)
+  const yearEndKey = `${targetYear}-12-31`
+  const filterIds = Array.isArray(options?.employeeIds) && options.employeeIds.length
+    ? options.employeeIds.map((id) => Number(id)).filter((id) => id > 0)
+    : null
+  return transaction(async (connection) => {
+    if (!filterIds) {
+      const [existing] = await connection.execute(
+        `SELECT COUNT(*) AS n
+         FROM attendance_balance_ledger
+         WHERE balance_type = 'annual_leave'
+           AND action IN ('year_end_carryover', 'vintage_expire')
+           AND (settlement_year = :year OR (settlement_year IS NULL AND note LIKE :marker))`,
+        { year: targetYear, marker: `${targetYear} 年末%` },
+      )
+      if (Number(existing[0]?.n || 0) > 0) {
+        return { skipped: true, count: 0, expiredCount: 0, carryoverCount: 0, zeroedCount: 0, details: [] }
+      }
+    }
+
+    const empParams = {}
+    let empWhere = 'p.attendance_enabled = 1'
+    if (filterIds) {
+      const placeholders = filterIds.map((id, idx) => {
+        empParams[`fid${idx}`] = id
+        return `:fid${idx}`
+      })
+      empWhere += ` AND p.id IN (${placeholders.join(', ')})`
+    }
+    const [employees] = await connection.execute(
+      `SELECT p.id AS employee_id, p.employee_name, p.annual_leave_rule,
+              p.annual_leave_entitled, p.annual_leave_entitled_effective_date, p.annual_leave_entitled_note,
+              p.annual_leave_carryover_mode, p.annual_leave_carryover_effective_date, p.annual_leave_carryover_note
+       FROM attendance_employee_profiles p
+       WHERE ${empWhere}
+       ORDER BY p.id ASC`,
+      empParams,
+    )
+    if (!employees.length) {
+      return { skipped: false, count: 0, expiredCount: 0, carryoverCount: 0, zeroedCount: 0, details: [] }
+    }
+
+    const vintageMap = await annualLeaveVintageStatsMap(employees.map((row) => Number(row.employee_id)), targetYear, connection)
+    let count = 0
+    let expiredCount = 0
+    let carryoverCount = 0
+    let zeroedCount = 0
+    const details = []
+
+    for (const row of employees) {
+      const empId = Number(row.employee_id)
+      if (!isAnnualLeaveEntitledOn(row, yearEndKey)) continue
+      const stats = vintageMap.get(empId)
+      if (!stats || stats.settled) continue
+      const balance = roundBalance(stats.preSettlementBalance)
+      if (balance <= 0) continue
+
+      const carryoverMode = effectiveCarryoverModeOn(row, yearEndKey)
+      const preview = calculateVintageCarryover({
+        totalBalance: balance,
+        priorBalance: stats.priorBalance,
+        leaveUsedInYear: stats.leaveUsedInYear,
+        leaveVoidInYear: stats.leaveVoidInYear,
+        otherDeductInYear: stats.otherDeductInYear,
+        schemeCode: row.annual_leave_rule,
+        carryoverMode,
+        entitled: true,
+        settled: false,
+      })
+
+      let wrote = false
+      if (preview.mode === 'zero') {
+        const delta = roundBalance(-preview.balanceDays)
+        if (delta !== 0) {
+          const reasonSuffix = text(row.annual_leave_carryover_note) ? `（${text(row.annual_leave_carryover_note)}）` : ''
+          await connection.execute(
+            `INSERT INTO attendance_balance_ledger
+               (employee_id, request_id, balance_type, delta_hours, action, settlement_year, note, created_by)
+             VALUES (:employeeId, NULL, 'annual_leave', :delta, 'year_end_carryover', :settlementYear, :note, :createdBy)`,
+            {
+              employeeId: empId,
+              delta,
+              settlementYear: targetYear,
+              note: `${targetYear} 年末清零：按员工特殊规则清零 ${preview.balanceDays} 天 → 0 天${reasonSuffix}`,
+              createdBy: operatorUserId,
+            },
+          )
+          zeroedCount += 1
+          wrote = true
+        }
+      } else {
+        if (preview.priorExpiredDays > 0) {
+          await connection.execute(
+            `INSERT INTO attendance_balance_ledger
+               (employee_id, request_id, balance_type, delta_hours, action, settlement_year, note, created_by)
+             VALUES (:employeeId, NULL, 'annual_leave', :delta, 'vintage_expire', :settlementYear, :note, :createdBy)`,
+            {
+              employeeId: empId,
+              delta: roundBalance(-preview.priorExpiredDays),
+              settlementYear: targetYear,
+              note: `${targetYear} 年末作废：${targetYear - 1} 年及以前发放未用完特休 ${preview.priorExpiredDays} 天作废`,
+              createdBy: operatorUserId,
+            },
+          )
+          expiredCount += 1
+          wrote = true
+        }
+        const carryoverDelta = roundBalance(preview.resultDays - preview.remainingDays)
+        if (carryoverDelta !== 0) {
+          await connection.execute(
+            `INSERT INTO attendance_balance_ledger
+               (employee_id, request_id, balance_type, delta_hours, action, settlement_year, note, created_by)
+             VALUES (:employeeId, NULL, 'annual_leave', :delta, 'year_end_carryover', :settlementYear, :note, :createdBy)`,
+            {
+              employeeId: empId,
+              delta: carryoverDelta,
+              settlementYear: targetYear,
+              note: `${targetYear} 年末折算：当年剩余 ${preview.remainingDays} 天 × ${preview.rate} → ${preview.resultDays} 天（结转次年）`,
+              createdBy: operatorUserId,
+            },
+          )
+          carryoverCount += 1
+          wrote = true
+        }
+      }
+
+      if (wrote) {
+        count += 1
+        details.push({
+          employeeId: empId,
+          employeeName: row.employee_name,
+          mode: preview.mode,
+          balanceDays: preview.balanceDays,
+          priorExpiredDays: preview.priorExpiredDays,
+          remainingDays: preview.remainingDays,
+          rate: preview.rate,
+          resultDays: preview.resultDays,
+        })
+      }
+    }
+    console.log(`[attendance] ${targetYear} 年末特休结算完成：${count} 人入账（作废 ${expiredCount} / 折算 ${carryoverCount} / 清零 ${zeroedCount}）`)
+    return { skipped: false, count, expiredCount, carryoverCount, zeroedCount, details }
+  })
+}
+
+// 年度特休自动发放与跨档补差（spec 023 需求 2）：
+// - mode='grant'（年初自动发放）：未发过当年额度的员工按档位表全额发放（action='annual_grant'）；
+//   若已有当年发放记录且新档位更高，则自动补足差额（action='tier_upgrade'）。
+// - mode='upgrade_only'（年内日常跨档补差）：仅对当年已收到 annual_grant 的员工检查档位是否提升并补差，
+//   避免在非发放窗口（如 12 月）对未走自动发放的历史年份误发全额。
+async function runAnnualLeaveGrantInternal(year, operatorUserId = null, options = {}) {
+  await ensureSchema()
+  const targetYear = Number(year)
+  const upgradeOnly = Boolean(options?.upgradeOnly)
+  const refDateKey = options?.refDate || (upgradeOnly ? shanghaiDateKey() : `${targetYear}-01-01`)
+  const filterIds = Array.isArray(options?.employeeIds) && options.employeeIds.length
+    ? options.employeeIds.map((id) => Number(id)).filter((id) => id > 0)
+    : null
+  const tiers = await listTierRows()
+
+  return transaction(async (connection) => {
+    const empParams = {}
+    let empWhere = 'p.attendance_enabled = 1 AND p.hire_date IS NOT NULL'
+    if (filterIds) {
+      const placeholders = filterIds.map((id, idx) => {
+        empParams[`gid${idx}`] = id
+        return `:gid${idx}`
+      })
+      empWhere += ` AND p.id IN (${placeholders.join(', ')})`
+    }
+    const [employees] = await connection.execute(
+      `SELECT p.id AS employee_id, p.employee_name, p.hire_date, p.leave_date, p.annual_leave_rule,
+              p.annual_leave_entitled, p.annual_leave_entitled_effective_date
+       FROM attendance_employee_profiles p
+       WHERE ${empWhere}
+       ORDER BY p.id ASC`,
+      empParams,
+    )
+    if (!employees.length) {
+      return { year: targetYear, grantedCount: 0, upgradedCount: 0, skippedCount: 0, details: [] }
+    }
+
+    const grantParams = { year: targetYear }
+    const empIdPlaceholders = employees.map((row, idx) => {
+      grantParams[`ge${idx}`] = Number(row.employee_id)
+      return `:ge${idx}`
+    })
+    const [existingRows] = await connection.execute(
+      `SELECT employee_id,
+              COALESCE(SUM(delta_hours), 0) AS granted_days,
+              COALESCE(SUM(CASE WHEN action = 'annual_grant' THEN 1 ELSE 0 END), 0) AS annual_grant_count
+       FROM attendance_balance_ledger
+       WHERE balance_type = 'annual_leave'
+         AND action IN ('annual_grant', 'tier_upgrade')
+         AND settlement_year = :year
+         AND employee_id IN (${empIdPlaceholders.join(', ')})
+       GROUP BY employee_id`,
+      grantParams,
+    )
+    const grantedMap = new Map(existingRows.map((row) => [
+      Number(row.employee_id),
+      {
+        grantedDays: roundBalance(Number(row.granted_days || 0)),
+        hasAnnualGrant: Number(row.annual_grant_count || 0) > 0,
+      },
+    ]))
+
+    let grantedCount = 0
+    let upgradedCount = 0
+    let skippedCount = 0
+    const details = []
+
+    for (const row of employees) {
+      const empId = Number(row.employee_id)
+      const leaveKey = normalizeDateKey(row.leave_date)
+      if (leaveKey && leaveKey <= refDateKey) {
+        skippedCount += 1
+        continue
+      }
+      if (!isAnnualLeaveEntitledOn(row, refDateKey)) {
+        skippedCount += 1
+        continue
+      }
+
+      const schemeCode = schemeOf(row.annual_leave_rule)
+      const schemeLabel = schemeLabelOf(schemeCode)
+      const tierYears = tierYearsOf(row.hire_date, new Date(targetYear, 0, 1))
+      const entitledDays = suggestedDaysOf(tierYears, tiers, schemeCode) ?? 0
+      const prevTierYears = tierYearsOf(row.hire_date, new Date(targetYear - 1, 0, 1))
+      const prevEntitledDays = suggestedDaysOf(prevTierYears, tiers, schemeCode) ?? 0
+      const existing = grantedMap.get(empId) || { grantedDays: 0, hasAnnualGrant: false }
+
+      if (upgradeOnly && !existing.hasAnnualGrant) {
+        skippedCount += 1
+        continue
+      }
+
+      if (!existing.hasAnnualGrant) {
+        if (entitledDays <= 0) {
+          skippedCount += 1
+          continue
+        }
+        const tierDiff = roundBalance(entitledDays - prevEntitledDays)
+        const note = tierDiff > 0
+          ? `${targetYear} 年度特休自动发放（跨档升级）：满 ${tierYears} 年档（${schemeLabel}），由 ${prevEntitledDays} 天升级至 ${entitledDays} 天（+${tierDiff} 天），发放 ${entitledDays} 天`
+          : `${targetYear} 年度特休自动发放：满 ${tierYears} 年档（${schemeLabel}），发放 ${entitledDays} 天`
+        await connection.execute(
+          `INSERT INTO attendance_balance_ledger
+             (employee_id, request_id, balance_type, delta_hours, action, settlement_year, note, created_by)
+           VALUES (:employeeId, NULL, 'annual_leave', :delta, 'annual_grant', :settlementYear, :note, :createdBy)`,
+          {
+            employeeId: empId,
+            delta: entitledDays,
+            settlementYear: targetYear,
+            note,
+            createdBy: operatorUserId,
+          },
+        )
+        grantedCount += 1
+        details.push({
+          employeeId: empId,
+          employeeName: row.employee_name,
+          action: 'annual_grant',
+          tierYears,
+          prevDays: prevEntitledDays,
+          entitledDays,
+          delta: entitledDays,
+          upgraded: tierDiff > 0,
+        })
+      } else if (entitledDays > existing.grantedDays) {
+        const diff = roundBalance(entitledDays - existing.grantedDays)
+        if (diff <= 0) {
+          skippedCount += 1
+          continue
+        }
+        const note = `${targetYear} 年跨档自动补差：满 ${tierYears} 年档（${schemeLabel}），由 ${existing.grantedDays} 天升级至 ${entitledDays} 天（补差 +${diff} 天）`
+        await connection.execute(
+          `INSERT INTO attendance_balance_ledger
+             (employee_id, request_id, balance_type, delta_hours, action, settlement_year, note, created_by)
+           VALUES (:employeeId, NULL, 'annual_leave', :delta, 'tier_upgrade', :settlementYear, :note, :createdBy)`,
+          {
+            employeeId: empId,
+            delta: diff,
+            settlementYear: targetYear,
+            note,
+            createdBy: operatorUserId,
+          },
+        )
+        upgradedCount += 1
+        details.push({
+          employeeId: empId,
+          employeeName: row.employee_name,
+          action: 'tier_upgrade',
+          tierYears,
+          prevDays: existing.grantedDays,
+          entitledDays,
+          delta: diff,
+          upgraded: true,
+        })
+      } else {
+        skippedCount += 1
+      }
+    }
+
+    if (grantedCount || upgradedCount) {
+      console.log(`[attendance] ${targetYear} 特休自动发放/补差完成：新发 ${grantedCount} 人，跨档补差 ${upgradedCount} 人`)
+    }
+    return { year: targetYear, grantedCount, upgradedCount, skippedCount, details }
+  })
+}
+
+async function runAnnualLeaveGrant(year, operatorUserId = null, options = {}) {
+  return runAnnualLeaveGrantInternal(year, operatorUserId, { ...options, upgradeOnly: false })
+}
+
+async function runAnnualLeaveTierUpgradeCheck(year, options = {}) {
+  return runAnnualLeaveGrantInternal(year, options?.operatorUserId || null, { ...options, upgradeOnly: true })
+}
+
+// 每日 00:10（Asia/Shanghai）调度入口：
+// - 每年 1 月 1–3 日执行新年度特休自动发放（幂等，含防重启补跑窗口）
+// - 每日检查当年已获自动发放的员工是否有跨档补差（入职日期/级别/档位表变更）
+async function annualLeaveGrantTick(now = new Date()) {
+  const { year, month, day } = shanghaiDateParts(now)
+  if (month === 1 && day >= 1 && day <= 3) {
+    await runAnnualLeaveGrant(year)
+  } else {
+    await runAnnualLeaveTierUpgradeCheck(year)
+  }
 }
 
 // 调休季末清零（季末最后一天晚自动执行）：当季入账未在次季末前用完的部分清零；幂等
@@ -3863,14 +4398,11 @@ async function runCompTimeExpiry(year, quarter, operatorUserId = null) {
   })
 }
 
-// 调度入口（每日 23:50）：12-31 跑特休年末折算；季末最后一天跑调休清零（两个任务自身幂等）
+// 调度入口（每日 23:50 Asia/Shanghai）：12-31 跑特休年末折算；季末最后一天跑调休清零（两个任务自身幂等）
 // 调休口径：当季入账次季末清零——季末最后一天到期的是【上一季度】的入账（compExpiryOf 同口径），
 // 修复 2026-09-04 前误在当季末清当季（提前一个季度清零）
-async function annualLeaveSettlementTick() {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = now.getMonth() + 1
-  const day = now.getDate()
+async function annualLeaveSettlementTick(now = new Date()) {
+  const { year, month, day } = shanghaiDateParts(now)
   if (month === 12 && day === 31) await runAnnualLeaveCarryover(year)
   const quarter = quarterOfMonth(month)
   const range = quarterRange(year, quarter)
@@ -3883,16 +4415,17 @@ async function annualLeaveSettlementTick() {
 
 // 即将过期提醒（每日 23:50 随结算 tick 执行，事件键幂等去重不会重发）：
 // 调休——上一季度入账将在本季末清零，本季第 1 天与季末前 7 天各提醒一次；
-// 特休——12-01 与 12-25 提醒年末折算（余额 × 折算率向下取整 0.5 天结转，其余清零）
-async function attendanceExpiryReminderTick() {
+// 特休——12-01 与 12-25 提醒年末结算（前年作废 + 当年折算 / 特殊清零规则；无特休权益跳过）
+async function attendanceExpiryReminderTick(now = new Date()) {
   await ensureSchema()
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = now.getMonth() + 1
-  const day = now.getDate()
+  const { year, month, day } = shanghaiDateParts(now)
   const today = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  const yearEndKey = `${year}-12-31`
   const employees = await query(
-    `SELECT p.id, p.employee_name, p.annual_leave_rule, u.role, u.email
+    `SELECT p.id, p.employee_name, p.annual_leave_rule,
+            p.annual_leave_entitled, p.annual_leave_entitled_effective_date,
+            p.annual_leave_carryover_mode, p.annual_leave_carryover_effective_date, p.annual_leave_carryover_note,
+            u.role, u.email
      FROM attendance_employee_profiles p
      LEFT JOIN users u ON u.id = p.user_id
      WHERE p.attendance_enabled = 1`,
@@ -3932,20 +4465,28 @@ async function attendanceExpiryReminderTick() {
     }
   }
 
-  // 特休：年末折算提醒
+  // 特休：年末折算/作废/清零提醒
   if (month === 12 && (day === 1 || day === 25)) {
     const stage = day === 1 ? 'dec1' : 'dec25'
-    const balanceRows = await query(
-      `SELECT employee_id, COALESCE(SUM(delta_hours), 0) AS balance
-       FROM attendance_balance_ledger
-       WHERE balance_type = 'annual_leave'
-       GROUP BY employee_id`,
-    )
-    const balanceMap = new Map(balanceRows.map((row) => [Number(row.employee_id), Number(row.balance || 0)]))
-    for (const row of withEmail) {
-      const balance = roundBalance(balanceMap.get(Number(row.id)) || 0)
+    const eligible = withEmail.filter((row) => isAnnualLeaveEntitledOn(row, yearEndKey))
+    const vintageMap = await annualLeaveVintageStatsMap(eligible.map((row) => Number(row.id)), year)
+    for (const row of eligible) {
+      const stats = vintageMap.get(Number(row.id))
+      if (!stats || stats.settled) continue
+      const balance = roundBalance(stats.preSettlementBalance)
       if (balance <= 0) continue
-      const preview = carryoverPreviewOf(balance, row.annual_leave_rule)
+      const carryoverMode = effectiveCarryoverModeOn(row, yearEndKey)
+      const preview = calculateVintageCarryover({
+        totalBalance: balance,
+        priorBalance: stats.priorBalance,
+        leaveUsedInYear: stats.leaveUsedInYear,
+        leaveVoidInYear: stats.leaveVoidInYear,
+        otherDeductInYear: stats.otherDeductInYear,
+        schemeCode: row.annual_leave_rule,
+        carryoverMode,
+        entitled: true,
+        settled: false,
+      })
       await enqueueAttendanceEmailNotification(null, {
         requestId: 0,
         eventKey: `annual-carryover:${year}:emp${row.id}:${stage}`,
@@ -3954,12 +4495,176 @@ async function attendanceExpiryReminderTick() {
         payload: {
           employeeName: row.employee_name,
           balanceDays: preview.balanceDays,
+          priorExpiredDays: preview.priorExpiredDays,
+          remainingDays: preview.remainingDays,
           carryoverRate: preview.rate,
+          carryoverMode: preview.mode,
+          carryoverNote: row.annual_leave_carryover_note || '',
           resultDays: preview.resultDays,
         },
       })
     }
   }
+}
+
+// 年末结转与次年跨档预告（spec 023 需求 1 + 需求 2 + 需求 4）：
+// 并入现有「员工与余额」管理页，提供当年年末结转明细、次年跨档员工名单与自动发放/补差/结转对账流水
+async function annualLeaveSettlementPreview(req, res) {
+  await ensureSchema()
+  await syncUserProfiles()
+  const currentYear = shanghaiDateParts().year
+  const rawYear = Number(req.query.year || currentYear)
+  const year = Number.isInteger(rawYear) && rawYear >= 2020 && rawYear <= 2100 ? rawYear : currentYear
+  const nextYear = year + 1
+  const yearEndKey = `${year}-12-31`
+  const nextYearStartKey = `${nextYear}-01-01`
+
+  const rows = await query(
+    `SELECT p.*, u.username, u.role,
+            COALESCE(SUM(CASE WHEN l.balance_type = 'annual_leave' THEN l.delta_hours ELSE 0 END), 0) AS annual_leave_balance_days
+     FROM attendance_employee_profiles p
+     LEFT JOIN users u ON u.id = p.user_id
+     LEFT JOIN attendance_balance_ledger l ON l.employee_id = p.id
+     WHERE p.attendance_enabled = 1
+     GROUP BY p.id, u.username, u.role
+     ORDER BY p.employee_name ASC, p.id ASC`,
+  )
+
+  const tiers = await listTierRows()
+  const employeeIds = rows.map((row) => Number(row.id))
+  const vintageMap = await annualLeaveVintageStatsMap(employeeIds, year)
+
+  const carryoverItems = []
+  const nextYearUpgrades = []
+  let totalBalanceDays = 0
+  let totalPriorExpiredDays = 0
+  let totalResultDays = 0
+  let carryoverCount = 0
+  let zeroedCount = 0
+  let noEntitlementCount = 0
+
+  for (const row of rows) {
+    const empId = Number(row.id)
+    const schemeCode = schemeOf(row.annual_leave_rule)
+    const schemeLabel = schemeLabelOf(schemeCode)
+    const entitledAtYearEnd = isAnnualLeaveEntitledOn(row, yearEndKey)
+    const carryoverMode = effectiveCarryoverModeOn(row, yearEndKey)
+    const stats = vintageMap.get(empId) || null
+    const balanceDays = roundBalance(stats ? stats.totalBalance : Number(row.annual_leave_balance_days || 0))
+    const preview = calculateVintageCarryover({
+      totalBalance: balanceDays,
+      priorBalance: stats ? stats.priorBalance : 0,
+      leaveUsedInYear: stats ? stats.leaveUsedInYear : 0,
+      leaveVoidInYear: stats ? stats.leaveVoidInYear : 0,
+      otherDeductInYear: stats ? stats.otherDeductInYear : 0,
+      schemeCode,
+      carryoverMode,
+      entitled: entitledAtYearEnd,
+      settled: Boolean(stats?.settled),
+    })
+
+    if (!entitledAtYearEnd) {
+      noEntitlementCount += 1
+    } else if (preview.balanceDays > 0 || preview.mode === 'zero') {
+      if (preview.mode === 'zero') zeroedCount += 1
+      else if (preview.balanceDays > 0) carryoverCount += 1
+      totalBalanceDays = roundBalance(totalBalanceDays + preview.balanceDays)
+      totalPriorExpiredDays = roundBalance(totalPriorExpiredDays + preview.priorExpiredDays)
+      totalResultDays = roundBalance(totalResultDays + preview.resultDays)
+    }
+
+    carryoverItems.push({
+      employeeId: empId,
+      employeeName: row.employee_name,
+      username: row.username || '',
+      role: row.role || '',
+      schemeCode,
+      schemeLabel,
+      hireDate: normalizeDateKey(row.hire_date),
+      annualLeaveEntitled: row.annual_leave_entitled === undefined || row.annual_leave_entitled === null ? true : Boolean(row.annual_leave_entitled),
+      annualLeaveEntitledActive: entitledAtYearEnd,
+      annualLeaveEntitledEffectiveDate: normalizeDateKey(row.annual_leave_entitled_effective_date),
+      annualLeaveEntitledNote: row.annual_leave_entitled_note || '',
+      annualLeaveCarryoverMode: String(row.annual_leave_carryover_mode || 'normal') === 'zero' ? 'zero' : 'normal',
+      annualLeaveCarryoverModeActive: carryoverMode,
+      annualLeaveCarryoverEffectiveDate: normalizeDateKey(row.annual_leave_carryover_effective_date),
+      annualLeaveCarryoverNote: row.annual_leave_carryover_note || '',
+      ...preview,
+    })
+
+    const entitledNextYear = isAnnualLeaveEntitledOn(row, nextYearStartKey)
+    const upgrade = calculateNextYearTierUpgrade({
+      hireDate: row.hire_date,
+      leaveDate: row.leave_date,
+      schemeCode,
+      tiers,
+      year,
+      entitledNextYear,
+    })
+    if (upgrade) {
+      nextYearUpgrades.push({
+        employeeId: empId,
+        employeeName: row.employee_name,
+        username: row.username || '',
+        role: row.role || '',
+        hireDate: normalizeDateKey(row.hire_date),
+        annualLeaveEntitledNote: row.annual_leave_entitled_note || '',
+        ...upgrade,
+      })
+    }
+  }
+
+  const recentLogsRows = await query(
+    `SELECT l.id, l.employee_id, l.delta_hours, l.action, l.settlement_year, l.note, l.created_at,
+            p.employee_name,
+            cp.employee_name AS created_by_name, cu.username AS created_by_username
+     FROM attendance_balance_ledger l
+     JOIN attendance_employee_profiles p ON p.id = l.employee_id
+     LEFT JOIN users cu ON cu.id = l.created_by
+     LEFT JOIN attendance_employee_profiles cp ON cp.user_id = l.created_by
+     WHERE l.balance_type = 'annual_leave'
+       AND l.action IN ('annual_grant', 'tier_upgrade', 'year_end_carryover', 'vintage_expire')
+     ORDER BY l.created_at DESC, l.id DESC
+     LIMIT 50`,
+  )
+
+  const recentLogs = recentLogsRows.map((row) => ({
+    id: row.id,
+    employeeId: row.employee_id,
+    employeeName: row.employee_name || '-',
+    action: row.action,
+    settlementYear: row.settlement_year ? Number(row.settlement_year) : null,
+    delta: roundBalance(Number(row.delta_hours || 0)),
+    note: row.note || '',
+    createdAt: row.created_at,
+    createdByName: row.created_by_name || row.created_by_username || '系统自动',
+  }))
+
+  const activeUpgradeDeltaDays = roundBalance(
+    nextYearUpgrades
+      .filter((item) => !item.skippedNoEntitlement)
+      .reduce((sum, item) => sum + Number(item.deltaDays || 0), 0),
+  )
+
+  res.json({
+    year,
+    nextYear,
+    summary: {
+      employeeCount: rows.length,
+      carryoverCount,
+      zeroedCount,
+      noEntitlementCount,
+      totalBalanceDays,
+      totalPriorExpiredDays,
+      totalResultDays,
+      nextYearUpgradeCount: nextYearUpgrades.filter((item) => !item.skippedNoEntitlement).length,
+      nextYearUpgradeTotalCount: nextYearUpgrades.length,
+      nextYearUpgradeDeltaDays: activeUpgradeDeltaDays,
+    },
+    carryoverItems,
+    nextYearUpgrades,
+    recentLogs,
+  })
 }
 
 // ===== 假别元数据管理（spec 004） =====
@@ -4009,6 +4714,10 @@ async function listAnnualLeaveTiers(req, res) {
 async function replaceAnnualLeaveTiers(req, res) {
   await ensureSchema()
   const count = await replaceTiers(req.body || {})
+  // 档位表调整后，对当年已获自动发放且档位提升的员工自动补差（spec 023 需求 2）
+  await runAnnualLeaveTierUpgradeCheck(shanghaiDateParts().year, {
+    operatorUserId: req.user?.id || null,
+  })
   res.json({ ok: true, count })
 }
 
@@ -4061,7 +4770,12 @@ module.exports = {
   deleteLeaveTypeHandler,
   listAnnualLeaveTiers,
   replaceAnnualLeaveTiers,
+  annualLeaveVintageStatsMap,
+  annualLeaveSettlementPreview,
   runAnnualLeaveCarryover,
+  runAnnualLeaveGrant,
+  runAnnualLeaveTierUpgradeCheck,
+  annualLeaveGrantTick,
   runCompTimeExpiry,
   annualLeaveSettlementTick,
   attendanceExpiryReminderTick,
