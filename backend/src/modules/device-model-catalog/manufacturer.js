@@ -54,6 +54,64 @@ function lenovoCategory(part) {
   return 'server'
 }
 
+// ===== 二期 C 无头浏览器通道厂商（render: true）的专用解析 =====
+
+// HPE proliant.html：ProLiant DL525 Gen13 / DL585a Gen13 / XD245 等
+function extractHpeProLiantModels(text) {
+  const found = new Map()
+  const regex = /\bProLiant\s+(?:DL|ML|XL|AL|BL|XD)\d{2,4}[a-z]?(?:\s+Gen\d{1,2}(?:\.5)?)?/gi
+  let match
+  while ((match = regex.exec(String(text || ''))) && found.size < MAX_MODELS_PER_VENDOR) {
+    const token = match[0].replace(/\s+/g, ' ').trim()
+    if (token.length < 4 || token.length > 40) continue
+    found.set(token.toLowerCase(), token)
+  }
+  return [...found.values()]
+}
+
+// Cisco switches/routers index：Catalyst 9200/9300/9400、Nexus、Catalyst 8000 等
+function extractCiscoNetworkModels(text) {
+  const found = new Map()
+  const regex = /\b(?:Catalyst|Nexus)\s+\d{4,5}\b/gi
+  let match
+  while ((match = regex.exec(String(text || ''))) && found.size < MAX_MODELS_PER_VENDOR) {
+    const token = match[0].replace(/\s+/g, ' ').trim()
+    if (token.length < 4 || token.length > 40) continue
+    found.set(token.toLowerCase(), token)
+  }
+  return [...found.values()]
+}
+
+// IBM FlashSystem 文档族页：「IBM Storage FlashSystem 9600, 9500 and 9200 Version 9.2」
+// 这种并列缩写里 9500/9200 没有重复 FlashSystem 前缀，需展开数字列表；
+// 「FlashSystem 5000/7000/9000」是族名不是具体型号，排除
+function extractIbmFlashSystemModels(text) {
+  const found = new Map()
+  const regex = /\bFlashSystem\s+((?:\d{4}(?:\s*(?:,|and|or)\s*)?)+)/gi
+  let match
+  while ((match = regex.exec(String(text || ''))) && found.size < MAX_MODELS_PER_VENDOR) {
+    for (const num of String(match[1]).match(/\d{4}/g) || []) {
+      if (/\d000$/.test(num)) continue
+      const token = `FlashSystem ${num}`
+      found.set(token.toLowerCase(), token)
+    }
+  }
+  return [...found.values()]
+}
+
+// Brocade 光纤通道交换机/导向器产品页：Brocade G630 / X7 / X8 → 取裸型号
+function extractBrocadeFcModels(text) {
+  const found = new Map()
+  const regex = /\bBrocade\s+(G\d{3}|X\d)\b/gi
+  let match
+  while ((match = regex.exec(String(text || ''))) && found.size < MAX_MODELS_PER_VENDOR) {
+    const token = match[1].toUpperCase()
+    if (token.length < 2 || token.length > 40) continue
+    found.set(token.toLowerCase(), token)
+  }
+  return [...found.values()]
+}
+
 // 页面结构可行的厂商（2026-12-05 实测服务端渲染可直接解析）
 const VENDORS = [
   {
@@ -108,18 +166,57 @@ const VENDORS = [
     extract: extractLenovoSitemapModels,
     categorize: lenovoCategory,
   },
+  // ===== 二期 C：无头浏览器通道（render: true）。反爬 / SPA 页面渲染后解析。
+  {
+    key: 'hpe',
+    brand: 'HPE',
+    category: 'server',
+    render: true,
+    urls: ['https://www.hpe.com/us/en/compute/proliant.html'],
+    extract: extractHpeProLiantModels,
+  },
+  {
+    key: 'cisco-network',
+    brand: 'Cisco',
+    category: 'network',
+    render: true,
+    urls: [
+      'https://www.cisco.com/c/en/us/products/switches/index.html',
+      'https://www.cisco.com/c/en/us/products/routers/index.html',
+    ],
+    extract: extractCiscoNetworkModels,
+  },
+  {
+    key: 'ibm-storage',
+    brand: 'IBM',
+    category: 'storage',
+    render: true,
+    urls: [
+      'https://www.ibm.com/docs/en/flashsystem-9x00',
+      'https://www.ibm.com/docs/en/flashsystem-5x00',
+      'https://www.ibm.com/docs/en/flashsystem-7x00',
+    ],
+    extract: extractIbmFlashSystemModels,
+  },
+  {
+    key: 'brocade',
+    brand: 'Brocade',
+    category: 'network',
+    render: true,
+    urls: [
+      'https://www.broadcom.com/products/fibre-channel-networking/switches',
+      'https://www.broadcom.com/products/fibre-channel-networking/directors',
+    ],
+    extract: extractBrocadeFcModels,
+  },
 ]
 
-// approved-v1 范围内但页面结构暂不可行的厂商：反爬 / SPA 动态渲染（不用无头浏览器），周报明说
+// approved-v1 范围内但页面结构暂不可行的厂商：无头浏览器渲染后仍不可得的，周报明说
 const UNCOVERED = [
-  { brand: 'HPE', reason: 'www.hpe.com 在正式服（腾讯云）与海外两网均超时不可达；QuickSpecs PDF 的 h20195/psnow 链接最终 302 到 www.hpe.com，psnow 门户为 JS 应用壳——需无头浏览器' },
-  { brand: 'Dell', reason: 'learn/lp 内容页两网实测均返回反爬 shell（无型号表）；QRG PDF 托管的 1worldsync CDN 非 Dell 官方域名不合规，i.dell.com 镜像被反爬接管——需无头浏览器' },
-  { brand: 'Dell EMC', reason: '同 Dell（反爬 shell）' },
-  { brand: 'IBM', reason: 'ibm.com/docs 返回 403（反爬拦截）——需无头浏览器' },
-  { brand: 'Cisco', reason: '官网与产品文档页两网均 403（反爬拦截），无开放静态产品清单——需无头浏览器' },
-  { brand: 'HDS', reason: 'docs.hitachivantara.com 为 JS 应用壳（静态抓取无内容），knowledgecenter.hitachivantara.com 不可达——需无头浏览器' },
-  { brand: 'Brocade', reason: 'docs.broadcom.com 为 SPA 应用壳（静态抓取无内容），文档 URL 需站内搜索——需无头浏览器' },
-  { brand: 'F5', reason: 'clouddocs.f5.com 仅 API/软件文档（SPA 壳），无硬件型号清单页——需无头浏览器' },
+  { brand: 'Dell', reason: 'curl 与无头浏览器两网实测均返回 Akamai 反爬 shell（渲染后正文只有导航壳，无型号表）；QRG PDF 依赖的 1worldsync CDN 非 Dell 官方域名不合规' },
+  { brand: 'Dell EMC', reason: '同 Dell（Akamai 反爬 shell）' },
+  { brand: 'HDS', reason: 'docs.hitachivantara.com 门户为 iframe + Shadow DOM 应用，点击 Accept 后正文仍为空（应用层惰性 API 不触发），无头浏览器未获内容' },
+  { brand: 'F5', reason: '官网产品页只到组合层不列具体型号、datasheet PDF 404、clouddocs/docs.f5.com 仅软件文档——硬件型号清单内容不可得（非拦截）' },
 ]
 
 function isAllowlisted(url, allowlistDomains) {
@@ -168,7 +265,7 @@ async function defaultFetchHtml(url) {
 }
 
 // 单厂商同步：抓页面 → 解析 → 匹配去重 → 只增不入库已有
-async function syncVendor(runQuery, matchModel, fetchHtml, vendor) {
+async function syncVendor(runQuery, matchModel, fetchHtml, vendor, renderPage) {
   const result = {
     key: vendor.key,
     brand: vendor.brand,
@@ -191,11 +288,13 @@ async function syncVendor(runQuery, matchModel, fetchHtml, vendor) {
       return result
     }
     try {
+      // render 厂商走无头浏览器通道（browser.js，独立 browser 容器）；其余走静态 fetch
+      const fetcher = vendor.render ? renderPage : fetchHtml
       // 瞬时网络抖动重试一次（docs.netapp.com 在正式服实测偶发 fetch failed，宿主/容器复测均正常）
       try {
-        htmlParts.push(await fetchHtml(url))
+        htmlParts.push(await fetcher(url))
       } catch {
-        htmlParts.push(await fetchHtml(url))
+        htmlParts.push(await fetcher(url))
       }
       result.fetchedPages += 1
     } catch (error) {
@@ -282,6 +381,7 @@ async function manufacturerSync(options = {}) {
   const runQuery = options.query || defaultQuery
   const matchModel = options.matchModel || findCatalogMatch
   const fetchHtml = options.fetchHtml || defaultFetchHtml
+  const renderPage = options.renderPage || ((url) => require('./browser').renderPage(url))
   const ensureSchema = options.ensureSchema || (async () => {
     await ensureDeviceModelCatalogTable()
     await ensureDeviceModelAliasesTable()
@@ -300,7 +400,7 @@ async function manufacturerSync(options = {}) {
   const vendorResults = []
   for (const vendor of vendors) {
     try {
-      vendorResults.push(await syncVendor(runQuery, matchModel, fetchHtml, vendor))
+      vendorResults.push(await syncVendor(runQuery, matchModel, fetchHtml, vendor, renderPage))
     } catch (error) {
       // 单厂商失败不阻塞其他厂商
       vendorResults.push({
@@ -333,6 +433,10 @@ module.exports = {
   extractNetAppModels,
   extractLenovoSitemapModels,
   lenovoCategory,
+  extractHpeProLiantModels,
+  extractCiscoNetworkModels,
+  extractIbmFlashSystemModels,
+  extractBrocadeFcModels,
   isAllowlisted,
   VENDORS,
   UNCOVERED,

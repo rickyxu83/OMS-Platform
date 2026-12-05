@@ -43,6 +43,7 @@
     "pdfkit": "^0.18.0",
     "pinyin-pro": "^3.28.1",
     "pngjs": "^7.0.0",
+    "puppeteer-core": "^26.0.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "overrides": {
