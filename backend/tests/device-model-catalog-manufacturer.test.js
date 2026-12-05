@@ -124,7 +124,7 @@ function createFakeDb(existing = []) {
 
     // 周报：含各厂商结果与未覆盖厂商说明
     assert.equal(reports.length, 1)
-    assert.ok(reports[0].payload.uncovered.some((u) => u.brand === 'HPE'))
+    assert.ok(reports[0].payload.uncovered.some((u) => u.brand === 'Dell'))
     assert.ok(reports[0].payload.vendors.length === 3)
   }
 
@@ -195,6 +195,96 @@ function createFakeDb(existing = []) {
     assert.equal(lenovoCategory('ThinkSystem DM7000H'), 'storage')
     assert.equal(lenovoCategory('ThinkSystem DB610S'), 'network')
     assert.equal(lenovoCategory('ThinkSystem NE1072T'), 'network')
+  }
+
+  // ===== 7. 二期 C 无头浏览器通道厂商解析 =====
+  {
+    const { extractHpeProLiantModels, extractCiscoNetworkModels, extractIbmFlashSystemModels, extractBrocadeFcModels } = require('../src/modules/device-model-catalog/manufacturer')
+
+    // HPE proliant.html 渲染文本样本
+    const hpe = extractHpeProLiantModels('HPE PROLIANT SERVERS Simplify operations HPE ProLiant DL525 Gen13 HPE ProLiant DL585a Gen13 ProLiant XD245 高密度 ProLiant Gen12 平台')
+    assert.ok(hpe.includes('ProLiant DL525 Gen13'), hpe.join('|'))
+    assert.ok(hpe.includes('ProLiant DL585a Gen13'))
+    assert.ok(hpe.includes('ProLiant XD245'))
+    assert.ok(!hpe.some((t) => /^ProLiant\s+Gen/.test(t)), '无型号编号的 ProLiant Gen12 不应收录')
+
+    // Cisco switches index 渲染文本样本
+    const cisco = extractCiscoNetworkModels('Network switches Catalyst 9400 Catalyst 9300 Catalyst 9200 routers Catalyst 8000 series Nexus 9000 data center')
+    assert.ok(cisco.includes('Catalyst 9300'))
+    assert.ok(cisco.includes('Catalyst 8000'))
+    assert.ok(cisco.includes('Nexus 9000'))
+
+    // IBM FlashSystem 族页：族名 5000/7000 排除
+    const ibm = extractIbmFlashSystemModels('IBM Storage FlashSystem 9600, 9500 and 9200 Version 9.2 FlashSystem 5000 family FlashSystem 5300 FlashSystem 7300 FlashSystem 7000 family')
+    assert.ok(ibm.includes('FlashSystem 9500'))
+    assert.ok(ibm.includes('FlashSystem 5300'))
+    assert.ok(ibm.includes('FlashSystem 7300'))
+    assert.ok(!ibm.includes('FlashSystem 5000'), '族名不应收录')
+    assert.ok(!ibm.includes('FlashSystem 7000'))
+
+    // Brocade 产品页：取裸型号
+    const brocade = extractBrocadeFcModels('Brocade G610 Brocade G620 Brocade G630 switch Brocade G720 Brocade X7 Brocade X8 director')
+    assert.ok(brocade.includes('G630'))
+    assert.ok(brocade.includes('X7'))
+    assert.ok(brocade.includes('X8'))
+  }
+
+  // ===== 8. render 厂商走 renderPage 通道（注入 mock），浏览器不可用时失败隔离 =====
+  {
+    const { manufacturerSync } = require('../src/modules/device-model-catalog/manufacturer')
+    const inserted = []
+    const query = async (sql, params) => {
+      const s = sql.replace(/\s+/g, ' ').trim()
+      if (/^INSERT IGNORE INTO device_model_catalog /.test(s)) {
+        inserted.push(params)
+        return { affectedRows: 1 }
+      }
+      if (/^SELECT id FROM device_model_catalog/.test(s)) return [{ id: 1 }]
+      if (/^INSERT IGNORE INTO device_model_aliases/.test(s)) return { affectedRows: 1 }
+      throw new Error(`unexpected SQL: ${s}`)
+    }
+    const renderVendor = {
+      key: 'ibm-test',
+      brand: 'IBM',
+      category: 'storage',
+      render: true,
+      urls: ['https://www.ibm.com/docs/en/flashsystem-9x00'],
+      allowlistDomains: ['ibm.com'],
+      extract: extractIbmFlashSystemModelsLocal,
+    }
+    function extractIbmFlashSystemModelsLocal(text) {
+      return (String(text).match(/FlashSystem \d{4}/g) || []).filter((t) => !/\d000$/.test(t))
+    }
+    // renderPage 被调用且只用于 render 厂商；fetchHtml 不应被调用
+    let fetchCalled = 0
+    const ok = await manufacturerSync({
+      query,
+      matchModel: async () => null,
+      fetchHtml: async () => { fetchCalled += 1; return '' },
+      renderPage: async (url) => 'FlashSystem 9500 FlashSystem 9200 rendered',
+      ensureSchema: async () => {},
+      writeReport: () => ({ latestPath: '/tmp/x', archivePath: '/tmp/y' }),
+      vendors: [renderVendor],
+    })
+    assert.equal(ok.vendors[0].status, 'ok')
+    assert.equal(ok.vendors[0].insertedCount, 2)
+    assert.equal(fetchCalled, 0, 'render 厂商不应走静态 fetch')
+    assert.equal(inserted.length, 2)
+    assert.equal(inserted[0].canonicalModel, 'IBM FlashSystem 9500')
+    assert.equal(inserted[0].category, 'storage')
+
+    // 浏览器容器不可用（连接失败）→ 单厂商失败隔离
+    const failed = await manufacturerSync({
+      query,
+      matchModel: async () => null,
+      fetchHtml: async () => '',
+      renderPage: async () => { throw new Error('connect ws browser:3000 refused') },
+      ensureSchema: async () => {},
+      writeReport: () => ({ latestPath: '/tmp/x', archivePath: '/tmp/y' }),
+      vendors: [renderVendor],
+    })
+    assert.equal(failed.vendors[0].status, 'failed')
+    assert.match(failed.vendors[0].errors.join(';'), /connect ws/)
   }
 
   console.log('device-model-catalog-manufacturer.test.js: all assertions passed')
