@@ -44,6 +44,9 @@ const LEDGER_ACTION_LABELS: Record<string, string> = {
   use: "使用扣减",
   void: "作废冲回",
   adjust: "行政调整",
+  annual_grant: "年度自动发放",
+  tier_upgrade: "跨档自动补差",
+  vintage_expire: "往年未用完作废",
   year_end_carryover: "年末折算结转",
   comp_expire: "到期清零",
   approved: "审批联动", // 历史数据（旧版代码口径）

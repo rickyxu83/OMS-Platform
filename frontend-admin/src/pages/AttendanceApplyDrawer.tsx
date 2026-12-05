@@ -28,6 +28,7 @@ import {
   dateIndex,
   dateValue,
   days,
+  formatCarryoverSummary,
   formatDateTime,
   hours,
   nowLocalValue,
@@ -112,6 +113,8 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
   const [travelDepartureAt, setTravelDepartureAt] = useState("");
   const [travelReturnAt, setTravelReturnAt] = useState("");
 
+  const annualLeaveDisabled = myProfile?.annualLeaveEntitledActive === false;
+
   // 打开时重置为初始草稿与第一步；编辑重提（spec 020）用原单预填并直达表单步（类型锁定）
   useEffect(() => {
     if (open) {
@@ -129,11 +132,23 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
         }
       } else {
         setStep(1);
-        setForm(createBlankForm());
+        const blank = createBlankForm();
+        if (annualLeaveDisabled) {
+          const fallback = leaveTypes.find((item) => item.enabled && item.code !== "annual")?.code || "personal";
+          blank.leaveType = fallback;
+        }
+        setForm(blank);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, annualLeaveDisabled]);
+
+  // 若无特休权益且当前误停留在特休（例如 profile 晚于打开完成加载），自动切到首个可选假别
+  useEffect(() => {
+    if (!open || !annualLeaveDisabled || form.requestType !== "leave" || form.leaveType !== "annual") return;
+    const fallback = leaveTypes.find((item) => item.enabled && item.code !== "annual")?.code || "personal";
+    setForm((current) => (current.leaveType === "annual" ? { ...current, leaveType: fallback } : current));
+  }, [open, annualLeaveDisabled, form.requestType, form.leaveType, leaveTypes]);
 
   // 代理人加载：请假/调休时按所选日期过滤冲突人员（逻辑同原页面）
   useEffect(() => {
@@ -342,6 +357,7 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
       if (startMinutes >= 12 * 60 && startMinutes < 13 * 60) return "调休开始时间不能在 12:00-13:00 午休时段内";
       if (!compTimeValid) return "调休时长必须以 1 小时为单位（最小 1 小时）";
     }
+    if (form.requestType === "leave" && form.leaveType === "annual" && annualLeaveDisabled) return "当前档案已设为无特休权益，不可申请特休";
     if (form.requestType === "leave" && ["personal", "other"].includes(form.leaveType) && !String(form.reason || "").trim()) return form.leaveType === "personal" ? "请填写事假事由" : "请填写请假原因";
     if (proofRequired && proofFiles.length === 0 && existingProofCount === 0) {
       return `${leaveTypeLabelOf(form.leaveType, leaveTypes)}必须上传证明`;
@@ -513,10 +529,14 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
                 );
               })}
               <div className="flex flex-wrap gap-2 pt-1 text-xs text-muted-foreground">
-                <Badge variant="secondary">特休 {days(annualBalanceDays(myProfile))} 天</Badge>
+                {annualLeaveDisabled ? (
+                  <Badge variant="outline" title={myProfile?.annualLeaveEntitledNote || undefined}>无特休权益</Badge>
+                ) : (
+                  <Badge variant="secondary">特休 {days(annualBalanceDays(myProfile))} 天</Badge>
+                )}
                 {canCompTime ? <Badge variant="secondary">调休 {hours(myProfile?.compTimeBalanceHours)} 小时</Badge> : null}
-                {myProfile?.annualLeaveCarryoverPreview && myProfile.annualLeaveCarryoverPreview.balanceDays > 0 ? (
-                  <Badge variant="outline" title="当年最后一天剩余特休按此折算结转次年">年末结转 ≈ {myProfile.annualLeaveCarryoverPreview.resultDays} 天</Badge>
+                {!annualLeaveDisabled && formatCarryoverSummary(myProfile?.annualLeaveCarryoverPreview) ? (
+                  <Badge variant="outline" title="当年最后一天按规则结算结转次年">{formatCarryoverSummary(myProfile?.annualLeaveCarryoverPreview)}</Badge>
                 ) : null}
                 {canCompTime && myProfile?.compTimeExpiryPreview && myProfile.compTimeExpiryPreview.remainingHours > 0 ? (
                   <Badge variant="outline" title="当季入账的调休需在下一季度末前用完，逾期清零">{myProfile.compTimeExpiryPreview.quarterLabel} 入账 {hours(myProfile.compTimeExpiryPreview.remainingHours)} 小时 {myProfile.compTimeExpiryPreview.expiresAt.slice(5)} 到期</Badge>
@@ -691,29 +711,39 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
                         : Object.entries(LEAVE_TYPE_LABELS).map(([value, label]) => ({ value, label }))
                       ).map(({ value, label }) => {
                         const active = form.leaveType === value;
+                        const disabled = value === "annual" && annualLeaveDisabled;
                         return (
                           <button
                             key={value}
                             type="button"
-                           
-                            onClick={() => setForm((current) => {
-                              const date = dateValue(current.startAt);
-                              return applyAnnualLeaveRange({
-                                ...current,
-                                leaveType: value,
-                                annualStartDate: current.annualStartDate || date,
-                                annualEndDate: current.annualEndDate || date,
+                            disabled={disabled}
+                            title={disabled ? `无特休权益${myProfile?.annualLeaveEntitledNote ? `（${myProfile.annualLeaveEntitledNote}）` : ""}` : undefined}
+                            onClick={() => {
+                              if (disabled) return;
+                              setForm((current) => {
+                                const date = dateValue(current.startAt);
+                                return applyAnnualLeaveRange({
+                                  ...current,
+                                  leaveType: value,
+                                  annualStartDate: current.annualStartDate || date,
+                                  annualEndDate: current.annualEndDate || date,
+                                });
                               });
-                            })}
+                            }}
                             className={`${active
                               ? "h-9 rounded-md border border-primary bg-primary/10 px-3 text-sm font-medium text-primary transition"
-                              : "h-9 rounded-md border bg-background px-3 text-sm transition hover:bg-muted/50"} disabled:cursor-not-allowed disabled:opacity-60`}
+                              : "h-9 rounded-md border bg-background px-3 text-sm transition hover:bg-muted/50"} disabled:cursor-not-allowed disabled:bg-muted/40 disabled:text-muted-foreground disabled:opacity-50`}
                           >
                             {label}
                           </button>
                         );
                       })}
                     </div>
+                    {annualLeaveDisabled ? (
+                      <div className="rounded-md border border-dashed bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
+                        当前员工档案已设为无特休权益，特休选项不可选{myProfile?.annualLeaveEntitledNote ? `（${myProfile.annualLeaveEntitledNote}）` : ""}。
+                      </div>
+                    ) : null}
                     {activeLeaveType && (activeLeaveType.referenceDays || activeLeaveType.policyNote) ? (
                       <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
                         {activeLeaveType.referenceDays ? <div>参考天数：{activeLeaveType.referenceDays}</div> : null}

@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { api } from "@/services/api";
 import {
   ANNUAL_LEAVE_SCHEME_LABELS,
@@ -25,6 +26,13 @@ interface ManageDraft {
   annualLeaveScheme: string;
   hireDate: string;
   leaveDate: string;
+  attendanceEnabled: boolean;
+  annualLeaveEntitled: boolean;
+  annualLeaveEntitledEffectiveDate: string;
+  annualLeaveEntitledNote: string;
+  annualLeaveCarryoverMode: "normal" | "zero";
+  annualLeaveCarryoverEffectiveDate: string;
+  annualLeaveCarryoverNote: string;
   balanceType: "comp_time" | "annual_leave";
   balanceTarget: string;
 }
@@ -47,6 +55,13 @@ function createManageDraft(employee: EmployeeProfile): ManageDraft {
     annualLeaveScheme: String(employee.annualLeaveScheme || employee.annualLeaveRule || employee.nationality || "mainland"),
     hireDate: dateInputValue(employee.hireDate),
     leaveDate: dateInputValue(employee.leaveDate),
+    attendanceEnabled: employee.attendanceEnabled !== false,
+    annualLeaveEntitled: employee.annualLeaveEntitled !== false,
+    annualLeaveEntitledEffectiveDate: dateInputValue(employee.annualLeaveEntitledEffectiveDate || undefined),
+    annualLeaveEntitledNote: String(employee.annualLeaveEntitledNote || ""),
+    annualLeaveCarryoverMode: employee.annualLeaveCarryoverMode === "zero" ? "zero" : "normal",
+    annualLeaveCarryoverEffectiveDate: dateInputValue(employee.annualLeaveCarryoverEffectiveDate || undefined),
+    annualLeaveCarryoverNote: String(employee.annualLeaveCarryoverNote || ""),
     balanceType,
     balanceTarget: String(currentBalanceOf(employee, balanceType)),
   };
@@ -97,7 +112,13 @@ export function EmployeeManageDialog({ employee, onClose, onSaved }: EmployeeDia
         annualLeaveRule: draft.annualLeaveScheme,
         hireDate: draft.hireDate || null,
         leaveDate: draft.leaveDate || null,
-        attendanceEnabled: employee.attendanceEnabled !== false,
+        attendanceEnabled: draft.attendanceEnabled,
+        annualLeaveEntitled: draft.annualLeaveEntitled,
+        annualLeaveEntitledEffectiveDate: draft.annualLeaveEntitledEffectiveDate || null,
+        annualLeaveEntitledNote: draft.annualLeaveEntitledNote.trim(),
+        annualLeaveCarryoverMode: draft.annualLeaveCarryoverMode,
+        annualLeaveCarryoverEffectiveDate: draft.annualLeaveCarryoverEffectiveDate || null,
+        annualLeaveCarryoverNote: draft.annualLeaveCarryoverNote.trim(),
       });
       profileSaved = true;
       if (balanceChanged) {
@@ -119,7 +140,7 @@ export function EmployeeManageDialog({ employee, onClose, onSaved }: EmployeeDia
 
   return (
       <Dialog open={Boolean(employee)} onOpenChange={(open) => { if (!open) onClose(); }}>
-        <DialogContent className="sm:max-w-[440px]">
+        <DialogContent className="max-h-[90vh] supports-[height:100dvh]:max-h-[90dvh] overflow-y-auto sm:max-w-[520px]">
           <DialogHeader>
             <DialogTitle>员工管理</DialogTitle>
             <DialogDescription>
@@ -167,6 +188,108 @@ export function EmployeeManageDialog({ employee, onClose, onSaved }: EmployeeDia
                     value={draft.leaveDate}
                     onChange={(event) => patchDraft({ leaveDate: event.target.value })}
                   />
+                </div>
+              </div>
+
+              <div className="space-y-3 border-t pt-4">
+                <div className="flex items-start justify-between gap-3 rounded-lg border bg-muted/20 p-3">
+                  <div className="space-y-0.5">
+                    <Label htmlFor="employee-attendance-enabled" className="text-sm font-medium">参与假勤</Label>
+                    <p className="text-xs text-muted-foreground">
+                      关闭后不再参与请假/调休/加班、代理、月度报表、自动发放与年末折算；不影响该账号的审批权限（如运营负责人终审）。
+                    </p>
+                  </div>
+                  <Switch
+                    id="employee-attendance-enabled"
+                    checked={draft.attendanceEnabled}
+                    onCheckedChange={(checked) => patchDraft({ attendanceEnabled: checked })}
+                    aria-label="参与假勤"
+                  />
+                </div>
+
+                <div className={`space-y-3 rounded-lg border p-3 ${draft.attendanceEnabled ? "" : "opacity-60"}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium">特休特殊规则</span>
+                    <span className="text-xs text-muted-foreground">
+                      {draft.attendanceEnabled ? "默认为正常，仅对个别特殊员工调整" : "当前未参与假勤，以下规则不生效"}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label>特休权益</Label>
+                    <Select
+                      value={draft.annualLeaveEntitled ? "entitled" : "none"}
+                      onValueChange={(value) => patchDraft({ annualLeaveEntitled: value === "entitled" })}
+                      disabled={!draft.attendanceEnabled}
+                    >
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="entitled">有（正常）</SelectItem>
+                        <SelectItem value="none">无（跳过自动发放与年末折算，请假不可选特休）</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {(!draft.annualLeaveEntitled || draft.annualLeaveEntitledEffectiveDate || draft.annualLeaveEntitledNote) ? (
+                      <div className="grid gap-2.5 rounded-md bg-muted/25 p-2.5 sm:grid-cols-2">
+                        <div className="space-y-1">
+                          <Label className="text-xs text-muted-foreground">生效日期（留空立即生效）</Label>
+                          <Input
+                            type="date"
+                            value={draft.annualLeaveEntitledEffectiveDate}
+                            disabled={!draft.attendanceEnabled}
+                            onChange={(event) => patchDraft({ annualLeaveEntitledEffectiveDate: event.target.value })}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs text-muted-foreground">备注 / 原因</Label>
+                          <Input
+                            placeholder="如：按特殊雇佣约定无特休"
+                            maxLength={255}
+                            value={draft.annualLeaveEntitledNote}
+                            disabled={!draft.attendanceEnabled}
+                            onChange={(event) => patchDraft({ annualLeaveEntitledNote: event.target.value })}
+                          />
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label>年末结转方式</Label>
+                    <Select
+                      value={draft.annualLeaveCarryoverMode}
+                      onValueChange={(value) => patchDraft({ annualLeaveCarryoverMode: value === "zero" ? "zero" : "normal" })}
+                      disabled={!draft.attendanceEnabled || !draft.annualLeaveEntitled}
+                    >
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="normal">正常（前年作废 + 折算率结转）</SelectItem>
+                        <SelectItem value="zero">清零（年末结算余额直接归零）</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {(draft.annualLeaveCarryoverMode === "zero" || draft.annualLeaveCarryoverEffectiveDate || draft.annualLeaveCarryoverNote) ? (
+                      <div className="grid gap-2.5 rounded-md bg-muted/25 p-2.5 sm:grid-cols-2">
+                        <div className="space-y-1">
+                          <Label className="text-xs text-muted-foreground">生效日期（留空立即生效）</Label>
+                          <Input
+                            type="date"
+                            value={draft.annualLeaveCarryoverEffectiveDate}
+                            disabled={!draft.attendanceEnabled || !draft.annualLeaveEntitled}
+                            onChange={(event) => patchDraft({ annualLeaveCarryoverEffectiveDate: event.target.value })}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs text-muted-foreground">备注 / 原因</Label>
+                          <Input
+                            placeholder="如：居家办公，年末清零不结转"
+                            maxLength={255}
+                            value={draft.annualLeaveCarryoverNote}
+                            disabled={!draft.attendanceEnabled || !draft.annualLeaveEntitled}
+                            onChange={(event) => patchDraft({ annualLeaveCarryoverNote: event.target.value })}
+                          />
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
               </div>
 

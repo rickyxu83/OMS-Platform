@@ -1172,7 +1172,17 @@ function startScheduler() {
     }
   })
 
-  // 年末/季末结算（spec 005 v3）：每日 23:50 检查——12-31 特休年末折算（×0.5/0.6 向下取整 0.5 天）；季末最后一天调休上一季度入账到期清零（幂等）；
+  // 特休年度自动发放与跨档补差（spec 023 需求 2）：每日 00:10 检查——1 月 1–3 日执行新年度自动发放（幂等），其余日期仅检查当年已获发放员工的跨档补差
+  scheduleCron('10 0 * * *', async () => {
+    try {
+      const { annualLeaveGrantTick } = require('../modules/attendance/controller')
+      await annualLeaveGrantTick()
+    } catch (error) {
+      console.error('[scheduler] Annual leave grant/upgrade failed', error?.message)
+    }
+  })
+
+  // 年末/季末结算（spec 005 v3 + spec 023）：每日 23:50 检查——12-31 特休年末结算（先作废前年未用完再按 0.5/0.6 向下取整 0.5 天，或按特殊规则清零）；季末最后一天调休上一季度入账到期清零（幂等）；
   // 同日顺带跑到期提醒（调休季初/季末前 7 天、特休 12-01/12-25，事件键幂等）
   scheduleCron('50 23 * * *', async () => {
     try {
@@ -1275,7 +1285,7 @@ function startScheduler() {
     'sales service-order notifications (every 5 minutes)',
     'install supervisor notifications (every 5 minutes)',
   ]
-  if (!env.featureModulesDisabled.has('attendance')) startedTasks.push('attendance notifications (every minute)', 'attendance stale reminders (hourly :17)', 'holiday auto-sync (09:15, Nov-Dec)', 'duty monthly auto-submit (08:21 on day 1)', 'annual leave carryover & comp-time expiry (23:50 daily check)')
+  if (!env.featureModulesDisabled.has('attendance')) startedTasks.push('attendance notifications (every minute)', 'attendance stale reminders (hourly :17)', 'holiday auto-sync (09:15, Nov-Dec)', 'duty monthly auto-submit (08:21 on day 1)', 'annual leave auto-grant & tier-upgrade (00:10 daily check)', 'annual leave carryover & comp-time expiry (23:50 daily check)')
   if (!env.featureModulesDisabled.has('mr')) startedTasks.push('MR approval notifications (1m)', 'MR stale reminders (hourly :23)', 'MR PDF archive retry (2m)')
   if (!env.featureModulesDisabled.has('report')) startedTasks.push('report subscriptions (09:07)')
   startedTasks.push('customer news refresh (08:00, 16:00)', 'customer profiles refresh (09:00, batch 10/day)')

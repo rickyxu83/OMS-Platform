@@ -20,12 +20,22 @@ export interface EmployeeProfile {
   userId?: number | string;
   employeeName?: string;
   username?: string;
+  email?: string;
   role?: string;
   nationality?: string;
   hireDate?: string;
   leaveDate?: string;
   attendanceEnabled?: boolean;
   annualLeaveRule?: string;
+  /** 员工级特休特殊规则（spec 023 需求 4）：特休权益（有/无）与年末结转方式（正常/清零），各带生效日期与备注 */
+  annualLeaveEntitled?: boolean;
+  annualLeaveEntitledEffectiveDate?: string | null;
+  annualLeaveEntitledNote?: string;
+  annualLeaveEntitledActive?: boolean;
+  annualLeaveCarryoverMode?: "normal" | "zero";
+  annualLeaveCarryoverEffectiveDate?: string | null;
+  annualLeaveCarryoverNote?: string;
+  annualLeaveCarryoverModeActive?: "normal" | "zero";
   annualLeaveBalanceDays?: number;
   annualLeaveBalanceHours?: number;
   compTimeBalanceHours?: number;
@@ -36,11 +46,101 @@ export interface EmployeeProfile {
   annualLeaveScheme?: string;
   annualLeaveTierYears?: number | null;
   annualLeaveSuggestedDays?: number | null;
-  /** 年末折算预览（spec 005 v3）：当前余额 × 折扣向下取整 0.5 天，结转次年 */
-  annualLeaveCarryoverPreview?: { balanceDays: number; rate: number; resultDays: number } | null;
+  /** 年末结转预览（spec 005 v3 + spec 023）：前年作废 + 当年折算 / 特殊清零 */
+  annualLeaveCarryoverPreview?: AnnualLeaveCarryoverPreview | null;
+  /** 次年跨档预告（jian 验收反馈：随员工卡片下发）；无跨档或不参与假勤为 null */
+  annualLeaveNextYearUpgrade?: EmployeeNextYearUpgrade | null;
+  /** 次年 1 月 1 日总特休 = 预计结转 + 次年按档位全额发放（后端同口径计算）；无特休权益为 { skipped } */
+  annualLeaveNextYearTotal?: EmployeeNextYearTotal | null;
+  /** 最近 5 笔特休台账变动（jian 验收反馈：员工卡片内对账） */
+  recentAnnualLeaveLogs?: EmployeeAnnualLeaveLogItem[];
   /** 调休季末清零预览（spec 005 v3）：当季入账剩余将于次季末清零 */
   compTimeExpiryPreview?: { quarterLabel: string; remainingHours: number; expiresAt: string } | null;
   unavailableReason?: string | null;
+}
+
+export interface EmployeeNextYearUpgrade {
+  effectiveDate: string;
+  currentTierYears: number;
+  currentDays: number;
+  nextTierYears: number;
+  nextDays: number;
+  deltaDays: number;
+  schemeCode: string;
+  schemeLabel: string;
+  skippedNoEntitlement: boolean;
+}
+
+export interface EmployeeNextYearTotal {
+  carryoverDays?: number;
+  grantDays?: number;
+  totalDays?: number;
+  /** 次年档位年限（未录入入职日期为 null） */
+  nextTierYears?: number | null;
+  /** 次年是否跨档升级 */
+  upgraded?: boolean;
+  /** 今年档位年限与天数（跨档说明用） */
+  currentTierYears?: number | null;
+  currentTierDays?: number;
+  skipped?: "no_entitlement" | null;
+}
+
+export interface EmployeeAnnualLeaveLogItem {
+  id: number | string;
+  action: string;
+  delta: number;
+  note?: string;
+  createdAt?: string | null;
+  createdByName?: string;
+}
+
+/** 特休台账动作文案（员工卡片最近变动用，与 BalanceLedgerPanel 口径一致） */
+export const ANNUAL_LEDGER_ACTION_LABELS: Record<string, string> = {
+  earn: "入账",
+  use: "请假扣减",
+  void: "作废冲回",
+  adjust: "行政调整",
+  annual_grant: "年度自动发放",
+  tier_upgrade: "跨档自动补差",
+  vintage_expire: "往年未用完作废",
+  year_end_carryover: "年末折算结转",
+  approved: "审批联动",
+};
+
+/** 年末结转模式徽章（员工卡片）：正常结转 / 特殊规则·清零 / 无特休权益·跳过 */
+export function carryoverModeBadge(preview?: AnnualLeaveCarryoverPreview | null): { text: string; variant: "secondary" | "warning" | "outline" } | null {
+  if (!preview) return null;
+  if (preview.mode === "no_entitlement") return { text: "无特休权益 · 跳过", variant: "outline" };
+  if (preview.mode === "zero") return { text: "特殊规则 · 清零 → 0 天", variant: "warning" };
+  if (preview.settled) return { text: "已完成本年年末结转", variant: "secondary" };
+  return { text: "正常结转（前年作废 + 折算率）", variant: "secondary" };
+}
+
+export interface AnnualLeaveCarryoverPreview {
+  balanceDays: number;
+  priorBalanceDays?: number;
+  priorExpiredDays?: number;
+  remainingDays?: number;
+  rate: number;
+  resultDays: number;
+  mode?: "normal" | "zero" | "no_entitlement";
+  settled?: boolean;
+}
+
+export function formatCarryoverSummary(preview?: AnnualLeaveCarryoverPreview | null) {
+  if (!preview) return "";
+  if (preview.mode === "no_entitlement") return "无特休权益（不参与折算）";
+  if (preview.settled) return "已完成本年年末结转";
+  if (preview.mode === "zero") {
+    return preview.balanceDays > 0 ? `年末清零 → 0 天（当前 ${days(preview.balanceDays)} 天）` : "年末清零规则";
+  }
+  if (!(preview.balanceDays > 0)) return "";
+  const expired = Number(preview.priorExpiredDays || 0);
+  const remaining = preview.remainingDays !== undefined ? preview.remainingDays : preview.balanceDays;
+  if (expired > 0) {
+    return `年末结转 ≈ ${days(preview.resultDays)} 天（往年作废 ${days(expired)} 天，当年 ${days(remaining)} × ${preview.rate}）`;
+  }
+  return `年末结转 ≈ ${days(preview.resultDays)} 天（${days(remaining)} × ${preview.rate}）`;
 }
 
 export interface LegalHolidayItem {

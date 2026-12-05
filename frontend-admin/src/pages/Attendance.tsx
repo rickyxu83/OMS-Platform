@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Briefcase, CalendarClock, CalendarDays, CalendarOff, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock3, Download, ExternalLink, Eye, Hourglass, Loader2, Paperclip, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Send, Settings2, ShieldCheck, Trash2, Users, Wallet, X, BellRing } from "lucide-react";
 import { toast } from "sonner";
@@ -35,11 +35,12 @@ import { SettingsHolidays, type HolidayDraft, type HolidaySyncPreview } from "@/
 import { SettingsLeaveTypes } from "@/components/attendance/SettingsLeaveTypes";
 import { ReportExportDialog } from "@/components/attendance/ReportExportDialog";
 import { BatchBalanceDialog, EmployeeManageDialog } from "@/components/attendance/EmployeeDialogs";
+import { AnnualLeaveSettlementCard } from "@/components/attendance/AnnualLeaveSettlementCard";
 
 // 法定节假日说明文案已迁 SettingsHolidays；审批链规则说明保留在本页（设置-审批流程视图使用）
 const APPROVAL_RULE_HELP = "审批链按固定模型自动推导，无需逐级配置：普通员工 = 直属主管 → 行政主管；工程/销售主管 = 行政主管 → 运营负责人；行政主管本人 = 运营负责人；请假满 3 天自动追加运营负责人终审。直属主管映射为「行政主管」时等同无直属主管步骤（自动去重）。管理员与行政主管拥有全部假勤权限，可审批任意环节。";
 
-const ANNUAL_LEAVE_HELP = "特休（特别休假，即年假）按天计，1 天＝8 小时；余额由行政在员工页签的「余额控制台」中初始化或调整，请假通过后自动扣减。";
+const ANNUAL_LEAVE_HELP = "特休（特别休假，即年假）按天计，1 天＝8 小时；年初按档位表自动发放、跨档自动补差；年末先作废往年未用完余额，当年剩余按折算率（陆籍/台籍·常规 50%，台籍·特批 60%）向下取整 0.5 天结转次年（特殊规则员工以档案配置为准）。";
 import {
   LEAVE_TYPE_LABELS,
   OVERTIME_DAY_TYPE_LABELS,
@@ -56,6 +57,9 @@ import {
   dateIndex,
   dateValue,
   days,
+  formatCarryoverSummary,
+  carryoverModeBadge,
+  ANNUAL_LEDGER_ACTION_LABELS,
   formatDateTime,
   hours,
   nowLocalValue,
@@ -82,6 +86,66 @@ import {
 } from "@/pages/attendance-shared";
 
 type AttendanceTab = "approve" | "calendar" | "records" | "employees" | "settings" | "duty";
+
+// ===== 员工卡片完整假勤信息（jian 验收反馈：单个员工的信息不依赖页面底部汇总卡） =====
+
+/** 年末结转区块（jian 复验：一块讲完来年全貌）：标题行直接给结论「次年共 X 天」+ 模式徽章，下面结转/发放两行明细；无特休权益只显示一行跳过 */
+function EmployeeCarryoverBlock({ employee }: { employee: EmployeeProfile }) {
+  if (employee.attendanceEnabled === false) {
+    return <span className="text-muted-foreground">不参与假勤，不进行年末结转与次年发放</span>;
+  }
+  const preview = employee.annualLeaveCarryoverPreview;
+  const total = employee.annualLeaveNextYearTotal;
+  if (total?.skipped === "no_entitlement") {
+    return (
+      <span className="flex flex-wrap items-center gap-1.5">
+        <Badge variant="outline" title={employee.annualLeaveEntitledNote || undefined}>无特休权益</Badge>
+        <span className="text-muted-foreground">次年不结转、不发放</span>
+      </span>
+    );
+  }
+  if (!preview || !total) return <span className="text-muted-foreground">-</span>;
+  const badge = carryoverModeBadge(preview);
+  const nextYear = new Date().getFullYear() + 1;
+  const expired = Number(preview.priorExpiredDays || 0);
+  const carryoverLine = preview.mode === "zero"
+    ? "结转 0 天（特殊规则 · 年末清零 → 0 天）"
+    : `结转 ${days(preview.resultDays)} 天（余额 ${days(preview.balanceDays)} 天 × ${preview.rate}，前年作废 ${days(expired)} 天）`;
+  const grantTierNote = total.nextTierYears === null || total.nextTierYears === undefined
+    ? "未录入入职日期"
+    : total.upgraded
+      ? `满 ${total.nextTierYears} 年档 ↑（由满 ${total.currentTierYears} 年档 ${days(total.currentTierDays)} 天跨档）`
+      : `满 ${total.nextTierYears} 年档 · 与今年同档`;
+  return (
+    <span className="flex flex-col gap-1">
+      <span className="flex flex-wrap items-center gap-1.5">
+        <span className="font-semibold tabular-nums">{nextYear} 年共 {days(total.totalDays)} 天</span>
+        {badge ? <Badge variant={badge.variant}>{badge.text}</Badge> : null}
+      </span>
+      <span className="tabular-nums">{carryoverLine}</span>
+      <span className="tabular-nums">次年发放 {days(total.grantDays)} 天（{grantTierNote}）</span>
+    </span>
+  );
+}
+
+/** 最近 5 笔特休台账变动（类型 / 变动天数 / 时间），复用 listEmployees 随卡下发的 recentAnnualLeaveLogs */
+function EmployeeRecentAnnualLeaveLogs({ employee }: { employee: EmployeeProfile }) {
+  const logs = employee.recentAnnualLeaveLogs || [];
+  if (!logs.length) return <span className="text-muted-foreground">暂无特休变动记录</span>;
+  return (
+    <span className="flex flex-col gap-1">
+      {logs.map((log) => (
+        <span key={log.id} className="flex flex-wrap items-baseline gap-x-2 text-xs">
+          <span className="shrink-0">{ANNUAL_LEDGER_ACTION_LABELS[log.action] || log.action}</span>
+          <span className={`shrink-0 font-semibold tabular-nums ${log.delta > 0 ? "text-emerald-600" : log.delta < 0 ? "text-red-600" : "text-muted-foreground"}`}>
+            {log.delta > 0 ? `+${days(log.delta)}` : days(log.delta)} 天
+          </span>
+          <span className="text-muted-foreground tabular-nums">{formatDateTime(log.createdAt)}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
 
 // 待办中心等外部入口通过 ?tab=approve 深链定位考勤页签
 const ATTENDANCE_TABS: AttendanceTab[] = ["approve", "calendar", "records", "employees", "settings", "duty"];
@@ -262,7 +326,16 @@ export function Attendance() {
   // 员工余额表多选：点击行切换、Shift 连选、按住拖动框选（交互与 MR 采购卡一致）
   const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<Set<string>>(new Set());
   // 员工相关弹窗：draft 与保存态内化在 components/attendance/EmployeeDialogs
+  const [settlementRefreshKey, setSettlementRefreshKey] = useState(0);
   const [manageEmployee, setManageEmployee] = useState<EmployeeProfile | null>(null);
+  // 员工卡片展开详情（jian 验收反馈：桌面行内展开完整假勤信息，与移动卡字段同源）
+  const [expandedEmployeeId, setExpandedEmployeeId] = useState<string | null>(null);
+  // 「不参与考勤」员工默认隐藏（与年末结转汇总卡口径一致），开关打开才显示（jian 验收反馈）
+  const [showDisabledEmployees, setShowDisabledEmployees] = useState(false);
+  const visibleEmployees = useMemo(
+    () => (showDisabledEmployees ? employees : employees.filter((employee) => employee.attendanceEnabled !== false)),
+    [employees, showDisabledEmployees],
+  );
   const [batchBalanceOpen, setBatchBalanceOpen] = useState(false);
   const selectedEmployeesList = useMemo(() => employees.filter((employee) => selectedEmployeeIds.has(String(employee.id))), [employees, selectedEmployeeIds]);
   // 值班津贴待终审批次（审批 tab 与值班 tab 双入口，状态实时同步）
@@ -271,7 +344,7 @@ export function Attendance() {
   const [dutyDetail, setDutyDetail] = useState<{ month: string; records: DutyDetailRecord[] } | null>(null);
   const [dutyDetailLoading, setDutyDetailLoading] = useState(false);
   const employeeDragRef = useRef<{ active: boolean; mode: "add" | "remove" }>({ active: false, mode: "add" });
-  const employeeAnchorRef = useRef<number | null>(null);
+  const employeeAnchorRef = useRef<string | null>(null);
   const employeeCardRef = useRef<HTMLDivElement | null>(null);
   // 点击工单号先显示申请快照，再加载完整工单详情；申请时的核心事实仍以快照为准。
   const [previewOrder, setPreviewOrder] = useState<ServiceOrderSummary | null>(null);
@@ -330,6 +403,7 @@ export function Attendance() {
         const supervisorRulesData = (roleRuleData || {}) as { roles?: RoleOption[]; items?: Array<{ applicantRole: string; applicantRoleLabel?: string; supervisorRole: string }> };
         const ruleItems = supervisorRulesData.items || [];
         setEmployees((employeeData?.items || []) as EmployeeProfile[]);
+        setSettlementRefreshKey((current) => current + 1);
         setRoleOptions(supervisorRulesData.roles || []);
         setSupervisorRules(ruleItems);
         setSupervisorRuleDrafts(Object.fromEntries(ruleItems.map((item) => [item.applicantRole, item.supervisorRole])));
@@ -732,10 +806,8 @@ export function Attendance() {
 
 
 
-  // 员工余额表多选处理器（点击切换 / Shift 连选 / 拖动框选）
-  function setEmployeeSelected(index: number, mode: "add" | "remove") {
-    const id = employees[index]?.id;
-    if (id === undefined || id === null) return;
+  // 员工余额表多选处理器（点击切换 / Shift 连选 / 拖动框选）；按员工 id 操作，与可见列表（可过滤不参与考勤员工）解耦
+  function setEmployeeSelected(id: number | string, mode: "add" | "remove") {
     const key = String(id);
     setSelectedEmployeeIds((current) => {
       const next = new Set(current);
@@ -744,34 +816,38 @@ export function Attendance() {
     });
   }
 
-  function selectEmployeeRange(from: number, to: number) {
+  function selectEmployeeRange(fromId: string, toId: string) {
+    const ids = visibleEmployees.map((employee) => String(employee.id));
+    const from = ids.indexOf(fromId);
+    const to = ids.indexOf(toId);
+    if (from === -1 || to === -1) return;
     const [start, end] = from <= to ? [from, to] : [to, from];
     setSelectedEmployeeIds((current) => {
       const next = new Set(current);
-      for (let i = start; i <= end; i += 1) next.add(String(employees[i].id));
+      for (let i = start; i <= end; i += 1) next.add(ids[i]);
       return next;
     });
   }
 
-  function onEmployeeRowMouseDown(index: number, event: ReactMouseEvent<HTMLTableRowElement>) {
+  function onEmployeeRowMouseDown(id: number | string, event: ReactMouseEvent<HTMLTableRowElement>) {
     if (event.button !== 0) return;
     if ((event.target as HTMLElement).closest("button, a, input, textarea")) return;
+    const key = String(id);
     if (event.shiftKey && employeeAnchorRef.current !== null) {
-      selectEmployeeRange(employeeAnchorRef.current, index);
+      selectEmployeeRange(employeeAnchorRef.current, key);
       event.preventDefault();
       return;
     }
-    const key = String(employees[index]?.id);
     const mode = selectedEmployeeIds.has(key) ? "remove" : "add";
     employeeDragRef.current = { active: true, mode };
-    employeeAnchorRef.current = index;
-    setEmployeeSelected(index, mode);
+    employeeAnchorRef.current = key;
+    setEmployeeSelected(id, mode);
     event.preventDefault();
   }
 
-  function onEmployeeRowMouseEnter(index: number) {
+  function onEmployeeRowMouseEnter(id: number | string) {
     if (!employeeDragRef.current.active) return;
-    setEmployeeSelected(index, employeeDragRef.current.mode);
+    setEmployeeSelected(id, employeeDragRef.current.mode);
   }
 
 
@@ -1499,6 +1575,7 @@ export function Attendance() {
       ) : null}
 
       {activeTab === "employees" && canManage ? (
+        <div className="space-y-4 md:space-y-6">
         <div ref={employeeCardRef}>
         <Card className="gap-0 overflow-hidden">
           <CardHeader className="border-b bg-muted/20 max-md:px-4 max-md:py-3.5 [.border-b]:max-md:pb-3.5">
@@ -1507,9 +1584,18 @@ export function Attendance() {
                 <CardTitle className="text-base md:text-lg">余额控制台</CardTitle>
                 <CardDescription className="text-xs md:text-sm">集中查看员工档案状态、特休余额与调休余额</CardDescription>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="secondary">假勤员工 {activeEmployeeCount} 人</Badge>
                 <Badge variant="secondary">调休余额池 {hours(totalCompBalanceHours)} 小时</Badge>
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Switch
+                    id="show-disabled-employees"
+                    checked={showDisabledEmployees}
+                    onCheckedChange={setShowDisabledEmployees}
+                    aria-label="显示不参与考勤"
+                  />
+                  <Label htmlFor="show-disabled-employees" className="cursor-pointer text-xs font-normal">显示不参与考勤</Label>
+                </span>
               </div>
             </div>
           </CardHeader>
@@ -1527,35 +1613,43 @@ export function Attendance() {
               </div>
             ) : null}
             <ResponsiveList
-              items={employees}
+              items={visibleEmployees}
               keyExtractor={(employee) => employee.id}
               breakpoint="lg"
-              renderCard={(employee, index) => (
+              renderCard={(employee) => (
                 <ResponsiveCard
                   title={(
                     <span className="flex min-w-0 items-center gap-2">
                       <Checkbox
                         aria-label={`选择 ${employee.employeeName || employee.username || employee.id}`}
                         checked={selectedEmployeeIds.has(String(employee.id))}
-                        onCheckedChange={(checked) => setEmployeeSelected(index, checked ? "add" : "remove")}
+                        onCheckedChange={(checked) => setEmployeeSelected(employee.id, checked ? "add" : "remove")}
                       />
                       <span title={employee.employeeName || "-"} className="truncate">{employee.employeeName || "-"}</span>
                       <span className="shrink-0 text-xs font-normal text-muted-foreground">{roleLabel(employee.role)}</span>
+                      {employee.attendanceEnabled === false ? <Badge variant="outline">不参与假勤</Badge> : null}
+                      {employee.attendanceEnabled !== false && employee.annualLeaveEntitled === false ? (
+                        <Badge variant="outline" title={employee.annualLeaveEntitledNote || undefined}>无特休权益</Badge>
+                      ) : null}
+                      {employee.attendanceEnabled !== false && employee.annualLeaveEntitled !== false && employee.annualLeaveCarryoverMode === "zero" ? (
+                        <Badge variant="warning" title={employee.annualLeaveCarryoverNote || undefined}>年末清零</Badge>
+                      ) : null}
                     </span>
                   )}
                   subtitle={employee.username || "-"}
                   fields={[
                     { label: "级别 / 入职", value: `${ANNUAL_LEAVE_SCHEME_LABELS[employee.annualLeaveScheme || ""] || "陆籍"} · ${formatDate(employee.hireDate)}` },
-                    { label: "特休余额", value: employee.annualLeaveTierYears === null || employee.annualLeaveTierYears === undefined
-                      ? `${days(annualBalanceDays(employee))} 天`
-                      : `${days(annualBalanceDays(employee))} 天（满 ${employee.annualLeaveTierYears} 年档 · ${employee.annualLeaveSuggestedDays ?? "-"} 天/年）` },
-                    ...(employee.annualLeaveCarryoverPreview && employee.annualLeaveCarryoverPreview.balanceDays > 0
-                      ? [{ label: "年末结转", value: `≈ ${employee.annualLeaveCarryoverPreview.resultDays} 天（${employee.annualLeaveCarryoverPreview.balanceDays} × ${employee.annualLeaveCarryoverPreview.rate}）` }]
-                      : []),
-                    { label: "调休余额", value: ["engineer", "driver"].includes(employee.role || "") ? `${hours(employee.compTimeBalanceHours)} 小时` : "-" },
+                    { label: "当前档位", value: employee.annualLeaveTierYears === null || employee.annualLeaveTierYears === undefined
+                      ? "-"
+                      : `满 ${employee.annualLeaveTierYears} 年档 · ${employee.annualLeaveSuggestedDays ?? "-"} 天/年` },
+                    // 关键数字不截断（jian 验收反馈）：特休余额与年末结转均允许换行显示全
+                    { label: "特休余额", value: `${days(annualBalanceDays(employee))} 天`, wrap: true },
+                    { label: "调休余额", value: ["engineer", "driver"].includes(employee.role || "") ? `${hours(employee.compTimeBalanceHours)} 小时` : "-", wrap: true },
                     ...(["engineer", "driver"].includes(employee.role || "") && employee.compTimeExpiryPreview && employee.compTimeExpiryPreview.remainingHours > 0
-                      ? [{ label: "次季到期", value: `${hours(employee.compTimeExpiryPreview.remainingHours)} 小时 · ${employee.compTimeExpiryPreview.expiresAt.slice(5)} 清零` }]
+                      ? [{ label: "次季到期", value: `${hours(employee.compTimeExpiryPreview.remainingHours)} 小时 · ${employee.compTimeExpiryPreview.expiresAt.slice(5)} 清零`, wrap: true }]
                       : []),
+                    { label: "年末结转", value: <EmployeeCarryoverBlock employee={employee} />, span: 2 as const, wrap: true },
+                    { label: "最近特休变动", value: <EmployeeRecentAnnualLeaveLogs employee={employee} />, span: 2 as const, wrap: true },
                   ]}
                   actions={(
                     <Button size="sm" variant="ghost" className="h-8 px-2.5 text-muted-foreground hover:text-foreground" onClick={() => setManageEmployee(employee)}>
@@ -1572,8 +1666,8 @@ export function Attendance() {
                     <TableHead className="w-10 pl-4">
                       <Checkbox
                         aria-label="全选"
-                        checked={employees.length > 0 && selectedEmployeeIds.size === employees.length}
-                        onCheckedChange={(checked) => setSelectedEmployeeIds(checked ? new Set(employees.map((employee) => String(employee.id))) : new Set())}
+                        checked={visibleEmployees.length > 0 && visibleEmployees.every((employee) => selectedEmployeeIds.has(String(employee.id)))}
+                        onCheckedChange={(checked) => setSelectedEmployeeIds(checked ? new Set(visibleEmployees.map((employee) => String(employee.id))) : new Set())}
                       />
                     </TableHead>
                     <TableHead>员工</TableHead>
@@ -1584,24 +1678,37 @@ export function Attendance() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {employees.map((employee, index) => (
+                  {visibleEmployees.map((employee) => {
+                    const isExpanded = expandedEmployeeId === String(employee.id);
+                    return (
+                    <Fragment key={employee.id}>
                     <TableRow
-                      key={employee.id}
-                      className={`cursor-pointer select-none ${selectedEmployeeIds.has(String(employee.id)) ? "bg-primary/10 hover:bg-primary/10" : ""}`}
-                      onMouseDown={(event) => onEmployeeRowMouseDown(index, event)}
-                      onMouseEnter={() => onEmployeeRowMouseEnter(index)}
+                      className={`cursor-pointer select-none ${selectedEmployeeIds.has(String(employee.id)) ? "bg-primary/10 hover:bg-primary/10" : ""} ${employee.attendanceEnabled === false ? "opacity-60" : ""}`}
+                      onMouseDown={(event) => onEmployeeRowMouseDown(employee.id, event)}
+                      onMouseEnter={() => onEmployeeRowMouseEnter(employee.id)}
                     >
                       <TableCell className="pl-4" onClick={(event) => event.stopPropagation()}>
                         <Checkbox
                           aria-label={`选择 ${employee.employeeName || employee.username || employee.id}`}
                           checked={selectedEmployeeIds.has(String(employee.id))}
-                          onCheckedChange={(checked) => setEmployeeSelected(index, checked ? "add" : "remove")}
+                          onCheckedChange={(checked) => setEmployeeSelected(employee.id, checked ? "add" : "remove")}
                         />
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-baseline gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-medium">{employee.employeeName || "-"}</span>
                           <span className="text-xs text-muted-foreground">{roleLabel(employee.role)}</span>
+                          {employee.attendanceEnabled === false ? <Badge variant="outline">不参与假勤</Badge> : null}
+                          {employee.attendanceEnabled !== false && employee.annualLeaveEntitled === false ? (
+                            <Badge variant="outline" title={employee.annualLeaveEntitledNote || (employee.annualLeaveEntitledEffectiveDate ? `自 ${employee.annualLeaveEntitledEffectiveDate} 起生效` : undefined)}>
+                              无特休权益{employee.annualLeaveEntitledEffectiveDate ? `（${employee.annualLeaveEntitledEffectiveDate}起）` : ""}
+                            </Badge>
+                          ) : null}
+                          {employee.attendanceEnabled !== false && employee.annualLeaveEntitled !== false && employee.annualLeaveCarryoverMode === "zero" ? (
+                            <Badge variant="warning" title={employee.annualLeaveCarryoverNote || (employee.annualLeaveCarryoverEffectiveDate ? `自 ${employee.annualLeaveCarryoverEffectiveDate} 起生效` : undefined)}>
+                              年末清零{employee.annualLeaveCarryoverEffectiveDate ? `（${employee.annualLeaveCarryoverEffectiveDate}起）` : ""}
+                            </Badge>
+                          ) : null}
                         </div>
                         <div className="text-xs text-muted-foreground">{employee.username || "-"}</div>
                       </TableCell>
@@ -1616,9 +1723,9 @@ export function Attendance() {
                             满 {employee.annualLeaveTierYears} 年档 · {employee.annualLeaveSuggestedDays ?? "-"} 天/年
                           </div>
                         )}
-                        {employee.annualLeaveCarryoverPreview && employee.annualLeaveCarryoverPreview.balanceDays > 0 ? (
+                        {formatCarryoverSummary(employee.annualLeaveCarryoverPreview) ? (
                           <div className="mt-0.5 text-xs text-muted-foreground">
-                            年末结转 ≈ {employee.annualLeaveCarryoverPreview.resultDays} 天（{employee.annualLeaveCarryoverPreview.balanceDays} × {employee.annualLeaveCarryoverPreview.rate}）
+                            {formatCarryoverSummary(employee.annualLeaveCarryoverPreview)}
                           </div>
                         ) : null}
                       </TableCell>
@@ -1638,17 +1745,54 @@ export function Attendance() {
                       </TableCell>
                       <TableCell className="pr-4 text-right">
                         <div className="flex flex-wrap justify-end gap-1">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-8 px-2.5 text-muted-foreground hover:text-foreground"
+                            aria-expanded={isExpanded}
+                            onClick={() => setExpandedEmployeeId(isExpanded ? null : String(employee.id))}
+                          >
+                            {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />} 详情
+                          </Button>
                           <Button size="sm" variant="ghost" className="h-8 px-2.5 text-muted-foreground hover:text-foreground" onClick={() => setManageEmployee(employee)}>
                             <Settings2 className="h-3.5 w-3.5" /> 管理
                           </Button>
                         </div>
                       </TableCell>
                     </TableRow>
-                  ))}
-                  {employees.length === 0 ? (
+                    {isExpanded ? (
+                      <TableRow className="bg-muted/10 hover:bg-muted/10">
+                        <TableCell colSpan={6} className="px-5 py-4">
+                          <div className="grid gap-4 md:grid-cols-3">
+                            <div className="space-y-1.5 text-sm">
+                              <div className="text-xs font-medium text-muted-foreground">基本信息</div>
+                              <div>{employee.employeeName || "-"} · {roleLabel(employee.role)}</div>
+                              <div className="text-xs tabular-nums text-muted-foreground">
+                                {ANNUAL_LEAVE_SCHEME_LABELS[employee.annualLeaveScheme || ""] || "陆籍"} · {formatDate(employee.hireDate)} 入职
+                                {employee.annualLeaveTierYears === null || employee.annualLeaveTierYears === undefined
+                                  ? ""
+                                  : ` · 满 ${employee.annualLeaveTierYears} 年档 · ${employee.annualLeaveSuggestedDays ?? "-"} 天/年`}
+                              </div>
+                            </div>
+                            <div className="space-y-1.5 text-sm">
+                              <div className="text-xs font-medium text-muted-foreground">年末结转 / 次年</div>
+                              <EmployeeCarryoverBlock employee={employee} />
+                            </div>
+                            <div className="space-y-1.5 text-sm">
+                              <div className="text-xs font-medium text-muted-foreground">最近特休变动（5 笔）</div>
+                              <EmployeeRecentAnnualLeaveLogs employee={employee} />
+                            </div>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ) : null}
+                    </Fragment>
+                    );
+                  })}
+                  {visibleEmployees.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                        {loading ? "正在加载…" : "暂无员工档案"}
+                        {loading ? "正在加载…" : employees.length > 0 ? "当前仅存在不参与考勤的员工，打开右上角「显示不参与考勤」查看" : "暂无员工档案"}
                       </TableCell>
                     </TableRow>
                   ) : null}
@@ -1656,13 +1800,15 @@ export function Attendance() {
               </Table>
             </div>
             </ResponsiveList>
-            {employees.length === 0 ? (
+            {visibleEmployees.length === 0 ? (
               <div className="p-6 text-center text-sm text-muted-foreground lg:hidden">
-                {loading ? "正在加载…" : "暂无员工档案"}
+                {loading ? "正在加载…" : employees.length > 0 ? "当前仅存在不参与考勤的员工，打开顶部「显示不参与考勤」查看" : "暂无员工档案"}
               </div>
             ) : null}
           </CardContent>
         </Card>
+        </div>
+        <AnnualLeaveSettlementCard refreshKey={settlementRefreshKey} />
         </div>
       ) : null}
 
