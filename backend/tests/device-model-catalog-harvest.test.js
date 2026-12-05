@@ -215,6 +215,65 @@ async function fakeMatchModel(model) {
     assert.equal(db.pending.length, 3)
   }
 
+  // ===== 4. 周报邮件接线：默认收件人 oms@starkgrp.com；发送失败不影响同步结果 =====
+  {
+    const { runWeeklyCatalogSync } = require('../src/modules/device-model-catalog/scheduler')
+    const emptyHarvestDeps = {
+      query: async (sql) => {
+        const s = sql.replace(/\s+/g, ' ').trim()
+        if (/^SELECT d\.model AS model/.test(s)) return []
+        if (/^SELECT COUNT\(\*\) AS n FROM device_model_catalog_pending/.test(s)) return [{ n: 0 }]
+        throw new Error(`unexpected SQL: ${s}`)
+      },
+      matchModel: async () => null,
+      parseModel: () => null,
+      ensureSchema: async () => {},
+      writeReport: () => ({ latestPath: '/tmp/x', archivePath: '/tmp/y' }),
+    }
+    const emptyManufacturerDeps = {
+      query: async () => { throw new Error('should not query') },
+      matchModel: async () => null,
+      fetchHtml: async () => '<html><body>DS923+</body></html>',
+      ensureSchema: async () => {},
+      writeReport: () => ({ latestPath: '/tmp/x', archivePath: '/tmp/y' }),
+      vendors: [],
+    }
+
+    delete process.env.DEVICE_MODEL_SYNC_REPORT_EMAIL
+    const sent = []
+    const ok = await runWeeklyCatalogSync({
+      harvest: emptyHarvestDeps,
+      manufacturer: emptyManufacturerDeps,
+      sendMail: async (payload) => { sent.push(payload); return { sent: true, to: payload.recipients } },
+    })
+    assert.equal(sent.length, 1)
+    assert.deepEqual(sent[0].recipients, ['oms@starkgrp.com'])
+    assert.ok(sent[0].harvest)
+    assert.ok(sent[0].manufacturer)
+    assert.equal(ok.mail.sent, true)
+
+    process.env.DEVICE_MODEL_SYNC_REPORT_EMAIL = 'a@x.com, b@x.com'
+    sent.length = 0
+    await runWeeklyCatalogSync({
+      harvest: emptyHarvestDeps,
+      manufacturer: emptyManufacturerDeps,
+      sendMail: async (payload) => { sent.push(payload); return { sent: true, to: payload.recipients } },
+    })
+    assert.deepEqual(sent[0].recipients, ['a@x.com', 'b@x.com'])
+    delete process.env.DEVICE_MODEL_SYNC_REPORT_EMAIL
+
+    // 发送失败：只记日志，harvest / manufacturer 结果照常返回
+    const failed = await runWeeklyCatalogSync({
+      harvest: emptyHarvestDeps,
+      manufacturer: emptyManufacturerDeps,
+      sendMail: async () => { throw new Error('SMTP down') },
+    })
+    assert.equal(failed.mail.sent, false)
+    assert.match(failed.mail.error, /SMTP down/)
+    assert.equal(failed.harvest.observedCount, 0)
+    assert.ok(failed.manufacturer)
+  }
+
   console.log('device-model-catalog-harvest.test.js: all assertions passed')
 })().catch((error) => {
   console.error(error)

@@ -1504,6 +1504,85 @@ async function sendHolidaySyncMail({ year, synced, count = 0, warnings = [], rea
   return { sent: true, to }
 }
 
+// 设备型号库每周同步周报（一期 A harvest + 二期 B manufacturer）：
+// 运行时间、A 新增/待审清单、B 各厂商成败与失败原因；发送失败不影响同步本身（调用方 catch）
+function buildDeviceModelSyncReportHtml({ harvest = null, manufacturer = null, startedAt = null }) {
+  const runTime = formatTime(startedAt || new Date())
+  const sections = []
+
+  if (harvest) {
+    const insertedList = (harvest.inserted || []).length
+      ? `<ul style="margin:6px 0;padding-left:20px">${harvest.inserted.map((item) => `<li>${htmlEscape(item.model)}（${htmlEscape(item.brand)} / ${htmlEscape(item.category)}，原始型号 ${htmlEscape(item.observedModel)}，出现 ${item.occurrences} 次）</li>`).join('')}</ul>`
+      : '<p style="color:#64748b">本次无新增</p>'
+    const pendingList = (harvest.pendingAdded || []).length
+      ? `<ul style="margin:6px 0;padding-left:20px">${harvest.pendingAdded.map((item) => `<li>${htmlEscape(item.model)}（出现 ${item.occurrences} 次，${htmlEscape(item.reason === 'single_occurrence' ? '只出现 1 次' : item.reason === 'low_confidence' ? '品牌/类别推断没把握' : '推断不出品牌')}）</li>`).join('')}</ul>`
+      : '<p style="color:#64748b">本次无新增待审</p>'
+    const ambiguousList = (harvest.ambiguous || []).length
+      ? `<p style="color:#b45309">歧义匹配（需人工梳理别名）：${harvest.ambiguous.map((item) => htmlEscape(item.model)).join('、')}</p>`
+      : ''
+    sections.push(`
+      <h3 style="margin:18px 0 6px">A. 内部收割（harvest）</h3>
+      <p>观察型号 <b>${harvest.observedCount ?? '-'}</b> 个，已匹配现有目录 <b>${harvest.matchedCount ?? '-'}</b> 个，本次新增 <b>${harvest.insertedCount ?? 0}</b> 个，待审新增 <b>${harvest.pendingAddedCount ?? 0}</b> 个（累计待审 ${harvest.pendingTotal ?? '-'} 个）。</p>
+      <p style="margin:6px 0 2px;font-weight:600">新增清单：</p>${insertedList}
+      <p style="margin:6px 0 2px;font-weight:600">待审清单（本次新增）：</p>${pendingList}
+      ${ambiguousList}`)
+  }
+
+  if (manufacturer) {
+    const vendorRows = (manufacturer.vendors || []).map((v) => {
+      const statusText = v.status === 'ok' ? '成功' : (v.status === 'partial' ? '部分成功' : '失败')
+      const statusColor = v.status === 'ok' ? '#15803d' : (v.status === 'partial' ? '#b45309' : '#b91c1c')
+      const errorText = (v.errors || []).length ? ` — ${v.errors.map((e) => htmlEscape(String(e))).join('；')}` : ''
+      return `<tr>
+        <td style="padding:4px 10px 4px 0">${htmlEscape(v.brand)}（${htmlEscape(v.category)}）</td>
+        <td style="padding:4px 10px 4px 0;color:${statusColor}">${statusText}</td>
+        <td style="padding:4px 10px 4px 0">新增 ${v.insertedCount || 0}</td>
+        <td style="padding:4px 0;color:#64748b;font-size:13px">${errorText}</td>
+      </tr>`
+    }).join('')
+    const uncoveredList = (manufacturer.uncovered || []).length
+      ? `<ul style="margin:6px 0;padding-left:20px;color:#64748b">${manufacturer.uncovered.map((u) => `<li>${htmlEscape(u.brand)}：${htmlEscape(u.reason)}</li>`).join('')}</ul>`
+      : ''
+    sections.push(`
+      <h3 style="margin:18px 0 6px">B. 厂商公开页同步（manufacturer）</h3>
+      <p>合计新增 <b>${manufacturer.insertedCount ?? 0}</b> 个型号。</p>
+      <table style="border-collapse:collapse;font-size:14px">${vendorRows || '<tr><td>本次未运行</td></tr>'}</table>
+      ${(manufacturer.vendors || []).some((v) => (v.inserted || []).length)
+        ? `<p style="margin:6px 0 2px;font-weight:600">新增清单：</p><ul style="margin:6px 0;padding-left:20px">${manufacturer.vendors.flatMap((v) => (v.inserted || []).map((m) => `<li>${htmlEscape(m)}</li>`)).join('')}</ul>`
+        : ''}
+      ${uncoveredList ? `<p style="margin:6px 0 2px;font-weight:600">本期未覆盖厂商（原因明示）：</p>${uncoveredList}` : ''}`)
+  }
+
+  return `
+    <div style="font-family:Arial,'Microsoft YaHei',sans-serif;line-height:1.7;color:#1f2937">
+      <h2 style="margin:0 0 12px">设备型号库每周同步周报</h2>
+      <p>运行时间：<b>${htmlEscape(runTime)}</b>（每周一 03:00 自动执行）</p>
+      ${sections.join('')}
+      <p style="margin-top:14px;color:#64748b;font-size:13px">自动新增均标记 source_provider（harvest / manufacturer），如需下架可按来源将 is_active 置 0。结构化快照存于服务器 uploads/device-model-sync/ 目录。</p>
+      ${mailFooter()}
+    </div>`
+}
+
+async function sendDeviceModelSyncReportMail({ harvest = null, manufacturer = null, startedAt = null, recipients = [] }) {
+  const settings = await effectiveSettings()
+  const mail = settings.mail
+  if (mail.enabled !== 'true') return { skipped: true, reason: 'mail_disabled' }
+
+  const missing = missingMailFields(mail)
+  if (missing.length) return { skipped: true, reason: 'smtp_config_incomplete', missing }
+
+  const to = recipientEmails(recipients.map((r) => ({ email: r.email || r })))
+  if (!to.length) return { skipped: true, reason: 'no_recipient_email' }
+
+  const transporter = mailTransporter(mail)
+  const insertedTotal = Number(harvest?.insertedCount || 0) + Number(manufacturer?.insertedCount || 0)
+  const subject = `设备型号库每周同步周报：新增 ${insertedTotal} 个型号（收割 ${harvest?.insertedCount ?? '-'} / 厂商 ${manufacturer?.insertedCount ?? '-'}）`
+  const html = buildDeviceModelSyncReportHtml({ harvest, manufacturer, startedAt })
+
+  await transporter.sendMail({ from: mail.from, to, subject, html })
+  return { sent: true, to }
+}
+
 module.exports = {
   sendNewDeviceLoginMail,
   sendAssignmentMail,
@@ -1522,4 +1601,6 @@ module.exports = {
   sendAttendanceNotificationMail,
   sendMrApprovalMail,
   sendHolidaySyncMail,
+  sendDeviceModelSyncReportMail,
+  buildDeviceModelSyncReportHtml,
 }
