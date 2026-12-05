@@ -75,6 +75,21 @@ async function run() {
       return
     }
 
+    if (providerName === 'manufacturer') {
+      const { manufacturerSync } = require('./manufacturer')
+      const report = await manufacturerSync({ scope })
+      console.log(JSON.stringify({
+        provider: providerName,
+        scope,
+        status: report.status,
+        inserted: report.insertedCount,
+        vendors: (report.vendors || []).map((r) => ({ key: r.key, status: r.status, inserted: r.insertedCount || 0, errors: r.errors || [] })),
+        uncovered: (report.uncovered || []).map((r) => r.brand),
+        reportPath: report.reportPath,
+      }))
+      return
+    }
+
     if (providerName === 'fixture' || providerName === 'fixture-fail-once') {
       const result = await ingestFixtureData(query, FIXTURE_DATA, scope, { deactivateMissingFixtures: true })
 
