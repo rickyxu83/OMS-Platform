@@ -16,6 +16,43 @@ const FETCH_TIMEOUT_MS = 15000
 // 交换机 S 系列（H3C / 华为 CloudEngine）：S + 4-5 位数字 + 可选字母后缀 + 可选 -扩展段
 const SWITCH_S_PATTERN = /\bS\d{4,5}[A-Z]{0,3}(?:-[A-Z0-9]{1,10}){0,3}\b/g
 
+// NetApp：docs.netapp.com 的 ONTAP supported-platforms 页列出 AFF A/C、ASA A/C、AFX、FAS 全型号。
+// 页面上同型号两种写法（链接里 FAS2750、正文里 FAS 2750），统一归一化成带空格形态
+function extractNetAppModels(html) {
+  const found = new Map()
+  const regex = /\b(?:AFF|ASA)\s?[AC]\d{2,4}\b|\bAFX\s?\d{1,2}K\b|\bFAS\s?\d{2,4}\b/gi
+  let match
+  while ((match = regex.exec(String(html || ''))) && found.size < MAX_MODELS_PER_VENDOR) {
+    const token = match[0].toUpperCase().replace(/^(AFF|ASA|AFX|FAS)\s?(.*)$/, '$1 $2').replace(/\s+/g, ' ').trim()
+    if (token.length < 4 || token.length > 40) continue
+    found.set(token.toLowerCase(), token)
+  }
+  return [...found.values()]
+}
+
+// Lenovo：lenovopress.lenovo.com 的 sitemap.xml 枚举全部产品指南文档，
+// slug 形如 lp0582-lenovo-thinksystem-db610s-gen6-fc-san-switch / lp0644-thinksystem-sr650-server-xeon-sp-gen1，
+// 从 slug 解析 ThinkSystem 型号（server / storage / network 靠型号前缀分类）
+function extractLenovoSitemapModels(xml) {
+  const found = new Map()
+  const regex = /thinksystem-(?:v\d-)?([a-z]{2}\d{2,5}[a-z]{0,2})(?:-(v\d))?/gi
+  let match
+  while ((match = regex.exec(String(xml || ''))) && found.size < MAX_MODELS_PER_VENDOR) {
+    const part = `ThinkSystem ${match[1].toUpperCase()}${match[2] ? ` ${match[2].toUpperCase()}` : ''}`
+    if (part.length < 4 || part.length > 40) continue
+    found.set(part.toLowerCase(), part)
+  }
+  return [...found.values()]
+}
+
+// Lenovo ThinkSystem 型号前缀 → 类目：SR/ST/SN/SD/SE/HX/MG/HS 服务器，DE/DM/DS/DG 存储，DB/NE 网络
+function lenovoCategory(part) {
+  const code = String(part).replace(/^ThinkSystem\s+/i, '')
+  if (/^(DE|DM|DS|DG)/i.test(code)) return 'storage'
+  if (/^(DB|NE)/i.test(code)) return 'network'
+  return 'server'
+}
+
 // 页面结构可行的厂商（2026-12-05 实测服务端渲染可直接解析）
 const VENDORS = [
   {
@@ -54,20 +91,34 @@ const VENDORS = [
     urls: ['https://e.huawei.com/cn/products/storage'],
     pattern: /\bOceanStor\s+(?:Dorado\s+)?\d{4,5}(?:\s+V\d+)?\b/gi,
   },
+  {
+    key: 'netapp',
+    brand: 'NetApp',
+    category: 'storage',
+    urls: ['https://docs.netapp.com/us-en/ontap-systems/supported-platforms.html'],
+    extract: extractNetAppModels,
+  },
+  {
+    key: 'lenovo',
+    brand: 'Lenovo',
+    // slug 枚举间接推导型号，可信度略低于正文解析
+    confidence: 0.7,
+    urls: ['https://lenovopress.lenovo.com/sitemap.xml'],
+    extract: extractLenovoSitemapModels,
+    categorize: lenovoCategory,
+  },
 ]
 
-// approved-v1 范围内但页面结构暂不可行的厂商：JS 动态渲染 / 反爬拦截，周报明说
+// approved-v1 范围内但页面结构暂不可行的厂商：反爬 / SPA 动态渲染（不用无头浏览器），周报明说
 const UNCOVERED = [
-  { brand: 'HPE', reason: '产品列表页 JS 动态渲染，静态抓取取不到型号' },
-  { brand: 'Dell', reason: '产品列表页 JS 动态渲染，静态抓取取不到型号' },
-  { brand: 'Dell EMC', reason: '同 Dell（JS 动态渲染）' },
-  { brand: 'Lenovo', reason: '产品列表页 JS 动态渲染，静态抓取取不到型号' },
-  { brand: 'IBM', reason: '产品列表页 JS 动态渲染，静态抓取取不到型号' },
-  { brand: 'Cisco', reason: '产品列表页 JS 动态渲染，静态抓取取不到型号' },
-  { brand: 'NetApp', reason: '官网返回 403（反爬拦截）' },
-  { brand: 'HDS', reason: '产品列表页 JS 动态渲染，静态抓取取不到型号' },
-  { brand: 'Brocade', reason: '官网（broadcom.com）页面结构不开放静态抓取' },
-  { brand: 'F5', reason: '产品列表页 JS 动态渲染，静态抓取取不到型号' },
+  { brand: 'HPE', reason: 'www.hpe.com 在正式服（腾讯云）与海外两网均超时不可达；QuickSpecs PDF 的 h20195/psnow 链接最终 302 到 www.hpe.com，psnow 门户为 JS 应用壳——需无头浏览器' },
+  { brand: 'Dell', reason: 'learn/lp 内容页两网实测均返回反爬 shell（无型号表）；QRG PDF 托管的 1worldsync CDN 非 Dell 官方域名不合规，i.dell.com 镜像被反爬接管——需无头浏览器' },
+  { brand: 'Dell EMC', reason: '同 Dell（反爬 shell）' },
+  { brand: 'IBM', reason: 'ibm.com/docs 返回 403（反爬拦截）——需无头浏览器' },
+  { brand: 'Cisco', reason: '官网与产品文档页两网均 403（反爬拦截），无开放静态产品清单——需无头浏览器' },
+  { brand: 'HDS', reason: 'docs.hitachivantara.com 为 JS 应用壳（静态抓取无内容），knowledgecenter.hitachivantara.com 不可达——需无头浏览器' },
+  { brand: 'Brocade', reason: 'docs.broadcom.com 为 SPA 应用壳（静态抓取无内容），文档 URL 需站内搜索——需无头浏览器' },
+  { brand: 'F5', reason: 'clouddocs.f5.com 仅 API/软件文档（SPA 壳），无硬件型号清单页——需无头浏览器' },
 ]
 
 function isAllowlisted(url, allowlistDomains) {
@@ -120,7 +171,7 @@ async function syncVendor(runQuery, matchModel, fetchHtml, vendor) {
   const result = {
     key: vendor.key,
     brand: vendor.brand,
-    category: vendor.category,
+    category: vendor.category || 'mixed',
     status: 'ok',
     fetchedPages: 0,
     extractedCount: 0,
@@ -150,10 +201,11 @@ async function syncVendor(runQuery, matchModel, fetchHtml, vendor) {
     return result
   }
 
-  const models = deduplicateAliases(htmlParts.flatMap((html) => extractModels(html, vendor.pattern)))
+  const models = deduplicateAliases(htmlParts.flatMap((html) => (vendor.extract ? vendor.extract(html) : extractModels(html, vendor.pattern))))
   result.extractedCount = models.length
 
   for (const token of models) {
+    const category = vendor.categorize ? vendor.categorize(token) : vendor.category
     const canonicalModel = `${vendor.brand} ${token}`.replace(/\s+/g, ' ').trim()
     let matched = null
     try {
@@ -178,11 +230,11 @@ async function syncVendor(runQuery, matchModel, fetchHtml, vendor) {
          )`,
         {
           brand: vendor.brand,
-          category: vendor.category,
+          category,
           canonicalModel,
           partNumber: token,
           sourceReference: vendor.urls[0],
-          confidence: MANUFACTURER_CONFIDENCE,
+          confidence: vendor.confidence || MANUFACTURER_CONFIDENCE,
         },
       )
       if (Number(inserted?.affectedRows || 0) === 0) {
@@ -193,7 +245,7 @@ async function syncVendor(runQuery, matchModel, fetchHtml, vendor) {
         `SELECT id FROM device_model_catalog
          WHERE brand = :brand AND category = :category AND canonical_model = :canonicalModel
          LIMIT 1`,
-        { brand: vendor.brand, category: vendor.category, canonicalModel },
+        { brand: vendor.brand, category, canonicalModel },
       )
       const catalogId = rows?.[0]?.id
       if (catalogId) {
@@ -248,7 +300,7 @@ async function manufacturerSync(options = {}) {
       vendorResults.push({
         key: vendor.key,
         brand: vendor.brand,
-        category: vendor.category,
+        category: vendor.category || 'mixed',
         status: 'failed',
         errors: [error?.message || 'unknown error'],
         insertedCount: 0,
@@ -272,6 +324,9 @@ async function manufacturerSync(options = {}) {
 module.exports = {
   manufacturerSync,
   extractModels,
+  extractNetAppModels,
+  extractLenovoSitemapModels,
+  lenovoCategory,
   isAllowlisted,
   VENDORS,
   UNCOVERED,

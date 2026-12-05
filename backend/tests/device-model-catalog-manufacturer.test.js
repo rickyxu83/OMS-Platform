@@ -150,6 +150,53 @@ function createFakeDb(existing = []) {
     assert.equal(db.catalog.length, 0)
   }
 
+  // ===== 5. NetApp supported-platforms 页解析：AFF/ASA/AFX/FAS 全族，链接形态 FAS2750 归一化为 FAS 2750 =====
+  {
+    const { extractNetAppModels } = require('../src/modules/device-model-catalog/manufacturer')
+    const sample = `
+      <h2>AFF systems</h2><table><tr><td>AFF A150</td><td>AFF A250</td><td>AFF A1K</td></tr>
+      <tr><td>AFF C250</td><td>AFF C800</td></tr></table>
+      <h2>ASA systems</h2><table><tr><td>ASA A150</td><td>ASA C800</td></tr></table>
+      <h2>AFX systems</h2><table><tr><td>AFX 1K</td><td>AFX 2K</td></tr></table>
+      <h2>FAS systems</h2><table><tr><td><a href="/fas2750/x.html">FAS2750</a></td><td>FAS 8300</td><td>FAS50</td></tr></table>`
+    const tokens = extractNetAppModels(sample)
+    assert.ok(tokens.includes('AFF A150'))
+    assert.ok(tokens.includes('ASA C800'))
+    assert.ok(tokens.includes('AFX 1K'))
+    assert.ok(tokens.includes('FAS 2750'), `FAS2750 应归一化为 FAS 2750，实际：${tokens.join(',')}`)
+    assert.ok(tokens.includes('FAS 8300'))
+    assert.ok(tokens.includes('FAS 50'))
+    assert.ok(!tokens.includes('FAS2750'))
+  }
+
+  // ===== 6. Lenovo lenovopress sitemap slug 枚举解析 + 前缀分类 =====
+  {
+    const { extractLenovoSitemapModels, lenovoCategory } = require('../src/modules/device-model-catalog/manufacturer')
+    const sitemap = `<?xml version="1.0"?><urlset>
+      <url><loc>https://lenovopress.lenovo.com/lp0582-lenovo-thinksystem-db610s-gen6-fc-san-switch</loc></url>
+      <url><loc>https://lenovopress.lenovo.com/lp0644-thinksystem-sr650-server-xeon-sp-gen1</loc></url>
+      <url><loc>https://lenovopress.lenovo.com/lp1614-lenovo-thinksystem-sr650-v3-server</loc></url>
+      <url><loc>https://lenovopress.lenovo.com/lp0883-lenovo-thinksystem-de6000h-hybrid-storage-array</loc></url>
+      <url><loc>https://lenovopress.lenovo.com/lp0940-lenovo-thinksystem-de-series-storage-arrays</loc></url>
+      <url><loc>https://lenovopress.lenovo.com/lp0607-lenovo-thinksystem-ne1072t-rackswitch</loc></url>
+      <url><loc>https://lenovopress.lenovo.com/lp0509-lenovo-thinksystem-ds2200-storage-array</loc></url>
+      <url><loc>https://lenovopress.lenovo.com/redp3581</loc></url>
+    </urlset>`
+    const tokens = extractLenovoSitemapModels(sitemap)
+    assert.ok(tokens.includes('ThinkSystem DB610S'), tokens.join('|'))
+    assert.ok(tokens.includes('ThinkSystem SR650'))
+    assert.ok(tokens.includes('ThinkSystem SR650 V3'))
+    assert.ok(tokens.includes('ThinkSystem DE6000H'))
+    assert.ok(tokens.includes('ThinkSystem NE1072T'))
+    assert.ok(tokens.includes('ThinkSystem DS2200'))
+    assert.ok(!tokens.some((t) => /series/i.test(t)), '系列汇总页不应产生型号')
+    assert.equal(lenovoCategory('ThinkSystem SR650 V3'), 'server')
+    assert.equal(lenovoCategory('ThinkSystem DE6000H'), 'storage')
+    assert.equal(lenovoCategory('ThinkSystem DM7000H'), 'storage')
+    assert.equal(lenovoCategory('ThinkSystem DB610S'), 'network')
+    assert.equal(lenovoCategory('ThinkSystem NE1072T'), 'network')
+  }
+
   console.log('device-model-catalog-manufacturer.test.js: all assertions passed')
 })().catch((error) => {
   console.error(error)
