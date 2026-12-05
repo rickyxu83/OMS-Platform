@@ -262,7 +262,8 @@ function extractKnownModel(inputModel, evidenceText) {
   }
 
   match = text.match(/\b(?:Cisco\s+)?(?:Catalyst\s+)?(C?\d{4}(?:-\d{2,3}[A-Z0-9-]+)?)\b/i)
-  if (match && (inferred.brand === 'Cisco' || /\b(cisco|catalyst)\b/i.test(text))) {
+  // UCS 是思科服务器线（刀片机箱如 UCS 5108），不能当 Catalyst 网络设备
+  if (match && !/\bucs\b/i.test(text) && (inferred.brand === 'Cisco' || /\b(cisco|catalyst)\b/i.test(text))) {
     const model = match[1].replace(/^C(?=\d{4})/i, '').toUpperCase()
     return extracted('Cisco', 'network', `Cisco Catalyst ${model}`, model)
   }

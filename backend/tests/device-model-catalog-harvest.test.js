@@ -126,6 +126,14 @@ async function fakeMatchModel(model) {
     assert.equal(weakVerdict.reason, 'low_confidence')
 
     assert.equal(classifyCandidate(null).reason, 'no_inference')
+
+    // UCS 是思科服务器线：不得被 Catalyst 正则收成网络设备（2026-12-05 rn 实测踩坑：Cisco UCS 5108 → Catalyst 5108）
+    const ucs = extractKnownModel('Cisco UCS 5108', '')
+    if (ucs) {
+      assert.notEqual(ucs.canonicalModel, 'Cisco Catalyst 5108')
+      assert.equal(ucs.genericFallback, true)
+      assert.equal(classifyCandidate(ucs).confident, false)
+    }
   }
 
   // ===== 2. harvestSync 全链路 =====
