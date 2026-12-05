@@ -204,15 +204,38 @@ function levenshteinWithin(a, b, max = 2) {
   return prev[lb]
 }
 
-// 近似候选：同品牌现库条目中，紧凑相等 或 编辑距离 ≤2（S6720S 对 S6720、-V2 有无、缩写差异）
+// 变体核：在原始字符串上递归剥尾部变体标记（-V2/-A1/裸 -A/-EI/-X 等），再紧凑比较。
+// 必须先剥再紧凑：紧凑形态下「asa5506」会被误识别为 a\d+ 变体尾（实测踩坑），分隔符才是变体边界的可靠依据
+function variantCore(text) {
+  let core = String(text || '')
+  const re = /[-\s]?(v\d+|a\d+|a|ei|x)$/i
+  let next = core.replace(re, '')
+  while (next !== core) {
+    core = next
+    next = core.replace(re, '')
+  }
+  return compactForm(core)
+}
+
+// 数字序列：近似必须数字一致——ASA5505 对 ASA5506-X 差的是数字，属不同型号而非写法差异
+function digitsOf(text) {
+  return String(text || '').replace(/\D/g, '')
+}
+
+// 近似候选：同品牌现库条目中，紧凑相等 / 变体核相等（-V2、-A1 等变体有无）/
+// 编辑距离 ≤2 且数字序列一致（S6720S 对 S6720、FG-100E 对 FG-100F 这类字母写法差异）
 function findNearCandidate(entries, model) {
   const target = compactForm(model)
   if (target.length < 5) return null
+  const targetCore = variantCore(model)
+  const targetDigits = digitsOf(target)
   for (const entry of entries) {
-    const part = compactForm(String(entry.canonical_model || '').replace(/^[^ ]+\s/, ''))
+    const partOriginal = String(entry.canonical_model || '').replace(/^[^ ]+\s/, '')
+    const part = compactForm(partOriginal)
     if (!part || part.length < 5) continue
     if (part === target) return entry
-    if (levenshteinWithin(target, part, 2) <= 2) return entry
+    if (variantCore(partOriginal) === targetCore) return entry
+    if (digitsOf(part) === targetDigits && levenshteinWithin(target, part, 2) <= 2) return entry
   }
   return null
 }
@@ -223,6 +246,22 @@ function slugModelWriting(slug, brand) {
   const brandSlug = brand.toLowerCase().replace(/[^a-z0-9]+/g, '')
   const stripped = s.startsWith(brandSlug) ? s.slice(brandSlug.length).replace(/^-/, '') : s
   return stripped.replace(/[-_]+/g, ' ').trim()
+}
+
+// 同族品牌别名：NetBox manufacturer 与现库品牌分家（Dell PowerVault 在现库挂在 Dell EMC）
+// 匹配时按同族候选再试一次，但命中不同品牌只进待审不改名（rn dry-run 实测：否则 Dell PowerVault 会被错改品牌）
+const BRAND_FAMILY_ALIASES = {
+  Dell: ['Dell EMC'],
+  'Dell EMC': ['Dell'],
+  HPE: ['HP'],
+  HP: ['HPE'],
+}
+
+// 部分 NetBox YAML 的 model 自带品牌前缀（如 Huawei S6730-S24X6Q），剥掉避免「Huawei Huawei …」双重前缀
+function stripBrandPrefix(model, brand) {
+  const m = String(model || '').trim()
+  const prefix = new RegExp(`^${brand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b[\\s-]+`, 'i')
+  return prefix.test(m) ? m.replace(prefix, '').trim() : m
 }
 
 // ---------- 主流程 ----------
@@ -323,14 +362,25 @@ async function netboxSync(options = {}) {
         continue
       }
       summary.processed += 1
-      const { brand, category, model, partNumber, slug } = verdict
+      const { brand, category, partNumber, slug } = verdict
+      // model 自带品牌前缀时剥掉（rn dry-run 实测 Huawei S6730-S24X6Q 会出「Huawei Huawei…」）
+      const model = stripBrandPrefix(verdict.model, brand)
       const candidate = `${brand} ${model}`.replace(/\s+/g, ' ').trim()
       const slugWriting = slugModelWriting(slug, brand)
       const aliasCandidates = deduplicateAliases([candidate, model, partNumber, slugWriting !== model.toLowerCase() ? slugWriting : ''])
 
       let matched = null
+      let matchedViaFamilyBrand = false
       try {
-        matched = (await matchModel(candidate)) || (model !== candidate ? await matchModel(model) : null)
+        // 只用完整「品牌+型号」候选匹配；裸型号 fallback 会跨品牌误命中 PN/别名
+        // （rn dry-run 实测：Brocade 300 裸型号命中 Dell EMC Unity 300 的 part_number 300）
+        matched = await matchModel(candidate)
+        if (!matched) {
+          for (const familyBrand of BRAND_FAMILY_ALIASES[brand] || []) {
+            matched = await matchModel(`${familyBrand} ${model}`.replace(/\s+/g, ' ').trim())
+            if (matched) { matchedViaFamilyBrand = true; break }
+          }
+        }
       } catch {
         // 歧义：不改名不新建，进待审
         summary.ambiguous += 1
@@ -341,6 +391,14 @@ async function netboxSync(options = {}) {
 
       if (matched) {
         const currentCanonical = String(matched.canonical_model || matched.canonicalModel || '')
+        const matchedBrand = String(matched.brand || currentCanonical.split(' ')[0] || '')
+        // 跨品牌命中（同族品牌或异常别名）：不改名不新建，进待审
+        if (matchedViaFamilyBrand || matchedBrand !== brand) {
+          summary.pendingAdded += 1
+          if (!dryRun) await upsertNetboxPending(runQuery, candidate, 'netbox_near_match', { brand, category, model }, matched.id)
+          pendingItems.push({ candidate, reason: 'netbox_near_match', candidateId: matched.id, candidateCanonical: currentCanonical })
+          continue
+        }
         const currentPart = currentCanonical.replace(new RegExp(`^${brand}\\s+`, 'i'), '').trim()
         if (currentPart === model) {
           // 已按 NetBox 写法对齐：只补别名（part_number / slug 还原写法）
@@ -589,6 +647,8 @@ module.exports = {
   levenshteinWithin,
   compactForm,
   slugModelWriting,
+  stripBrandPrefix,
+  variantCore,
   resolveDirBrand,
   NON_IT_PATTERN,
   PART_NUMBER_ONLY_PATTERN,
