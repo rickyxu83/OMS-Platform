@@ -57,6 +57,14 @@ async function renderPage(url, options = {}) {
     const page = await browser.newPage()
     await page.setUserAgent(REAL_UA)
     await page.setExtraHTTPHeaders({ 'accept-language': 'en-US,en;q=0.9' })
+    // 只取文本：拦截图片/媒体/字体请求，降低内存与带宽（rn 小内存容器实测连接被掐，此优化后稳定）
+    try {
+      await page.setRequestInterception(true)
+      page.on('request', (request) => {
+        if (['image', 'media', 'font'].includes(request.resourceType())) request.abort().catch(() => {})
+        else request.continue().catch(() => {})
+      })
+    } catch { /* 拦截失败不致命 */ }
     try {
       await page.goto(url, { waitUntil: 'networkidle2', timeout: GOTO_TIMEOUT_MS })
     } catch (error) {
