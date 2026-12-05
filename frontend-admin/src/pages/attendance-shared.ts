@@ -20,6 +20,7 @@ export interface EmployeeProfile {
   userId?: number | string;
   employeeName?: string;
   username?: string;
+  email?: string;
   role?: string;
   nationality?: string;
   hireDate?: string;
@@ -47,9 +48,56 @@ export interface EmployeeProfile {
   annualLeaveSuggestedDays?: number | null;
   /** 年末结转预览（spec 005 v3 + spec 023）：前年作废 + 当年折算 / 特殊清零 */
   annualLeaveCarryoverPreview?: AnnualLeaveCarryoverPreview | null;
+  /** 次年跨档预告（jian 验收反馈：随员工卡片下发）；无跨档或不参与假勤为 null */
+  annualLeaveNextYearUpgrade?: EmployeeNextYearUpgrade | null;
+  /** 最近 5 笔特休台账变动（jian 验收反馈：员工卡片内对账） */
+  recentAnnualLeaveLogs?: EmployeeAnnualLeaveLogItem[];
   /** 调休季末清零预览（spec 005 v3）：当季入账剩余将于次季末清零 */
   compTimeExpiryPreview?: { quarterLabel: string; remainingHours: number; expiresAt: string } | null;
   unavailableReason?: string | null;
+}
+
+export interface EmployeeNextYearUpgrade {
+  effectiveDate: string;
+  currentTierYears: number;
+  currentDays: number;
+  nextTierYears: number;
+  nextDays: number;
+  deltaDays: number;
+  schemeCode: string;
+  schemeLabel: string;
+  skippedNoEntitlement: boolean;
+}
+
+export interface EmployeeAnnualLeaveLogItem {
+  id: number | string;
+  action: string;
+  delta: number;
+  note?: string;
+  createdAt?: string | null;
+  createdByName?: string;
+}
+
+/** 特休台账动作文案（员工卡片最近变动用，与 BalanceLedgerPanel 口径一致） */
+export const ANNUAL_LEDGER_ACTION_LABELS: Record<string, string> = {
+  earn: "入账",
+  use: "请假扣减",
+  void: "作废冲回",
+  adjust: "行政调整",
+  annual_grant: "年度自动发放",
+  tier_upgrade: "跨档自动补差",
+  vintage_expire: "往年未用完作废",
+  year_end_carryover: "年末折算结转",
+  approved: "审批联动",
+};
+
+/** 年末结转模式徽章（员工卡片）：正常结转 / 特殊规则·清零 / 无特休权益·跳过 */
+export function carryoverModeBadge(preview?: AnnualLeaveCarryoverPreview | null): { text: string; variant: "secondary" | "warning" | "outline" } | null {
+  if (!preview) return null;
+  if (preview.mode === "no_entitlement") return { text: "无特休权益 · 跳过", variant: "outline" };
+  if (preview.mode === "zero") return { text: "特殊规则 · 清零 → 0 天", variant: "warning" };
+  if (preview.settled) return { text: "已完成本年年末结转", variant: "secondary" };
+  return { text: "正常结转（前年作废 + 折算率）", variant: "secondary" };
 }
 
 export interface AnnualLeaveCarryoverPreview {

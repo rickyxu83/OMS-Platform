@@ -882,6 +882,7 @@ function profilePayload(row) {
     userId: row.user_id,
     employeeName: row.employee_name,
     username: row.username,
+    email: row.email || '',
     role: row.role,
     nationality: row.nationality,
     hireDate: row.hire_date,
@@ -1361,7 +1362,7 @@ async function listEmployees(req, res) {
   await syncUserProfiles()
   const keyword = text(req.query.keyword)
   const rows = await query(
-    `SELECT p.*, u.username, u.role, s.employee_name AS supervisor_name,
+    `SELECT p.*, u.username, u.role, u.email, s.employee_name AS supervisor_name,
             COALESCE(SUM(CASE WHEN l.balance_type = 'annual_leave' THEN l.delta_hours ELSE 0 END), 0) AS annual_leave_balance_days,
             COALESCE(SUM(CASE WHEN l.balance_type = 'comp_time' THEN l.delta_hours ELSE 0 END), 0) AS comp_time_balance_hours
      FROM attendance_employee_profiles p
@@ -1372,7 +1373,7 @@ async function listEmployees(req, res) {
        OR p.employee_name LIKE :likeKeyword
        OR u.username LIKE :likeKeyword
        OR u.role LIKE :likeKeyword)
-     GROUP BY p.id, u.username, u.role, s.employee_name
+     GROUP BY p.id, u.username, u.role, u.email, s.employee_name
      ORDER BY p.attendance_enabled DESC, p.employee_name ASC, p.id ASC
      LIMIT 500`,
     { keyword, likeKeyword: `%${keyword}%` },
@@ -1384,6 +1385,9 @@ async function listEmployees(req, res) {
   // 调休季末清零预览（spec 005 v3）：本季入账剩余与到期日
   const compPreview = await compExpiryPreviewMap(employeeIds)
   for (const item of items) item.compTimeExpiryPreview = compPreview.get(Number(item.id)) || null
+  // 员工卡片完整性（jian 验收反馈）：每人附最近 5 笔特休台账，卡片内即可对账，不必翻到底部汇总卡
+  const recentLogMap = await recentAnnualLeaveLogMap(employeeIds)
+  for (const item of items) item.recentAnnualLeaveLogs = recentLogMap.get(Number(item.id)) || []
   res.json({ items })
 }
 
@@ -4013,6 +4017,49 @@ async function annualLeaveVintageStatsMap(employeeIds, year, connection = null) 
   return result
 }
 
+// 员工卡片用的最近特休台账（jian 验收反馈）：每人取最近 5 笔 annual_leave 变动，窗口函数一次查询避免 N+1
+async function recentAnnualLeaveLogMap(employeeIds, connection = null) {
+  const result = new Map()
+  if (!employeeIds.length) return result
+  const params = {}
+  const idList = employeeIds.map((id, index) => {
+    params[`re${index}`] = Number(id)
+    return `:re${index}`
+  })
+  const sql = `SELECT employee_id, id, action, delta_hours, note, created_at, created_by_name
+     FROM (
+       SELECT l.employee_id, l.id, l.action, l.delta_hours, l.note, l.created_at,
+              COALESCE(cp.employee_name, cu.username, '') AS created_by_name,
+              ROW_NUMBER() OVER (PARTITION BY l.employee_id ORDER BY l.created_at DESC, l.id DESC) AS rn
+       FROM attendance_balance_ledger l
+       LEFT JOIN users cu ON cu.id = l.created_by
+       LEFT JOIN attendance_employee_profiles cp ON cp.user_id = l.created_by
+       WHERE l.balance_type = 'annual_leave'
+         AND l.employee_id IN (${idList.join(', ')})
+     ) ranked
+     WHERE rn <= 5
+     ORDER BY employee_id ASC, created_at DESC, id DESC`
+  let rows
+  if (connection) {
+    ;[rows] = await connection.execute(sql, params)
+  } else {
+    rows = await query(sql, params)
+  }
+  for (const row of rows) {
+    const empId = Number(row.employee_id)
+    if (!result.has(empId)) result.set(empId, [])
+    result.get(empId).push({
+      id: row.id,
+      action: String(row.action || ''),
+      delta: roundBalance(Number(row.delta_hours || 0)),
+      note: row.note || '',
+      createdAt: row.created_at,
+      createdByName: row.created_by_name || '',
+    })
+  }
+  return result
+}
+
 // 特休年末结算（spec 023 需求 1 + 需求 4，12-31 晚自动执行，幂等）：
 // - attendance_enabled = 0 或特休权益为无（已生效）的员工跳过
 // - 结转方式为「清零」（已生效）：整笔余额归零（action='year_end_carryover'）
@@ -4771,6 +4818,7 @@ module.exports = {
   listAnnualLeaveTiers,
   replaceAnnualLeaveTiers,
   annualLeaveVintageStatsMap,
+  recentAnnualLeaveLogMap,
   annualLeaveSettlementPreview,
   runAnnualLeaveCarryover,
   runAnnualLeaveGrant,

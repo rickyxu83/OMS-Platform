@@ -384,6 +384,7 @@ async function decorateAnnualLeaveSuggestion(items, options = {}) {
   const today = options.today || new Date()
   const year = today.getFullYear()
   const yearEndKey = `${year}-12-31`
+  const nextYearStartKey = `${year + 1}-01-01`
   const vintageMap = options.vintageMap || null
   return items.map((item) => {
     const tierYears = tierYearsOf(item.hireDate, today)
@@ -410,6 +411,17 @@ async function decorateAnnualLeaveSuggestion(items, options = {}) {
       annualLeaveTierYears: tierYears,
       annualLeaveSuggestedDays: suggestedDaysOf(tierYears, tiers, schemeCode),
       annualLeaveCarryoverPreview: preview,
+      // 次年跨档预告（jian 验收反馈：员工卡片内直接展示，不依赖底部汇总卡）
+      annualLeaveNextYearUpgrade: item.attendanceEnabled === false
+        ? null
+        : calculateNextYearTierUpgrade({
+          hireDate: item.hireDate,
+          leaveDate: item.leaveDate,
+          schemeCode,
+          tiers,
+          year,
+          entitledNextYear: isAnnualLeaveEntitledOn(item, nextYearStartKey),
+        }),
     }
   })
 }
