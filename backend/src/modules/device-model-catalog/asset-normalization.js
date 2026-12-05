@@ -262,7 +262,8 @@ function extractKnownModel(inputModel, evidenceText) {
   }
 
   match = text.match(/\b(?:Cisco\s+)?(?:Catalyst\s+)?(C?\d{4}(?:-\d{2,3}[A-Z0-9-]+)?)\b/i)
-  if (match && (inferred.brand === 'Cisco' || /\b(cisco|catalyst)\b/i.test(text))) {
+  // UCS 是思科服务器线（刀片机箱如 UCS 5108），不能当 Catalyst 网络设备
+  if (match && !/\bucs\b/i.test(text) && (inferred.brand === 'Cisco' || /\b(cisco|catalyst)\b/i.test(text))) {
     const model = match[1].replace(/^C(?=\d{4})/i, '').toUpperCase()
     return extracted('Cisco', 'network', `Cisco Catalyst ${model}`, model)
   }
@@ -278,13 +279,14 @@ function extractKnownModel(inputModel, evidenceText) {
     return extracted('Sangfor', 'network', `Sangfor ${line} ${model}`, `${line}-${model}`)
   }
 
-  match = text.match(/\b(?:H3C\s+)?(S[0-9]{4,5}(?:-[A-Z0-9-]+)?)\b/i)
+  // S 系列交换机：数字段后可带字母后缀（如 S5560X-30C-EI、S5130S-28P-EI），再挂 - 分隔的扩展段
+  match = text.match(/\b(?:H3C\s+)?(S[0-9]{4,5}[A-Z]{0,3}(?:-[A-Z0-9-]+)?)\b/i)
   if (match && (inferred.brand === 'H3C' || /\bh3c\b/i.test(text))) {
     const model = match[1].toUpperCase()
     return extracted('H3C', 'network', `H3C ${model}`, model)
   }
 
-  match = text.match(/\b(?:Huawei\s+)?(?:CloudEngine\s+)?(S[0-9]{4,5}(?:-[A-Z0-9-]+)?)\b/i)
+  match = text.match(/\b(?:Huawei\s+)?(?:CloudEngine\s+)?(S[0-9]{4,5}[A-Z]{0,3}(?:-[A-Z0-9-]+)?)\b/i)
   if (match && (inferred.brand === 'Huawei' || /\b(huawei|cloudengine)\b/i.test(text))) {
     const model = match[1].toUpperCase()
     return extracted('Huawei', 'network', `Huawei ${model}`, model)
@@ -294,7 +296,9 @@ function extractKnownModel(inputModel, evidenceText) {
     const brandPattern = new RegExp(`^${escapeRegExp(inferred.brand)}\\s+`, 'i')
     const modelWithoutBrand = titleCaseKnownWords(input.replace(brandPattern, '').trim())
     if (modelWithoutBrand) {
-      return extracted(inferred.brand, inferred.category, `${inferred.brand} ${modelWithoutBrand}`, modelWithoutBrand)
+      // 通用兜底：只命中品牌词、未命中任何具体型号家族正则；harvest 视为「推断没把握」进待审
+      const fallback = extracted(inferred.brand, inferred.category, `${inferred.brand} ${modelWithoutBrand}`, modelWithoutBrand)
+      return fallback ? { ...fallback, genericFallback: true } : null
     }
   }
 
@@ -1032,4 +1036,8 @@ module.exports = {
   findCatalogMatch,
   normalizeDeviceModelForAsset,
   shouldReportNormalization,
+  // harvest/manufacturer 同步复用（与 suggest 同口径的归一化与型号解析）
+  extractKnownModel,
+  inferBrandCategory,
+  aliasesForCandidate,
 }

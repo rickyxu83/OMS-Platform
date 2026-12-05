@@ -42,6 +42,13 @@ const PROVIDERS = {
       }
     }
   },
+  harvest: {
+    name: 'harvest',
+    label: 'Internal Harvest',
+    networkAccess: false,
+    snapshotKey: 'harvest-sync-snapshot.json',
+    scopes: { 'approved-v1': {} }
+  },
   redfish: {
     name: 'redfish',
     label: 'Redfish BMC',

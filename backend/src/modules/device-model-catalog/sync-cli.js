@@ -57,6 +57,24 @@ async function run() {
     await ensureDeviceModelCatalogTable()
     await ensureDeviceModelAliasesTable()
 
+    if (providerName === 'harvest') {
+      const { harvestSync } = require('./harvest')
+      const report = await harvestSync({ scope })
+      console.log(JSON.stringify({
+        provider: providerName,
+        scope,
+        status: report.errors.length ? 'partial' : 'ok',
+        observed: report.observedCount,
+        matched: report.matchedCount,
+        inserted: report.insertedCount,
+        pendingAdded: report.pendingAddedCount,
+        pendingTotal: report.pendingTotal,
+        ambiguous: report.ambiguous.length,
+        reportPath: report.reportPath,
+      }))
+      return
+    }
+
     if (providerName === 'fixture' || providerName === 'fixture-fail-once') {
       const result = await ingestFixtureData(query, FIXTURE_DATA, scope, { deactivateMissingFixtures: true })
 
