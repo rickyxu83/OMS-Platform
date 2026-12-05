@@ -11,7 +11,8 @@ const { writeSyncReport } = require('./report')
 
 const MANUFACTURER_CONFIDENCE = 0.8
 const MAX_MODELS_PER_VENDOR = 500
-const FETCH_TIMEOUT_MS = 15000
+// lenovopress sitemap 约 500KB，腾讯云出口实测需 ~35s，15s 不够
+const FETCH_TIMEOUT_MS = 45000
 
 // 交换机 S 系列（H3C / 华为 CloudEngine）：S + 4-5 位数字 + 可选字母后缀 + 可选 -扩展段
 const SWITCH_S_PATTERN = /\bS\d{4,5}[A-Z]{0,3}(?:-[A-Z0-9]{1,10}){0,3}\b/g
@@ -190,7 +191,12 @@ async function syncVendor(runQuery, matchModel, fetchHtml, vendor) {
       return result
     }
     try {
-      htmlParts.push(await fetchHtml(url))
+      // 瞬时网络抖动重试一次（docs.netapp.com 在正式服实测偶发 fetch failed，宿主/容器复测均正常）
+      try {
+        htmlParts.push(await fetchHtml(url))
+      } catch {
+        htmlParts.push(await fetchHtml(url))
+      }
       result.fetchedPages += 1
     } catch (error) {
       result.errors.push(`${url}：${error?.name === 'AbortError' ? 'fetch timeout' : error?.message}`)
