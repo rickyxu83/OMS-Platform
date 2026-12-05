@@ -49,6 +49,14 @@ const PROVIDERS = {
     snapshotKey: 'harvest-sync-snapshot.json',
     scopes: { 'approved-v1': {} }
   },
+  netbox: {
+    name: 'netbox',
+    label: 'NetBox devicetype-library',
+    networkAccess: true,
+    snapshotKey: 'netbox-sync-snapshot.json',
+    allowlistDomains: ['github.com', 'api.github.com', 'codeload.github.com', 'raw.githubusercontent.com', 'jsdelivr.net', 'data.jsdelivr.com', 'cdn.jsdelivr.net'],
+    scopes: { 'approved-v1': {} }
+  },
   redfish: {
     name: 'redfish',
     label: 'Redfish BMC',
