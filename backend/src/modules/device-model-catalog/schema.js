@@ -84,8 +84,14 @@ async function ensureDeviceModelCatalogPendingTable(connection = null) {
   }
 }
 
+// netbox 近似待审需要候选条目 id（三期）：存量表惰性补列
+async function ensurePendingCandidateColumn() {
+  await query(`ALTER TABLE device_model_catalog_pending ADD COLUMN IF NOT EXISTS candidate_catalog_id INT UNSIGNED DEFAULT NULL`)
+}
+
 module.exports = {
   ensureDeviceModelCatalogTable,
   ensureDeviceModelAliasesTable,
   ensureDeviceModelCatalogPendingTable,
+  ensurePendingCandidateColumn,
 }

@@ -246,34 +246,45 @@ async function fakeMatchModel(model) {
       writeReport: () => ({ latestPath: '/tmp/x', archivePath: '/tmp/y' }),
       vendors: [],
     }
+    // netbox 注入失败 deps：验证失败隔离接线，绝不允许用真实 DB / 真实网络跑（防测试污染数据库）
+    const failingNetboxDeps = {
+      query: async () => { throw new Error('should not query') },
+      matchModel: async () => null,
+      fetch: async () => { throw new Error('no network in test') },
+      ensureSchema: async () => {},
+      writeReport: () => ({ latestPath: '/tmp/x', archivePath: '/tmp/y' }),
+    }
+    const baseOptions = {
+      harvest: emptyHarvestDeps,
+      manufacturer: emptyManufacturerDeps,
+      netbox: failingNetboxDeps,
+    }
 
     delete process.env.DEVICE_MODEL_SYNC_REPORT_EMAIL
     const sent = []
     const ok = await runWeeklyCatalogSync({
-      harvest: emptyHarvestDeps,
-      manufacturer: emptyManufacturerDeps,
+      ...baseOptions,
       sendMail: async (payload) => { sent.push(payload); return { sent: true, to: payload.recipients } },
     })
     assert.equal(sent.length, 1)
     assert.deepEqual(sent[0].recipients, ['oms@starkgrp.com'])
     assert.ok(sent[0].harvest)
     assert.ok(sent[0].manufacturer)
+    assert.ok(sent[0].netbox, '周报邮件 payload 应含 netbox 段落')
     assert.equal(ok.mail.sent, true)
 
     process.env.DEVICE_MODEL_SYNC_REPORT_EMAIL = 'a@x.com, b@x.com'
     sent.length = 0
     await runWeeklyCatalogSync({
-      harvest: emptyHarvestDeps,
-      manufacturer: emptyManufacturerDeps,
+      ...baseOptions,
       sendMail: async (payload) => { sent.push(payload); return { sent: true, to: payload.recipients } },
     })
     assert.deepEqual(sent[0].recipients, ['a@x.com', 'b@x.com'])
     delete process.env.DEVICE_MODEL_SYNC_REPORT_EMAIL
 
-    // 发送失败：只记日志，harvest / manufacturer 结果照常返回
+    // 发送失败：只记日志，harvest / manufacturer / netbox 结果照常返回
     const failed = await runWeeklyCatalogSync({
-      harvest: emptyHarvestDeps,
-      manufacturer: emptyManufacturerDeps,
+      ...baseOptions,
       sendMail: async () => { throw new Error('SMTP down') },
     })
     assert.equal(failed.mail.sent, false)

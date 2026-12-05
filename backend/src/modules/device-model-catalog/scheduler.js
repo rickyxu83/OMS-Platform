@@ -19,15 +19,24 @@ async function runWeeklyCatalogSync(options = {}) {
     console.error('[device-model-catalog] manufacturer 同步失败：', error?.message)
     results.manufacturer = { status: 'failed', error: error?.message }
   }
+  try {
+    const { netboxSync } = require('./netbox')
+    results.netbox = await netboxSync(options.netbox || {})
+  } catch (error) {
+    // 三期 NetBox 源失败不阻塞前三个源
+    console.error('[device-model-catalog] netbox 同步失败：', error?.message)
+    results.netbox = { status: 'failed', error: error?.message }
+  }
   // 周报邮件（jian 2026-12-05）：默认发 oms@starkgrp.com，可用 DEVICE_MODEL_SYNC_REPORT_EMAIL 覆盖；
   // 发送失败只记日志，不影响同步本身
   try {
     const { sendDeviceModelSyncReportMail } = require('../../services/mail')
     const recipients = String(process.env.DEVICE_MODEL_SYNC_REPORT_EMAIL || 'oms@starkgrp.com')
       .split(',').map((item) => item.trim()).filter(Boolean)
+    const payload = { harvest: results.harvest, manufacturer: results.manufacturer, netbox: results.netbox, startedAt, recipients }
     results.mail = options.sendMail
-      ? await options.sendMail({ harvest: results.harvest, manufacturer: results.manufacturer, startedAt, recipients })
-      : await sendDeviceModelSyncReportMail({ harvest: results.harvest, manufacturer: results.manufacturer, startedAt, recipients })
+      ? await options.sendMail(payload)
+      : await sendDeviceModelSyncReportMail(payload)
     if (results.mail?.sent) console.log(`[device-model-catalog] 周报邮件已发送：${results.mail.to}`)
     else console.log(`[device-model-catalog] 周报邮件未发送：${results.mail?.reason || results.mail?.error || 'unknown'}`)
   } catch (error) {

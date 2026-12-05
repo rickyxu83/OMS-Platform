@@ -90,6 +90,28 @@ async function run() {
       return
     }
 
+    if (providerName === 'netbox') {
+      const { netboxSync } = require('./netbox')
+      const dryRun = args.includes('--dry-run')
+      const report = await netboxSync({ dryRun })
+      console.log(JSON.stringify({
+        provider: providerName,
+        scope,
+        dryRun,
+        status: report.status,
+        channel: report.channel,
+        sha: report.sha,
+        processed: report.summary?.processed,
+        aligned: report.summary?.aligned,
+        renamed: report.summary?.renamed,
+        created: report.summary?.created,
+        pendingAdded: report.summary?.pendingAdded,
+        filtered: report.summary?.filtered,
+        reportPath: report.reportPath,
+      }))
+      return
+    }
+
     if (providerName === 'fixture' || providerName === 'fixture-fail-once') {
       const result = await ingestFixtureData(query, FIXTURE_DATA, scope, { deactivateMissingFixtures: true })
 

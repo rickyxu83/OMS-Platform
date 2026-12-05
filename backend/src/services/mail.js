@@ -1506,7 +1506,7 @@ async function sendHolidaySyncMail({ year, synced, count = 0, warnings = [], rea
 
 // 设备型号库每周同步周报（一期 A harvest + 二期 B manufacturer）：
 // 运行时间、A 新增/待审清单、B 各厂商成败与失败原因；发送失败不影响同步本身（调用方 catch）
-function buildDeviceModelSyncReportHtml({ harvest = null, manufacturer = null, startedAt = null }) {
+function buildDeviceModelSyncReportHtml({ harvest = null, manufacturer = null, netbox = null, startedAt = null }) {
   const runTime = formatTime(startedAt || new Date())
   const sections = []
 
@@ -1553,6 +1553,29 @@ function buildDeviceModelSyncReportHtml({ harvest = null, manufacturer = null, s
       ${uncoveredList ? `<p style="margin:6px 0 2px;font-weight:600">本期未覆盖厂商（原因明示）：</p>${uncoveredList}` : ''}`)
   }
 
+  if (netbox) {
+    const s = netbox.summary || {}
+    const modeText = netbox.dryRun ? '（dry-run 预演，未落库）' : ''
+    const renameList = (netbox.renames || []).length
+      ? `<ul style="margin:6px 0;padding-left:20px">${netbox.renames.slice(0, 30).map((r) => `<li>${htmlEscape(r.old)} → ${htmlEscape(r.new)}${r.skipped ? '（上游再次改写法，未跟随，仅加别名）' : ''}</li>`).join('')}${netbox.renames.length > 30 ? `<li>…共 ${netbox.renames.length} 条，详见对账清单</li>` : ''}</ul>`
+      : '<p style="color:#64748b">本次无改名</p>'
+    const newList = (netbox.newEntries || []).length
+      ? `<ul style="margin:6px 0;padding-left:20px">${netbox.newEntries.slice(0, 30).map((e) => `<li>${htmlEscape(e.canonicalModel)}（${htmlEscape(e.brand)} / ${htmlEscape(e.category)}）</li>`).join('')}${netbox.newEntries.length > 30 ? `<li>…共 ${netbox.newEntries.length} 条，详见对账清单</li>` : ''}</ul>`
+      : '<p style="color:#64748b">本次无新建</p>'
+    const pendingList = (netbox.pendingItems || []).length
+      ? `<ul style="margin:6px 0;padding-left:20px">${netbox.pendingItems.slice(0, 30).map((p) => `<li>${htmlEscape(p.candidate)}${p.candidateCanonical ? `（近似候选：${htmlEscape(p.candidateCanonical)}）` : ''}</li>`).join('')}${netbox.pendingItems.length > 30 ? `<li>…共 ${netbox.pendingItems.length} 条，详见对账清单</li>` : ''}</ul>`
+      : '<p style="color:#64748b">本次无待审</p>'
+    const filtered = s.filtered || {}
+    sections.push(`
+      <h3 style="margin:18px 0 6px">C. NetBox 社区型号库（netbox）${modeText}</h3>
+      <p>拉取通道：<b>${htmlEscape(netbox.channel || '-')}</b>，版本：<b>${htmlEscape(String(netbox.sha || '-').slice(0, 12))}</b>，device-types 文件 <b>${s.fetchedFiles ?? '-'}</b> 个（抓取失败 ${s.fetchFailedFiles ?? 0}）。</p>
+      <p>处理 <b>${s.processed ?? 0}</b> 个：已对齐 <b>${s.aligned ?? 0}</b>，改名 <b>${s.renamed ?? 0}</b>，新建 <b>${s.created ?? 0}</b>，待审 <b>${s.pendingAdded ?? 0}</b>，歧义 <b>${s.ambiguous ?? 0}</b>。过滤：范围外厂商 ${filtered.vendor_out_of_scope ?? 0} / 非 IT 设备 ${filtered.non_it_gear ?? 0} / 无型号字段 ${filtered.no_model_field ?? 0} / 类别推断不出 ${filtered.category_unknown ?? 0}。</p>
+      <p style="margin:6px 0 2px;font-weight:600">改名清单（old → new，旧名保留为别名）：</p>${renameList}
+      <p style="margin:6px 0 2px;font-weight:600">新建清单：</p>${newList}
+      <p style="margin:6px 0 2px;font-weight:600">待审清单（近似匹配，未改名未新建）：</p>${pendingList}
+      ${(netbox.renames || []).length || (netbox.newEntries || []).length || (netbox.pendingItems || []).length ? '<p style="color:#64748b;font-size:13px">完整对账清单存于服务器 uploads/device-model-sync/netbox-reconcile-&lt;日期&gt;.json；如需回滚：新建可按 source_provider=\'netbox\' 一键 is_active=0，改名旧写法已保留为别名不影响联想。</p>' : ''}`)
+  }
+
   return `
     <div style="font-family:Arial,'Microsoft YaHei',sans-serif;line-height:1.7;color:#1f2937">
       <h2 style="margin:0 0 12px">设备型号库每周同步周报</h2>
@@ -1563,7 +1586,7 @@ function buildDeviceModelSyncReportHtml({ harvest = null, manufacturer = null, s
     </div>`
 }
 
-async function sendDeviceModelSyncReportMail({ harvest = null, manufacturer = null, startedAt = null, recipients = [] }) {
+async function sendDeviceModelSyncReportMail({ harvest = null, manufacturer = null, netbox = null, startedAt = null, recipients = [] }) {
   const settings = await effectiveSettings()
   const mail = settings.mail
   if (mail.enabled !== 'true') return { skipped: true, reason: 'mail_disabled' }
@@ -1575,9 +1598,9 @@ async function sendDeviceModelSyncReportMail({ harvest = null, manufacturer = nu
   if (!to.length) return { skipped: true, reason: 'no_recipient_email' }
 
   const transporter = mailTransporter(mail)
-  const insertedTotal = Number(harvest?.insertedCount || 0) + Number(manufacturer?.insertedCount || 0)
-  const subject = `设备型号库每周同步周报：新增 ${insertedTotal} 个型号（收割 ${harvest?.insertedCount ?? '-'} / 厂商 ${manufacturer?.insertedCount ?? '-'}）`
-  const html = buildDeviceModelSyncReportHtml({ harvest, manufacturer, startedAt })
+  const insertedTotal = Number(harvest?.insertedCount || 0) + Number(manufacturer?.insertedCount || 0) + Number(netbox?.summary?.created || 0)
+  const subject = `设备型号库每周同步周报：新增 ${insertedTotal} 个型号（收割 ${harvest?.insertedCount ?? '-'} / 厂商 ${manufacturer?.insertedCount ?? '-'} / NetBox ${netbox?.summary?.created ?? '-'}）`
+  const html = buildDeviceModelSyncReportHtml({ harvest, manufacturer, netbox, startedAt })
 
   await transporter.sendMail({ from: mail.from, to, subject, html })
   return { sent: true, to }

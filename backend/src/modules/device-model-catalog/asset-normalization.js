@@ -188,6 +188,10 @@ function inferBrandCategory(text) {
     if (/\baruba\b/.test(lower)) return { brand: 'HPE', category: 'network' }
     return { brand: 'H3C', category: 'network' }
   }
+  if (/\bfortinet|fortigate|fortiap|forti[a-z]+\b/.test(lower)) {
+    // Fortinet（FortiGate/FortiAP/FortiSwitch 等）归入网络设备
+    return { brand: 'Fortinet', category: 'network' }
+  }
   if (/\bsangfor\b|深信服/i.test(lower)) {
     return { brand: 'Sangfor', category: 'network' }
   }
