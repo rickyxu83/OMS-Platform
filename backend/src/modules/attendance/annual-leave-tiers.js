@@ -392,6 +392,15 @@ async function decorateAnnualLeaveSuggestion(items, options = {}) {
     const entitledAtYearEnd = isAnnualLeaveEntitledOn(item, yearEndKey)
     const carryoverModeAtYearEnd = effectiveCarryoverModeOn(item, yearEndKey)
     const stats = vintageMap ? vintageMap.get(Number(item.id)) : null
+    const entitledNextYear = isAnnualLeaveEntitledOn(item, nextYearStartKey)
+    // 次年 1 月 1 日总特休（jian 验收反馈）：预计结转 + 次年按档位全额发放（不是跨档差额）；
+    // 清零规则结转按 0 计；无特休权益整项跳过；次年 1-1 前离职者不发放
+    const leaveKey = normalizeDateKey(item.leaveDate)
+    const grantEligibleNextYear = !(leaveKey && leaveKey <= nextYearStartKey)
+    const nextTierYears = item.hireDate ? tierYearsOf(item.hireDate, new Date(year + 1, 0, 1)) : null
+    const nextYearGrantDays = !grantEligibleNextYear || nextTierYears === null
+      ? 0
+      : (suggestedDaysOf(nextTierYears, tiers, schemeCode) ?? 0)
     const preview = item.attendanceEnabled === false
       ? null
       : calculateVintageCarryover({
@@ -420,8 +429,17 @@ async function decorateAnnualLeaveSuggestion(items, options = {}) {
           schemeCode,
           tiers,
           year,
-          entitledNextYear: isAnnualLeaveEntitledOn(item, nextYearStartKey),
+          entitledNextYear,
         }),
+      annualLeaveNextYearTotal: item.attendanceEnabled === false
+        ? null
+        : !entitledNextYear
+          ? { skipped: 'no_entitlement' }
+          : {
+              carryoverDays: preview ? preview.resultDays : 0,
+              grantDays: nextYearGrantDays,
+              totalDays: roundDays((preview ? preview.resultDays : 0) + nextYearGrantDays),
+            },
     }
   })
 }

@@ -50,6 +50,8 @@ export interface EmployeeProfile {
   annualLeaveCarryoverPreview?: AnnualLeaveCarryoverPreview | null;
   /** 次年跨档预告（jian 验收反馈：随员工卡片下发）；无跨档或不参与假勤为 null */
   annualLeaveNextYearUpgrade?: EmployeeNextYearUpgrade | null;
+  /** 次年 1 月 1 日总特休 = 预计结转 + 次年按档位全额发放（后端同口径计算）；无特休权益为 { skipped } */
+  annualLeaveNextYearTotal?: EmployeeNextYearTotal | null;
   /** 最近 5 笔特休台账变动（jian 验收反馈：员工卡片内对账） */
   recentAnnualLeaveLogs?: EmployeeAnnualLeaveLogItem[];
   /** 调休季末清零预览（spec 005 v3）：当季入账剩余将于次季末清零 */
@@ -67,6 +69,13 @@ export interface EmployeeNextYearUpgrade {
   schemeCode: string;
   schemeLabel: string;
   skippedNoEntitlement: boolean;
+}
+
+export interface EmployeeNextYearTotal {
+  carryoverDays?: number;
+  grantDays?: number;
+  totalDays?: number;
+  skipped?: "no_entitlement" | null;
 }
 
 export interface EmployeeAnnualLeaveLogItem {

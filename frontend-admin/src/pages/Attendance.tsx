@@ -149,6 +149,29 @@ function EmployeeNextYearUpgradeLine({ employee }: { employee: EmployeeProfile }
   );
 }
 
+/** 次年总计（jian 验收反馈）：次年 1 月 1 日总特休 = 预计结转 + 次年按档位全额发放；无权益整行跳过 */
+function EmployeeNextYearTotalLine({ employee }: { employee: EmployeeProfile }) {
+  if (employee.attendanceEnabled === false) {
+    return <span className="text-muted-foreground">不参与假勤，无次年特休</span>;
+  }
+  const total = employee.annualLeaveNextYearTotal;
+  if (!total) return <span className="text-muted-foreground">-</span>;
+  if (total.skipped === "no_entitlement") {
+    return (
+      <span className="flex flex-wrap items-center gap-1.5">
+        <Badge variant="outline" title={employee.annualLeaveEntitledNote || undefined}>无特休权益 · 跳过</Badge>
+        <span className="text-xs text-muted-foreground">次年不结转也不发放</span>
+      </span>
+    );
+  }
+  return (
+    <span className="tabular-nums">
+      次年 1 月 1 日总特休 <span className="font-semibold">{days(total.totalDays)} 天</span>
+      <span className="text-xs text-muted-foreground">（结转 {days(total.carryoverDays)} + 次年发放 {days(total.grantDays)}）</span>
+    </span>
+  );
+}
+
 /** 最近 5 笔特休台账变动（类型 / 变动天数 / 时间），复用 listEmployees 随卡下发的 recentAnnualLeaveLogs */
 function EmployeeRecentAnnualLeaveLogs({ employee }: { employee: EmployeeProfile }) {
   const logs = employee.recentAnnualLeaveLogs || [];
@@ -351,6 +374,12 @@ export function Attendance() {
   const [manageEmployee, setManageEmployee] = useState<EmployeeProfile | null>(null);
   // 员工卡片展开详情（jian 验收反馈：桌面行内展开完整假勤信息，与移动卡字段同源）
   const [expandedEmployeeId, setExpandedEmployeeId] = useState<string | null>(null);
+  // 「不参与考勤」员工默认隐藏（与年末结转汇总卡口径一致），开关打开才显示（jian 验收反馈）
+  const [showDisabledEmployees, setShowDisabledEmployees] = useState(false);
+  const visibleEmployees = useMemo(
+    () => (showDisabledEmployees ? employees : employees.filter((employee) => employee.attendanceEnabled !== false)),
+    [employees, showDisabledEmployees],
+  );
   const [batchBalanceOpen, setBatchBalanceOpen] = useState(false);
   const selectedEmployeesList = useMemo(() => employees.filter((employee) => selectedEmployeeIds.has(String(employee.id))), [employees, selectedEmployeeIds]);
   // 值班津贴待终审批次（审批 tab 与值班 tab 双入口，状态实时同步）
@@ -359,7 +388,7 @@ export function Attendance() {
   const [dutyDetail, setDutyDetail] = useState<{ month: string; records: DutyDetailRecord[] } | null>(null);
   const [dutyDetailLoading, setDutyDetailLoading] = useState(false);
   const employeeDragRef = useRef<{ active: boolean; mode: "add" | "remove" }>({ active: false, mode: "add" });
-  const employeeAnchorRef = useRef<number | null>(null);
+  const employeeAnchorRef = useRef<string | null>(null);
   const employeeCardRef = useRef<HTMLDivElement | null>(null);
   // 点击工单号先显示申请快照，再加载完整工单详情；申请时的核心事实仍以快照为准。
   const [previewOrder, setPreviewOrder] = useState<ServiceOrderSummary | null>(null);
@@ -821,10 +850,8 @@ export function Attendance() {
 
 
 
-  // 员工余额表多选处理器（点击切换 / Shift 连选 / 拖动框选）
-  function setEmployeeSelected(index: number, mode: "add" | "remove") {
-    const id = employees[index]?.id;
-    if (id === undefined || id === null) return;
+  // 员工余额表多选处理器（点击切换 / Shift 连选 / 拖动框选）；按员工 id 操作，与可见列表（可过滤不参与考勤员工）解耦
+  function setEmployeeSelected(id: number | string, mode: "add" | "remove") {
     const key = String(id);
     setSelectedEmployeeIds((current) => {
       const next = new Set(current);
@@ -833,34 +860,38 @@ export function Attendance() {
     });
   }
 
-  function selectEmployeeRange(from: number, to: number) {
+  function selectEmployeeRange(fromId: string, toId: string) {
+    const ids = visibleEmployees.map((employee) => String(employee.id));
+    const from = ids.indexOf(fromId);
+    const to = ids.indexOf(toId);
+    if (from === -1 || to === -1) return;
     const [start, end] = from <= to ? [from, to] : [to, from];
     setSelectedEmployeeIds((current) => {
       const next = new Set(current);
-      for (let i = start; i <= end; i += 1) next.add(String(employees[i].id));
+      for (let i = start; i <= end; i += 1) next.add(ids[i]);
       return next;
     });
   }
 
-  function onEmployeeRowMouseDown(index: number, event: ReactMouseEvent<HTMLTableRowElement>) {
+  function onEmployeeRowMouseDown(id: number | string, event: ReactMouseEvent<HTMLTableRowElement>) {
     if (event.button !== 0) return;
     if ((event.target as HTMLElement).closest("button, a, input, textarea")) return;
+    const key = String(id);
     if (event.shiftKey && employeeAnchorRef.current !== null) {
-      selectEmployeeRange(employeeAnchorRef.current, index);
+      selectEmployeeRange(employeeAnchorRef.current, key);
       event.preventDefault();
       return;
     }
-    const key = String(employees[index]?.id);
     const mode = selectedEmployeeIds.has(key) ? "remove" : "add";
     employeeDragRef.current = { active: true, mode };
-    employeeAnchorRef.current = index;
-    setEmployeeSelected(index, mode);
+    employeeAnchorRef.current = key;
+    setEmployeeSelected(id, mode);
     event.preventDefault();
   }
 
-  function onEmployeeRowMouseEnter(index: number) {
+  function onEmployeeRowMouseEnter(id: number | string) {
     if (!employeeDragRef.current.active) return;
-    setEmployeeSelected(index, employeeDragRef.current.mode);
+    setEmployeeSelected(id, employeeDragRef.current.mode);
   }
 
 
@@ -1597,9 +1628,18 @@ export function Attendance() {
                 <CardTitle className="text-base md:text-lg">余额控制台</CardTitle>
                 <CardDescription className="text-xs md:text-sm">集中查看员工档案状态、特休余额与调休余额</CardDescription>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="secondary">假勤员工 {activeEmployeeCount} 人</Badge>
                 <Badge variant="secondary">调休余额池 {hours(totalCompBalanceHours)} 小时</Badge>
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Switch
+                    id="show-disabled-employees"
+                    checked={showDisabledEmployees}
+                    onCheckedChange={setShowDisabledEmployees}
+                    aria-label="显示不参与考勤"
+                  />
+                  <Label htmlFor="show-disabled-employees" className="cursor-pointer text-xs font-normal">显示不参与考勤</Label>
+                </span>
               </div>
             </div>
           </CardHeader>
@@ -1617,17 +1657,17 @@ export function Attendance() {
               </div>
             ) : null}
             <ResponsiveList
-              items={employees}
+              items={visibleEmployees}
               keyExtractor={(employee) => employee.id}
               breakpoint="lg"
-              renderCard={(employee, index) => (
+              renderCard={(employee) => (
                 <ResponsiveCard
                   title={(
                     <span className="flex min-w-0 items-center gap-2">
                       <Checkbox
                         aria-label={`选择 ${employee.employeeName || employee.username || employee.id}`}
                         checked={selectedEmployeeIds.has(String(employee.id))}
-                        onCheckedChange={(checked) => setEmployeeSelected(index, checked ? "add" : "remove")}
+                        onCheckedChange={(checked) => setEmployeeSelected(employee.id, checked ? "add" : "remove")}
                       />
                       <span title={employee.employeeName || "-"} className="truncate">{employee.employeeName || "-"}</span>
                       <span className="shrink-0 text-xs font-normal text-muted-foreground">{roleLabel(employee.role)}</span>
@@ -1646,7 +1686,6 @@ export function Attendance() {
                     { label: "当前档位", value: employee.annualLeaveTierYears === null || employee.annualLeaveTierYears === undefined
                       ? "-"
                       : `满 ${employee.annualLeaveTierYears} 年档 · ${employee.annualLeaveSuggestedDays ?? "-"} 天/年` },
-                    { label: "邮箱", value: employee.email || "-", wrap: true },
                     // 关键数字不截断（jian 验收反馈）：特休余额与年末结转均允许换行显示全
                     { label: "特休余额", value: `${days(annualBalanceDays(employee))} 天`, wrap: true },
                     { label: "调休余额", value: ["engineer", "driver"].includes(employee.role || "") ? `${hours(employee.compTimeBalanceHours)} 小时` : "-", wrap: true },
@@ -1657,6 +1696,7 @@ export function Attendance() {
                     ...(employee.annualLeaveNextYearUpgrade
                       ? [{ label: "次年跨档", value: <EmployeeNextYearUpgradeLine employee={employee} />, span: 2 as const, wrap: true }]
                       : []),
+                    { label: "次年总计", value: <EmployeeNextYearTotalLine employee={employee} />, span: 2 as const, wrap: true },
                     { label: "最近特休变动", value: <EmployeeRecentAnnualLeaveLogs employee={employee} />, span: 2 as const, wrap: true },
                   ]}
                   actions={(
@@ -1674,8 +1714,8 @@ export function Attendance() {
                     <TableHead className="w-10 pl-4">
                       <Checkbox
                         aria-label="全选"
-                        checked={employees.length > 0 && selectedEmployeeIds.size === employees.length}
-                        onCheckedChange={(checked) => setSelectedEmployeeIds(checked ? new Set(employees.map((employee) => String(employee.id))) : new Set())}
+                        checked={visibleEmployees.length > 0 && visibleEmployees.every((employee) => selectedEmployeeIds.has(String(employee.id)))}
+                        onCheckedChange={(checked) => setSelectedEmployeeIds(checked ? new Set(visibleEmployees.map((employee) => String(employee.id))) : new Set())}
                       />
                     </TableHead>
                     <TableHead>员工</TableHead>
@@ -1686,20 +1726,20 @@ export function Attendance() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {employees.map((employee, index) => {
+                  {visibleEmployees.map((employee) => {
                     const isExpanded = expandedEmployeeId === String(employee.id);
                     return (
                     <Fragment key={employee.id}>
                     <TableRow
                       className={`cursor-pointer select-none ${selectedEmployeeIds.has(String(employee.id)) ? "bg-primary/10 hover:bg-primary/10" : ""} ${employee.attendanceEnabled === false ? "opacity-60" : ""}`}
-                      onMouseDown={(event) => onEmployeeRowMouseDown(index, event)}
-                      onMouseEnter={() => onEmployeeRowMouseEnter(index)}
+                      onMouseDown={(event) => onEmployeeRowMouseDown(employee.id, event)}
+                      onMouseEnter={() => onEmployeeRowMouseEnter(employee.id)}
                     >
                       <TableCell className="pl-4" onClick={(event) => event.stopPropagation()}>
                         <Checkbox
                           aria-label={`选择 ${employee.employeeName || employee.username || employee.id}`}
                           checked={selectedEmployeeIds.has(String(employee.id))}
-                          onCheckedChange={(checked) => setEmployeeSelected(index, checked ? "add" : "remove")}
+                          onCheckedChange={(checked) => setEmployeeSelected(employee.id, checked ? "add" : "remove")}
                         />
                       </TableCell>
                       <TableCell>
@@ -1719,7 +1759,6 @@ export function Attendance() {
                           ) : null}
                         </div>
                         <div className="text-xs text-muted-foreground">{employee.username || "-"}</div>
-                        {employee.email ? <div className="text-xs text-muted-foreground">{employee.email}</div> : null}
                       </TableCell>
                       <TableCell>
                         <div>{ANNUAL_LEAVE_SCHEME_LABELS[employee.annualLeaveScheme || ""] || "陆籍"}</div>
@@ -1776,7 +1815,6 @@ export function Attendance() {
                             <div className="space-y-1.5 text-sm">
                               <div className="text-xs font-medium text-muted-foreground">基本信息</div>
                               <div>{employee.employeeName || "-"} · {roleLabel(employee.role)}</div>
-                              <div className="text-xs text-muted-foreground">{employee.email || "未绑定邮箱"}</div>
                               <div className="text-xs tabular-nums text-muted-foreground">
                                 {ANNUAL_LEAVE_SCHEME_LABELS[employee.annualLeaveScheme || ""] || "陆籍"} · {formatDate(employee.hireDate)} 入职
                                 {employee.annualLeaveTierYears === null || employee.annualLeaveTierYears === undefined
@@ -1785,9 +1823,10 @@ export function Attendance() {
                               </div>
                             </div>
                             <div className="space-y-1.5 text-sm">
-                              <div className="text-xs font-medium text-muted-foreground">年末结转{employee.annualLeaveNextYearUpgrade ? " / 次年跨档" : ""}</div>
+                              <div className="text-xs font-medium text-muted-foreground">年末结转 / 次年</div>
                               <EmployeeCarryoverDetail employee={employee} />
                               <EmployeeNextYearUpgradeLine employee={employee} />
+                              <EmployeeNextYearTotalLine employee={employee} />
                             </div>
                             <div className="space-y-1.5 text-sm">
                               <div className="text-xs font-medium text-muted-foreground">最近特休变动（5 笔）</div>
@@ -1800,10 +1839,10 @@ export function Attendance() {
                     </Fragment>
                     );
                   })}
-                  {employees.length === 0 ? (
+                  {visibleEmployees.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                        {loading ? "正在加载…" : "暂无员工档案"}
+                        {loading ? "正在加载…" : employees.length > 0 ? "当前仅存在不参与考勤的员工，打开右上角「显示不参与考勤」查看" : "暂无员工档案"}
                       </TableCell>
                     </TableRow>
                   ) : null}
@@ -1811,9 +1850,9 @@ export function Attendance() {
               </Table>
             </div>
             </ResponsiveList>
-            {employees.length === 0 ? (
+            {visibleEmployees.length === 0 ? (
               <div className="p-6 text-center text-sm text-muted-foreground lg:hidden">
-                {loading ? "正在加载…" : "暂无员工档案"}
+                {loading ? "正在加载…" : employees.length > 0 ? "当前仅存在不参与考勤的员工，打开顶部「显示不参与考勤」查看" : "暂无员工档案"}
               </div>
             ) : null}
           </CardContent>
