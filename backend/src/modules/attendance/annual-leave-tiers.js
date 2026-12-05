@@ -414,6 +414,16 @@ async function decorateAnnualLeaveSuggestion(items, options = {}) {
         entitled: entitledAtYearEnd,
         settled: Boolean(stats?.settled),
       })
+    const nextYearUpgrade = item.attendanceEnabled === false
+      ? null
+      : calculateNextYearTierUpgrade({
+        hireDate: item.hireDate,
+        leaveDate: item.leaveDate,
+        schemeCode,
+        tiers,
+        year,
+        entitledNextYear,
+      })
     return {
       ...item,
       annualLeaveScheme: schemeCode,
@@ -421,16 +431,8 @@ async function decorateAnnualLeaveSuggestion(items, options = {}) {
       annualLeaveSuggestedDays: suggestedDaysOf(tierYears, tiers, schemeCode),
       annualLeaveCarryoverPreview: preview,
       // 次年跨档预告（jian 验收反馈：员工卡片内直接展示，不依赖底部汇总卡）
-      annualLeaveNextYearUpgrade: item.attendanceEnabled === false
-        ? null
-        : calculateNextYearTierUpgrade({
-          hireDate: item.hireDate,
-          leaveDate: item.leaveDate,
-          schemeCode,
-          tiers,
-          year,
-          entitledNextYear,
-        }),
+      annualLeaveNextYearUpgrade: nextYearUpgrade,
+      // 年末结转区块（jian 复验：一块讲完来年全貌）——结转 + 次年发放 + 总计 + 次年档位说明同口径下发，前端不推算
       annualLeaveNextYearTotal: item.attendanceEnabled === false
         ? null
         : !entitledNextYear
@@ -439,6 +441,10 @@ async function decorateAnnualLeaveSuggestion(items, options = {}) {
               carryoverDays: preview ? preview.resultDays : 0,
               grantDays: nextYearGrantDays,
               totalDays: roundDays((preview ? preview.resultDays : 0) + nextYearGrantDays),
+              nextTierYears,
+              upgraded: Boolean(nextYearUpgrade),
+              currentTierYears: nextYearUpgrade ? nextYearUpgrade.currentTierYears : tierYears,
+              currentTierDays: nextYearUpgrade ? nextYearUpgrade.currentDays : (suggestedDaysOf(tierYears, tiers, schemeCode) ?? 0),
             },
     }
   })

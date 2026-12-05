@@ -89,85 +89,41 @@ type AttendanceTab = "approve" | "calendar" | "records" | "employees" | "setting
 
 // ===== 员工卡片完整假勤信息（jian 验收反馈：单个员工的信息不依赖页面底部汇总卡） =====
 
-/** 年末结转明细：模式徽章 + 当前余额/往年作废/当年折算基数/预计结转次年，关键数字不截断 */
-function EmployeeCarryoverDetail({ employee }: { employee: EmployeeProfile }) {
-  const preview = employee.annualLeaveCarryoverPreview;
+/** 年末结转区块（jian 复验：一块讲完来年全貌）：标题行直接给结论「次年共 X 天」+ 模式徽章，下面结转/发放两行明细；无特休权益只显示一行跳过 */
+function EmployeeCarryoverBlock({ employee }: { employee: EmployeeProfile }) {
   if (employee.attendanceEnabled === false) {
-    return <span className="text-muted-foreground">不参与假勤，不进行年末结转</span>;
+    return <span className="text-muted-foreground">不参与假勤，不进行年末结转与次年发放</span>;
   }
-  if (!preview) return <span className="text-muted-foreground">-</span>;
+  const preview = employee.annualLeaveCarryoverPreview;
+  const total = employee.annualLeaveNextYearTotal;
+  if (total?.skipped === "no_entitlement") {
+    return (
+      <span className="flex flex-wrap items-center gap-1.5">
+        <Badge variant="outline" title={employee.annualLeaveEntitledNote || undefined}>无特休权益</Badge>
+        <span className="text-muted-foreground">次年不结转、不发放</span>
+      </span>
+    );
+  }
+  if (!preview || !total) return <span className="text-muted-foreground">-</span>;
   const badge = carryoverModeBadge(preview);
-  if (preview.mode === "no_entitlement") {
-    return (
-      <span className="flex flex-wrap items-center gap-1.5">
-        {badge ? <Badge variant={badge.variant}>{badge.text}</Badge> : null}
-        <span className="text-xs text-muted-foreground">自动发放与年末折算均跳过</span>
-      </span>
-    );
-  }
-  if (preview.mode === "zero") {
-    return (
-      <span className="flex flex-wrap items-center gap-1.5">
-        {badge ? <Badge variant={badge.variant}>{badge.text}</Badge> : null}
-        <span className="tabular-nums">当前 {days(preview.balanceDays)} 天 → 年末归零</span>
-      </span>
-    );
-  }
+  const nextYear = new Date().getFullYear() + 1;
   const expired = Number(preview.priorExpiredDays || 0);
+  const carryoverLine = preview.mode === "zero"
+    ? "结转 0 天（特殊规则 · 年末清零 → 0 天）"
+    : `结转 ${days(preview.resultDays)} 天（余额 ${days(preview.balanceDays)} 天 × ${preview.rate}，前年作废 ${days(expired)} 天）`;
+  const grantTierNote = total.nextTierYears === null || total.nextTierYears === undefined
+    ? "未录入入职日期"
+    : total.upgraded
+      ? `满 ${total.nextTierYears} 年档 ↑（由满 ${total.currentTierYears} 年档 ${days(total.currentTierDays)} 天跨档）`
+      : `满 ${total.nextTierYears} 年档 · 与今年同档`;
   return (
     <span className="flex flex-col gap-1">
       <span className="flex flex-wrap items-center gap-1.5">
+        <span className="font-semibold tabular-nums">{nextYear} 年共 {days(total.totalDays)} 天</span>
         {badge ? <Badge variant={badge.variant}>{badge.text}</Badge> : null}
-        {expired > 0 ? (
-          <span className="tabular-nums text-amber-600">往年作废 -{days(expired)} 天</span>
-        ) : null}
       </span>
-      <span className="tabular-nums">
-        当前 {days(preview.balanceDays)} 天
-        {expired > 0 ? ` · 当年折算基数 ${days(preview.remainingDays ?? preview.balanceDays)} 天 × ${preview.rate}` : ` × ${preview.rate}`}
-        {" → "}
-        <span className="font-semibold">预计结转 {days(preview.resultDays)} 天</span>
-      </span>
-    </span>
-  );
-}
-
-/** 次年跨档：有跨档才显示（生效日 + 现档→新档 + 自动增加天数） */
-function EmployeeNextYearUpgradeLine({ employee }: { employee: EmployeeProfile }) {
-  const upgrade = employee.annualLeaveNextYearUpgrade;
-  if (!upgrade) return null;
-  return (
-    <span className="flex flex-wrap items-center gap-1.5 tabular-nums">
-      <span className="text-muted-foreground">{upgrade.effectiveDate} 起</span>
-      <span>满 {upgrade.currentTierYears} 年 · {days(upgrade.currentDays)} 天 → 满 {upgrade.nextTierYears} 年 · {days(upgrade.nextDays)} 天</span>
-      {upgrade.skippedNoEntitlement ? (
-        <Badge variant="outline">无特休权益 · 跳过</Badge>
-      ) : (
-        <span className="font-semibold text-emerald-600">自动 +{days(upgrade.deltaDays)} 天</span>
-      )}
-    </span>
-  );
-}
-
-/** 次年总计（jian 验收反馈）：次年 1 月 1 日总特休 = 预计结转 + 次年按档位全额发放；无权益整行跳过 */
-function EmployeeNextYearTotalLine({ employee }: { employee: EmployeeProfile }) {
-  if (employee.attendanceEnabled === false) {
-    return <span className="text-muted-foreground">不参与假勤，无次年特休</span>;
-  }
-  const total = employee.annualLeaveNextYearTotal;
-  if (!total) return <span className="text-muted-foreground">-</span>;
-  if (total.skipped === "no_entitlement") {
-    return (
-      <span className="flex flex-wrap items-center gap-1.5">
-        <Badge variant="outline" title={employee.annualLeaveEntitledNote || undefined}>无特休权益 · 跳过</Badge>
-        <span className="text-xs text-muted-foreground">次年不结转也不发放</span>
-      </span>
-    );
-  }
-  return (
-    <span className="tabular-nums">
-      次年 1 月 1 日总特休 <span className="font-semibold">{days(total.totalDays)} 天</span>
-      <span className="text-xs text-muted-foreground">（结转 {days(total.carryoverDays)} + 次年发放 {days(total.grantDays)}）</span>
+      <span className="tabular-nums">{carryoverLine}</span>
+      <span className="tabular-nums">次年发放 {days(total.grantDays)} 天（{grantTierNote}）</span>
     </span>
   );
 }
@@ -1692,11 +1648,7 @@ export function Attendance() {
                     ...(["engineer", "driver"].includes(employee.role || "") && employee.compTimeExpiryPreview && employee.compTimeExpiryPreview.remainingHours > 0
                       ? [{ label: "次季到期", value: `${hours(employee.compTimeExpiryPreview.remainingHours)} 小时 · ${employee.compTimeExpiryPreview.expiresAt.slice(5)} 清零`, wrap: true }]
                       : []),
-                    { label: "年末结转", value: <EmployeeCarryoverDetail employee={employee} />, span: 2 as const, wrap: true },
-                    ...(employee.annualLeaveNextYearUpgrade
-                      ? [{ label: "次年跨档", value: <EmployeeNextYearUpgradeLine employee={employee} />, span: 2 as const, wrap: true }]
-                      : []),
-                    { label: "次年总计", value: <EmployeeNextYearTotalLine employee={employee} />, span: 2 as const, wrap: true },
+                    { label: "年末结转", value: <EmployeeCarryoverBlock employee={employee} />, span: 2 as const, wrap: true },
                     { label: "最近特休变动", value: <EmployeeRecentAnnualLeaveLogs employee={employee} />, span: 2 as const, wrap: true },
                   ]}
                   actions={(
@@ -1824,9 +1776,7 @@ export function Attendance() {
                             </div>
                             <div className="space-y-1.5 text-sm">
                               <div className="text-xs font-medium text-muted-foreground">年末结转 / 次年</div>
-                              <EmployeeCarryoverDetail employee={employee} />
-                              <EmployeeNextYearUpgradeLine employee={employee} />
-                              <EmployeeNextYearTotalLine employee={employee} />
+                              <EmployeeCarryoverBlock employee={employee} />
                             </div>
                             <div className="space-y-1.5 text-sm">
                               <div className="text-xs font-medium text-muted-foreground">最近特休变动（5 笔）</div>

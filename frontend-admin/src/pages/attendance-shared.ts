@@ -75,6 +75,13 @@ export interface EmployeeNextYearTotal {
   carryoverDays?: number;
   grantDays?: number;
   totalDays?: number;
+  /** 次年档位年限（未录入入职日期为 null） */
+  nextTierYears?: number | null;
+  /** 次年是否跨档升级 */
+  upgraded?: boolean;
+  /** 今年档位年限与天数（跨档说明用） */
+  currentTierYears?: number | null;
+  currentTierDays?: number;
   skipped?: "no_entitlement" | null;
 }
 
