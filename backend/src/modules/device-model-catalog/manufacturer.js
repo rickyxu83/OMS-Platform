@@ -168,14 +168,6 @@ const VENDORS = [
   },
   // ===== 二期 C：无头浏览器通道（render: true）。反爬 / SPA 页面渲染后解析。
   {
-    key: 'hpe',
-    brand: 'HPE',
-    category: 'server',
-    render: true,
-    urls: ['https://www.hpe.com/us/en/compute/proliant.html'],
-    extract: extractHpeProLiantModels,
-  },
-  {
     key: 'cisco-network',
     brand: 'Cisco',
     category: 'network',
@@ -215,6 +207,7 @@ const VENDORS = [
 const UNCOVERED = [
   { brand: 'Dell', reason: 'curl 与无头浏览器两网实测均返回 Akamai 反爬 shell（渲染后正文只有导航壳，无型号表）；QRG PDF 依赖的 1worldsync CDN 非 Dell 官方域名不合规' },
   { brand: 'Dell EMC', reason: '同 Dell（Akamai 反爬 shell）' },
+  { brand: 'HPE', reason: 'www.hpe.com 从正式服（腾讯云）网络不可达（TCP 超时，curl 与无头浏览器一致）；海外网络可渲染 proliant.html（含 DL/Gen 型号）——需海外出口才能启用' },
   { brand: 'HDS', reason: 'docs.hitachivantara.com 门户为 iframe + Shadow DOM 应用，点击 Accept 后正文仍为空（应用层惰性 API 不触发），无头浏览器未获内容' },
   { brand: 'F5', reason: '官网产品页只到组合层不列具体型号、datasheet PDF 404、clouddocs/docs.f5.com 仅软件文档——硬件型号清单内容不可得（非拦截）' },
 ]
