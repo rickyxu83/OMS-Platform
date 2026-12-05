@@ -134,6 +134,14 @@ async function fakeMatchModel(model) {
       assert.equal(ucs.genericFallback, true)
       assert.equal(classifyCandidate(ucs).confident, false)
     }
+
+    // 5508 Wireless Controller 是无线控制器，不是 Catalyst 交换机（2026-12-05 正式服首跑实测踩坑）
+    const wlc = extractKnownModel('Cisco 5508 Wireless Controller', '')
+    if (wlc) {
+      assert.notEqual(wlc.canonicalModel, 'Cisco Catalyst 5508')
+      assert.equal(wlc.genericFallback, true)
+      assert.equal(classifyCandidate(wlc).confident, false)
+    }
   }
 
   // ===== 2. harvestSync 全链路 =====

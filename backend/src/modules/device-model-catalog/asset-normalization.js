@@ -262,8 +262,8 @@ function extractKnownModel(inputModel, evidenceText) {
   }
 
   match = text.match(/\b(?:Cisco\s+)?(?:Catalyst\s+)?(C?\d{4}(?:-\d{2,3}[A-Z0-9-]+)?)\b/i)
-  // UCS 是思科服务器线（刀片机箱如 UCS 5108），不能当 Catalyst 网络设备
-  if (match && !/\bucs\b/i.test(text) && (inferred.brand === 'Cisco' || /\b(cisco|catalyst)\b/i.test(text))) {
+  // UCS 是思科服务器线（刀片机箱如 UCS 5108）、Wireless Controller 是无线控制器（如 5508 WLC），都不是 Catalyst 交换机
+  if (match && !/\bucs\b/i.test(text) && !/\bwireless\b/i.test(text) && (inferred.brand === 'Cisco' || /\b(cisco|catalyst)\b/i.test(text))) {
     const model = match[1].replace(/^C(?=\d{4})/i, '').toUpperCase()
     return extracted('Cisco', 'network', `Cisco Catalyst ${model}`, model)
   }
