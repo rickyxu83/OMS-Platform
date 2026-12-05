@@ -2,6 +2,7 @@ const { query } = require('../../config/db')
 
 let deviceModelCatalogTableReady = false
 let deviceModelAliasesTableReady = false
+let deviceModelPendingTableReady = false
 
 async function ensureDeviceModelCatalogTable(connection = null) {
   if (!connection && deviceModelCatalogTableReady) return
@@ -59,7 +60,32 @@ async function ensureDeviceModelAliasesTable(connection = null) {
   }
 }
 
+// harvest 待审清单（一期 A）：出现 1 次或品牌/类别推断没把握的型号落表存起来，周报列出，不静默丢弃
+async function ensureDeviceModelCatalogPendingTable(connection = null) {
+  if (!connection && deviceModelPendingTableReady) return
+  const execute = connection ? connection.execute.bind(connection) : async (sql) => [await query(sql)]
+  await execute(
+    `CREATE TABLE IF NOT EXISTS device_model_catalog_pending (
+      id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      observed_model VARCHAR(255) NOT NULL,
+      occurrences INT NOT NULL DEFAULT 1,
+      inferred_brand VARCHAR(100) DEFAULT NULL,
+      inferred_category VARCHAR(32) DEFAULT NULL,
+      inferred_model VARCHAR(255) DEFAULT NULL,
+      reason VARCHAR(64) NOT NULL,
+      status VARCHAR(16) NOT NULL DEFAULT 'pending',
+      first_seen_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      last_seen_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uk_pending_model (observed_model)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  )
+  if (!connection) {
+    deviceModelPendingTableReady = true
+  }
+}
+
 module.exports = {
   ensureDeviceModelCatalogTable,
   ensureDeviceModelAliasesTable,
+  ensureDeviceModelCatalogPendingTable,
 }

@@ -1194,6 +1194,20 @@ function startScheduler() {
     }
   })
 
+  // 设备型号库每周同步（spec：种子库每周自动补充）：每周一 03:00 跑 harvest（内部收割）+ manufacturer（厂商公开页）
+  scheduleCron('0 3 * * 1', async () => {
+    try {
+      const { runWeeklyCatalogSync } = require('../modules/device-model-catalog/scheduler')
+      const results = await runWeeklyCatalogSync()
+      console.log('[scheduler] device model catalog weekly sync:', JSON.stringify({
+        harvest: results.harvest ? { inserted: results.harvest.insertedCount, pendingAdded: results.harvest.pendingAddedCount, status: results.harvest.status || 'ok' } : null,
+        manufacturer: results.manufacturer ? { status: results.manufacturer.status || 'ok', inserted: results.manufacturer.insertedCount } : null,
+      }))
+    } catch (error) {
+      console.error('[scheduler] device model catalog weekly sync failed', error?.message)
+    }
+  })
+
   // 智能报表订阅推送（spec 014）：每天 09:07 检查到期订阅（周刊周一、月刊每月 1 日），生成 Excel 邮件推送
   scheduleCron('7 9 * * *', async () => {
     try {
@@ -1288,6 +1302,7 @@ function startScheduler() {
   if (!env.featureModulesDisabled.has('attendance')) startedTasks.push('attendance notifications (every minute)', 'attendance stale reminders (hourly :17)', 'holiday auto-sync (09:15, Nov-Dec)', 'duty monthly auto-submit (08:21 on day 1)', 'annual leave auto-grant & tier-upgrade (00:10 daily check)', 'annual leave carryover & comp-time expiry (23:50 daily check)')
   if (!env.featureModulesDisabled.has('mr')) startedTasks.push('MR approval notifications (1m)', 'MR stale reminders (hourly :23)', 'MR PDF archive retry (2m)')
   if (!env.featureModulesDisabled.has('report')) startedTasks.push('report subscriptions (09:07)')
+  startedTasks.push('device model catalog weekly sync (03:00 Monday)')
   startedTasks.push('customer news refresh (08:00, 16:00)', 'customer profiles refresh (09:00, batch 10/day)')
   console.log(`[scheduler] Started (${SCHEDULER_TIMEZONE}): ${startedTasks.join(', ')}`)}
 
