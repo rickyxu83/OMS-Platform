@@ -115,6 +115,13 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
 
   const annualLeaveDisabled = myProfile?.annualLeaveEntitledActive === false;
 
+  // 加班提交后留在抽屉继续下一单：只重置加班相关字段（proofFiles、路上时间、加班结果），表单主体与类型不动
+  function resetForNextOvertime() {
+    setProofFiles([]);
+    setTravelDepartureAt("");
+    setTravelReturnAt("");
+    setForm((current) => ({ ...current, overtimeResult: "comp_time" }));
+  }
   // 打开时重置为初始草稿与第一步；编辑重提（spec 020）用原单预填并直达表单步（类型锁定）
   useEffect(() => {
     if (open) {
@@ -184,7 +191,7 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, form.requestType, form.startAt, form.endAt]);
 
-  async function loadOvertimeOrders() {
+  async function loadOvertimeOrders(): Promise<OvertimeServiceOrder[]> {
     setOvertimeLoading(true);
     try {
       const data = await api.get("/attendance/overtime/service-orders");
@@ -194,8 +201,10 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
         : (items[0] ? String(items[0].id) : "");
       setOvertimeOrders(items);
       setSelectedOvertimeOrderId(keepId);
+      return items;
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "加载可申请工单失败");
+      return [];
     } finally {
       setOvertimeLoading(false);
     }
@@ -454,7 +463,22 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
         await api.post(`/attendance/requests/${draftId}/submit`, requestType === "leave" && ["personal", "other"].includes(form.leaveType) ? { reason: String(form.reason || "").trim() } : undefined);
       }
       toast.success(editingRequest ? "申请已重新提交" : "申请已提交");
-      onOpenChange(false);
+      // 加班申请：提交成功后留在抽屉继续下一单（2026-12-06 佬场景：两张可加班工单，
+      // 提交一单即退出要重进）。列表已刷新（后端按时段排除已提交工单），
+      // 选中的工单若已无剩余时段会自动消失，自动选中下一张；没有剩余工单才关闭。
+      if (requestType === "overtime" && !editingRequest) {
+        // 必须用返回值判断剩余工单数：setOvertimeOrders 是异步的，此处 overtimeOrders 仍是旧闭包值
+        const remaining = await loadOvertimeOrders();
+        if (remaining.length === 0) {
+          toast.success("加班申请已全部提交，没有剩余可申请加班的工单了");
+          onOpenChange(false);
+        } else {
+          resetForNextOvertime();
+          setStep(2);
+        }
+      } else {
+        onOpenChange(false);
+      }
       await onSubmitted();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "提交失败");
@@ -632,7 +656,7 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
                         {selectedOvertimeRows.length === 0 ? (
                           <div className="rounded-md border border-dashed py-6 text-center text-xs text-muted-foreground md:col-span-2">暂无可申请时段</div>
                         ) : null}
-                        {(selectedOvertimeOrder.usedSegments || []).map((key) => (
+                        {[...new Set((selectedOvertimeOrder.usedSegments || []).map((key) => (key === "travel_out" || key === "travel_back" ? "travel" : key)))].map((key) => (
                           <div key={`used-${key}`} className="rounded-md border border-dashed bg-muted/30 p-3 text-left text-sm text-muted-foreground">
                             <div className="font-medium">{key === "work" ? "实际工作时间" : "来回路上实际时间"}</div>
                             <div className="mt-1 text-xs">该时段已有一条进行中的加班申请；在「我的申请」撤回后才可重新申请</div>
