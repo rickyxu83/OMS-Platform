@@ -656,7 +656,7 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
                         {selectedOvertimeRows.length === 0 ? (
                           <div className="rounded-md border border-dashed py-6 text-center text-xs text-muted-foreground md:col-span-2">暂无可申请时段</div>
                         ) : null}
-                        {(selectedOvertimeOrder.usedSegments || []).map((key) => (
+                        {[...new Set((selectedOvertimeOrder.usedSegments || []).map((key) => (key === "travel_out" || key === "travel_back" ? "travel" : key)))].map((key) => (
                           <div key={`used-${key}`} className="rounded-md border border-dashed bg-muted/30 p-3 text-left text-sm text-muted-foreground">
                             <div className="font-medium">{key === "work" ? "实际工作时间" : "来回路上实际时间"}</div>
                             <div className="mt-1 text-xs">该时段已有一条进行中的加班申请；在「我的申请」撤回后才可重新申请</div>

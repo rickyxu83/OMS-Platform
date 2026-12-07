@@ -2226,13 +2226,13 @@ async function usedOvertimeSegments(orderIds, userId) {
        AND status NOT IN ('rejected', 'withdrawn', 'voided')`,
     { ...params, userId },
   )
-  // 时段只剩 work / travel 两类。历史遗留的 travel_out / travel_back 申请仍按
-  // travel 占用对待，避免老数据被重复申请。参见 docs/adr/0002。
+  // 时段只剩 work / travel 两类。列表端 overtimeSegments 的 travel 段 key 是 travel_out/travel_back，
+  // 因此 used 集必须保留原始 detail，否则提交过 travel 的工单会带着剩余 travel 段继续出现在
+  // 下拉里（2026-12-07 佬实测踩坑：归一化成 'travel' 后 has('travel_out') 恒为 false）。
   return rows.reduce((map, row) => {
     const key = Number(row.source_id)
     if (!map.has(key)) map.set(key, new Set())
-    const detail = row.source_detail || 'work'
-    map.get(key).add(detail === 'travel_out' || detail === 'travel_back' ? 'travel' : detail)
+    map.get(key).add(row.source_detail || 'work')
     return map
   }, new Map())
 }
