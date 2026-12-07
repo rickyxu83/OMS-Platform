@@ -191,7 +191,7 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, form.requestType, form.startAt, form.endAt]);
 
-  async function loadOvertimeOrders() {
+  async function loadOvertimeOrders(): Promise<OvertimeServiceOrder[]> {
     setOvertimeLoading(true);
     try {
       const data = await api.get("/attendance/overtime/service-orders");
@@ -201,8 +201,10 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
         : (items[0] ? String(items[0].id) : "");
       setOvertimeOrders(items);
       setSelectedOvertimeOrderId(keepId);
+      return items;
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "加载可申请工单失败");
+      return [];
     } finally {
       setOvertimeLoading(false);
     }
@@ -465,9 +467,10 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
       // 提交一单即退出要重进）。列表已刷新（后端按时段排除已提交工单），
       // 选中的工单若已无剩余时段会自动消失，自动选中下一张；没有剩余工单才关闭。
       if (requestType === "overtime" && !editingRequest) {
-        await loadOvertimeOrders();
-        if (overtimeOrders.length === 0) {
-          toast.success("该工单加班申请已全部提交，没有剩余可申请加班的工单了");
+        // 必须用返回值判断剩余工单数：setOvertimeOrders 是异步的，此处 overtimeOrders 仍是旧闭包值
+        const remaining = await loadOvertimeOrders();
+        if (remaining.length === 0) {
+          toast.success("加班申请已全部提交，没有剩余可申请加班的工单了");
           onOpenChange(false);
         } else {
           resetForNextOvertime();
