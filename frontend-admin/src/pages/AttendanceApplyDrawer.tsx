@@ -115,6 +115,13 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
 
   const annualLeaveDisabled = myProfile?.annualLeaveEntitledActive === false;
 
+  // 加班提交后留在抽屉继续下一单：只重置加班相关字段（proofFiles、路上时间、加班结果），表单主体与类型不动
+  function resetForNextOvertime() {
+    setProofFiles([]);
+    setTravelDepartureAt("");
+    setTravelReturnAt("");
+    setForm((current) => ({ ...current, overtimeResult: "comp_time" }));
+  }
   // 打开时重置为初始草稿与第一步；编辑重提（spec 020）用原单预填并直达表单步（类型锁定）
   useEffect(() => {
     if (open) {
@@ -454,7 +461,21 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
         await api.post(`/attendance/requests/${draftId}/submit`, requestType === "leave" && ["personal", "other"].includes(form.leaveType) ? { reason: String(form.reason || "").trim() } : undefined);
       }
       toast.success(editingRequest ? "申请已重新提交" : "申请已提交");
-      onOpenChange(false);
+      // 加班申请：提交成功后留在抽屉继续下一单（2026-12-06 佬场景：两张可加班工单，
+      // 提交一单即退出要重进）。列表已刷新（后端按时段排除已提交工单），
+      // 选中的工单若已无剩余时段会自动消失，自动选中下一张；没有剩余工单才关闭。
+      if (requestType === "overtime" && !editingRequest) {
+        await loadOvertimeOrders();
+        if (overtimeOrders.length === 0) {
+          toast.success("该工单加班申请已全部提交，没有剩余可申请加班的工单了");
+          onOpenChange(false);
+        } else {
+          resetForNextOvertime();
+          setStep(2);
+        }
+      } else {
+        onOpenChange(false);
+      }
       await onSubmitted();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "提交失败");
