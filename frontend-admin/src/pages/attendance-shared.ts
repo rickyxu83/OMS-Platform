@@ -470,10 +470,10 @@ export function parseLocalDateTime(value?: string | null) {
   return Number.isFinite(date.getTime()) ? date : null;
 }
 
-// 客户端预览用的加班时长核算，忠实镜像后端 overtimeWindow（整点取整 + 0.5h 保底）。
+// 客户端预览用的加班时长核算，忠实镜像后端 overtimeWindow（分钟分档取整）。
 // dayType 取所选 travel 段（同城往返为同一天，边界情况以提交后端核算为准）。
-// 镜像后端 overtimeWindow 的定稿口径（2026-08-28）：法定节假日/休息日全天计；
-// 工作日计 09:00 前 + 18:00 后两段；每段不足整点但确有发生 → 0.5h 保底（不足 15 分钟也计）。
+// 镜像后端 overtimeWindow 的佬 2026-12-07 口径：法定节假日/休息日全天计；
+// 工作日计 09:00 前 + 18:00 后两段；每段不满 30 分钟不计、30-59 分钟计 0.5 小时、60-89 分钟计 1.0 小时，以此类推。
 export function previewOvertimeHours(startAt: string, endAt: string, dayType?: string) {
   const start = parseLocalDateTime(startAt);
   const end = parseLocalDateTime(endAt);
@@ -493,16 +493,10 @@ export function previewOvertimeHours(startAt: string, endAt: string, dayType?: s
   let total = 0;
   for (const [pStart, pEnd] of parts) {
     if (pEnd <= pStart) continue;
-    const effStart = new Date(pStart);
-    if (effStart.getMinutes() || effStart.getSeconds() || effStart.getMilliseconds()) {
-      effStart.setHours(effStart.getHours() + 1, 0, 0, 0);
-    } else {
-      effStart.setMinutes(0, 0, 0);
-    }
-    const effEnd = new Date(pEnd);
-    effEnd.setMinutes(0, 0, 0);
-    const hourDelta = Math.round((effEnd.getTime() - effStart.getTime()) / 3600000);
-    total += hourDelta > 0 ? hourDelta : 0.5;
+    const minutes = Math.round((pEnd.getTime() - pStart.getTime()) / 60000);
+    // 分钟分档：<30 分钟计 0，30-59 分钟计 0.5h，60-89 分钟计 1.0h，以此类推
+    if (minutes < 30) continue;
+    total += Math.floor(minutes / 30) / 2;
   }
   return total > 0 ? total : 0;
 }

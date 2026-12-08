@@ -1216,21 +1216,20 @@ async function createLeave(bodyOverrides = {}, loadOptions = {}, userRole = 'eng
         return [{ affectedRows: 1 }, []]
       },
     })
-    // 2026-07-18 周六（休息日全天算加班）：去程 11:10–11:35 仅 25 分钟 → 保底 0.5h；
-    // 工作 11:35–14:50 掐整 12:00–14:00 = 2h；回程 14:50–20:35 掐整 15:00–20:00 = 5h
+    // 2026-07-18 周六（休息日全天算加班）：按佬 2026-12-07 分钟分档口径——
+    // 去程 11:10–11:35 仅 25 分钟 <30 分钟 → 不计（不生成）；
+    // 工作 11:35–14:50 共 195 分钟 → floor(195/30)/2 = 3.0h；回程 14:50–20:35 共 345 分钟 → floor(345/30)/2 = 5.5h
     const req = { user: { id: 42, role: 'engineer' }, params: { id: '88' }, body: { overtimeResult: 'comp_time' } }
     const res = createResponse()
     await controller.createServiceOrderOvertimeRequest(req, res)
     assert.equal(res.statusCode, 201)
-    assert.equal(res.body.created.length, 3)
+    assert.equal(res.body.created.length, 2, '去程 25 分钟 <30 分钟不计，只生成工作与回程两段')
     const inserts = executeCalls.filter((call) => /INSERT INTO attendance_requests/.test(call.sql))
-    const travelOut = inserts.find((call) => call.params.sourceDetail === 'travel_out')
-    assert.ok(travelOut, '去程应按保底生成')
-    assert.equal(travelOut.params.hours, 0.5)
-    assert.equal(travelOut.params.startAt, `${saturdayStamp} 11:10`)
-    assert.equal(travelOut.params.endAt, `${saturdayStamp} 11:35`)
-    assert.equal(inserts.find((call) => call.params.sourceDetail === 'work').params.hours, 2)
-    assert.equal(inserts.find((call) => call.params.sourceDetail === 'travel_back').params.hours, 5)
+    assert.equal(inserts.find((call) => call.params.sourceDetail === 'work').params.hours, 3)
+    assert.equal(inserts.find((call) => call.params.sourceDetail === 'travel_back').params.hours, 5.5)
+    // 展示时段保留原始时间（不再掐整点）
+    assert.equal(inserts.find((call) => call.params.sourceDetail === 'work').params.startAt, `${saturdayStamp} 11:35`)
+    assert.equal(inserts.find((call) => call.params.sourceDetail === 'work').params.endAt, `${saturdayStamp} 14:50`)
   }
 
   // 平日 18:00 前的短窗口：无加班事实，保底不生效（去程不生成，工作全程 18:00 前也不生成）
