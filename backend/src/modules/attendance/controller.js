@@ -1943,6 +1943,13 @@ function floorToHour(date) {
 // 节假日/休息日全天；每段开始向上取整点、结束向下取整点，不足整点但确有发生时按 0.5h 保底。
 // 前端 attendance-shared.ts 的 previewOvertimeHours 镜像这套口径做即时预览，改动规则时需同步那里。
 // 跨天时边界取起始日（与历史行为一致）。参见 docs/adr/0002。
+// 按佬 2026-12-07 口径：每段按分钟数分档取整——不满 30 分钟不计、30-59 分钟计 0.5 小时、60-89 分钟计 1.0 小时，以此类推（每 30 分钟一档）。
+// 废弃 2026-08-28 的整点掐算+0.5h 保底（会把 01:45-07:30 的 5h45m 掐成 5h，丢 45 分钟）。
+function minutesToHalfHourSteps(minutes) {
+  if (minutes < 30) return 0
+  return Math.floor(minutes / 30) / 2
+}
+
 function overtimeWindow(startAt, endAt) {
   const start = toDate(startAt)
   const end = toDate(endAt)
@@ -1961,21 +1968,18 @@ function overtimeWindow(startAt, endAt) {
     if (end > eighteen) parts.push([start > eighteen ? start : eighteen, end])
   }
   if (!parts.length) return null
-  // 每段各自取整（开始上取整、结束下取整）；不足整点但确有发生 → 0.5h 保底（不足 15 分钟也计，产品裁决 2026-08-28）
   let totalHours = 0
   let minStartTs = null
   let maxEndTs = null
   for (const [pStart, pEnd] of parts) {
     if (pEnd <= pStart) continue
-    const effStart = ceilToHour(pStart)
-    const effEnd = floorToHour(pEnd)
-    const hourDelta = Math.round((effEnd.getTime() - effStart.getTime()) / 3600000)
-    const partHours = hourDelta > 0 ? hourDelta : 0.5
+    const minutes = Math.round((pEnd.getTime() - pStart.getTime()) / 60000)
+    const partHours = minutesToHalfHourSteps(minutes)
+    if (partHours <= 0) continue
     totalHours += partHours
-    const displayStart = hourDelta > 0 ? effStart : pStart
-    const displayEnd = hourDelta > 0 ? effEnd : pEnd
-    if (minStartTs === null || displayStart.getTime() < minStartTs) minStartTs = displayStart.getTime()
-    if (maxEndTs === null || displayEnd.getTime() > maxEndTs) maxEndTs = displayEnd.getTime()
+    // 展示时段保留原始时间（不再掐整点）
+    if (minStartTs === null || pStart.getTime() < minStartTs) minStartTs = pStart.getTime()
+    if (maxEndTs === null || pEnd.getTime() > maxEndTs) maxEndTs = pEnd.getTime()
   }
   if (totalHours <= 0 || minStartTs === null || maxEndTs === null) return null
   return {
