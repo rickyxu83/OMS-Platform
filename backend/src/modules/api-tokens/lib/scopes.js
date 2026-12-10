@@ -154,6 +154,11 @@ const API_SCOPE_RULES = Object.freeze([
     pattern: /^\/api\/v1\/skill\/package$/,
     anyOf: ALL_API_TOKEN_SCOPES,
   },
+  {
+    method: 'GET',
+    pattern: /^\/api\/v1\/skill\/download$/,
+    anyOf: ALL_API_TOKEN_SCOPES,
+  },
   // 设备新增接入（2026-12-10 佬拍板）：新增设备 + 查重/查询 + 目录查询（近似匹配用）
   {
     method: 'POST',
