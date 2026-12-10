@@ -99,8 +99,8 @@ function chineseMonthDay(value?: string) {
   return `${Number(date.slice(5, 7))}月${Number(date.slice(8, 10))}日`
 }
 
-// 申请时间列：假类用中文日期 + 半天标注（整天不显示时段，半天标「下午/中午」）；
-// 加班/调休保留精确时段。时长（共 X 天/小时）由徽章在下一行展示。
+// 申请时间列：假类与加班/调休同一套精确起止时刻格式（开始日期 + HH:MM — 结束 HH:MM，跨天带结束日期与时刻）；
+// 时长（共 X 天/小时）由徽章在下一行展示。
 // 路上时段（travelLegs）按去程/回程两段展示，不用整段表述（会把中间工作框进去，佬 2026-08-25）。
 function travelLegsText(item: AttendanceRequest) {
   return (item.travelLegs || [])
@@ -128,20 +128,19 @@ function requestTimeRange(item: AttendanceRequest) {
   const sameDay = startDate === endDate;
 
   if (item.requestType === "leave") {
-    const startHalf = startTime === "14:00" ? "下午" : "";
-    const endHalf = endTime === "14:00" ? "中午" : "";
+    // 与加班/调休同一套格式：开始日期 + HH:MM — 结束 HH:MM；跨天带结束日期与时刻
     if (sameDay) {
-      // 单日：09:00–18:00 整天无标注；14:00–18:00 下午；09:00–14:00 上午（到中午）
-      const tag = startHalf ? "下午" : endHalf ? "上午" : "";
       return (
         <div className="tabular-nums">
-          <span className="font-medium">{chineseMonthDay(startDate)}{tag}</span>
+          <span className="font-medium">{chineseMonthDay(startDate)}</span>
+          <span className="ml-1.5 text-xs text-muted-foreground">{startTime} – {endTime}</span>
         </div>
       );
     }
     return (
       <div className="tabular-nums">
-        <div className="font-medium">{chineseMonthDay(startDate)}{startHalf} – {chineseMonthDay(endDate)}{endHalf}</div>
+        <div className="font-medium">{chineseMonthDay(startDate)} → {chineseMonthDay(endDate)}</div>
+        <div className="text-xs text-muted-foreground">{startTime} – {endTime}</div>
       </div>
     );
   }
