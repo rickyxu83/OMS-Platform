@@ -101,6 +101,21 @@ async function main() {
     return
   }
 
+  // 每天首次运行业务命令时自检：发现新版只提示不自动安装；网络失败静默放行
+  await checkUpdate()
+
+  if (cmd === 'update') {
+    const rollbackFlag = rest.includes('--rollback')
+    if (rollbackFlag) {
+      const result = rollback()
+      console.log(JSON.stringify({ ok: true, action: 'rollback', restored: result.restored }, null, 2))
+    } else {
+      const result = await update()
+      console.log(JSON.stringify({ ok: true, action: 'update', oldVersion: result.oldVersion, newVersion: result.newVersion }, null, 2))
+    }
+    return
+  }
+
   if (cmd === 'add-device') {
     const raw = await readStdin()
     if (!raw) throw new Error('请通过 stdin 传入设备 JSON')
