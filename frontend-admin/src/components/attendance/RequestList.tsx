@@ -683,8 +683,11 @@ export function RequestList({
         }, null);
     const pendingItem = group.find((item) => (item.status || "").startsWith("pending"));
     const groupStatus = pendingItem?.status || rep.status || "";
-    const startDate = String(rep.startAt || "").slice(0, 10);
-    const endDate = String(group[group.length - 1].endAt || rep.startAt || "").slice(0, 10);
+    // 时间列范围不依赖接口返回顺序（后端按 start_at DESC），取全组最早开始/最晚结束
+    const rangeStart = group.map((item) => String(item.startAt || "")).filter(Boolean).sort()[0] || "";
+    const rangeEnd = group.map((item) => String(item.endAt || item.startAt || "")).filter(Boolean).sort().slice(-1)[0] || "";
+    const startDate = rangeStart.slice(0, 10);
+    const endDate = rangeEnd.slice(0, 10);
     const dateText = chineseMonthDay(startDate) + (endDate && endDate !== startDate ? ` → ${chineseMonthDay(endDate)}` : "");
     return (
       <TableRow key={rep.id}>
@@ -709,7 +712,7 @@ export function RequestList({
         <TableCell className="w-[1%] whitespace-nowrap px-3">
           <span className="text-sm font-medium tabular-nums">{dateText}</span>
           <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">
-            {String(rep.startAt || "").slice(11, 16)} – {String(group[group.length - 1].endAt || group[group.length - 1].startAt || "").slice(11, 16)}
+            {rangeStart.slice(11, 16)} – {rangeEnd.slice(11, 16)}
           </span>
         </TableCell>
         <TableCell className="w-[1%] whitespace-nowrap pl-3 pr-4 text-right tabular-nums">
@@ -1008,6 +1011,10 @@ function SegmentsHoverCard({ group }: { group: AttendanceRequest[] }) {
   }, [pos, hide]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
+  const startAt = (item: AttendanceRequest) => String(item.startAt || "");
+  // 段明细按每段开始时间升序（去程→实际工作→回程），后端列表按 start_at DESC 返回，
+  // group 沿用接口顺序导致浮层逆序；与移动端卡片 sortedGroup 同口径
+  const sortedGroup = [...group].sort((a, b) => startAt(a).localeCompare(startAt(b)));
   return (
     <>
       <button
@@ -1039,7 +1046,7 @@ function SegmentsHoverCard({ group }: { group: AttendanceRequest[] }) {
               style={{ left: pos.left, top: pos.top, transform: pos.above ? "translateY(-100%)" : undefined }}
             >
               <div className="space-y-2">
-                {group.map((item) => {
+                {sortedGroup.map((item) => {
                   const duration = requestDurationParts(item);
                   return (
                     <div key={item.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/50 pb-1.5 last:border-b-0 last:pb-0">
