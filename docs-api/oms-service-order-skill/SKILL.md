@@ -21,6 +21,83 @@ description: 通过自然口述或上下文排错记录，帮工程师在 OMS（
 
 ---
 
+## 八、假勤（请假）模块（与工单并列，令牌 `attendance:create`）
+
+> 前置：令牌需带 **`attendance:create`** scope（在「我的设置 → API 令牌」勾选「创建假勤申请」签发）。环境变量沿用 `OMS_BASE_URL` / `OMS_API_TOKEN` / `OMS_ADMIN_BASE_PATH`。
+> **jian 定的流程口径：先建草稿 → 把假别/起止/时长摆给他看 → 他点头才 submit。禁止建草稿后自动 submit。**
+
+### 8.1 两步流程与端点契约
+
+**第一步：建草稿** `POST /api/v1/attendance/requests`（创建即草稿 `status=draft`，**不进审批**）：
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `requestType` | 是 | 固定 `leave`（本期只覆盖请假） |
+| `leaveType` | 是 | 假别 code：`annual`（特休）/ `sick`（病假）/ `personal`（事假）/ `marriage`（婚假）/ `bereavement`（丧假） |
+| `startAt` / `endAt` | 是 | 起止时间，格式 `YYYY-MM-DD HH:mm`（按半天槽位 09:00–14:00 / 14:00–18:00 / 09:00–18:00） |
+| `hours` | 是 | 时长（小时），**请假必须为半天整数倍（4 的倍数）** |
+| `reason` | 否 | 事由（个人/其他假别建议填） |
+| `delegateEmployeeId` | 是 | 代理人 id（请假必填，司机豁免）；**不能是本人**，须启用考勤，角色范围限同岗位（工程师选工程师/工程主管，销售选销售/销售主管） |
+
+返回：`{"id": 123, "status": "draft", "hours": 8, "workingDays": 1}`。
+
+**第二步：提交进审批** `POST /api/v1/attendance/requests/:id/submit`（草稿→审批链）：
+返回：`{"ok": true, "status": "pending_delegate"}`（代理人确认后进逐级审批）。
+
+**查草稿状态**：无独立查询端点对令牌放行（2026-12-07 实测 `GET /api/v1/attendance/requests` 不在 `attendance:create` 射程内，403）；草稿 id 与状态以创建返回为准，提交后状态以 submit 返回为准。
+
+### 8.2 校验与报错对照（服务端报错原文 → 含义）
+
+| 报错原文 | 含义 |
+|---|---|
+| `申请小时数必须大于 0` | hours 缺失或为 0 |
+| `请假时长必须以半天为单位` | hours 不是 4 的倍数（半天 = 4 小时） |
+| `请选择代理人` | delegateEmployeeId 缺失 |
+| `代理人不能是本人` | delegateEmployeeId = 令牌绑定用户 id |
+| `代理人不存在或未启用考勤` | 代理人 id 无效或考勤关闭 |
+| `代理人只能选工程师或工程主管` / `代理人只能选销售或销售主管` | 代理人角色不在申请人同岗位范围 |
+| `您在所选时段已被指定为代理人，代理期间不能申请休假` | 申请人在所选时段已被他人指定为代理人 |
+| `所选代理人在申请时段已有请假，请选择其他代理人` | 代理人时段冲突 |
+| `特休余额不足（当前可用 X 天）` | 特休余额不足（申请提交即拦截） |
+| `当前员工档案已设为无特休权益，不可申请特休` | 员工「特休权益 = 无」生效中 |
+| `当前账号没有启用的员工档案` | 考勤关闭（`attendance_enabled=0`）员工 |
+| `当前角色无需提交考勤申请` | 角色不在申请人白名单 |
+| `仅工程师与司机可以申请调休` / `仅工程师与司机可以申请加班` | 类型门禁（请假不受此限） |
+| `API 令牌缺少所需权限范围：attendance:create` | 令牌无假勤 scope |
+| `API 令牌无权访问该接口` | 端点不在令牌白名单 |
+
+### 8.3 关键规则（与 Web 一致，服务端强制）
+
+- **申请人恒为令牌绑定用户**（`req.user.id`），payload 传 `employeeId` 替他人申请会被忽略/拒绝。
+- **创建即草稿、不进审批**；submit 才进审批链（两步分开，正好对应「先建好给他看、他点头才提交」）。
+- 审批链服务端按申请人角色自动生成，前端/Agent 不传。
+- 考勤关闭员工（`attendance_enabled=0`）创建被 403。
+
+### 8.4 CLI（scripts/oms-attendance.mjs）
+
+```bash
+# 建请假草稿
+OMS_BASE_URL=https://oms.example.com OMS_API_TOKEN=oms_pat_... \
+  node scripts/oms-attendance.mjs create-leave <<<'{"requestType":"leave","leaveType":"personal","startAt":"2026-12-10 09:00","endAt":"2026-12-10 18:00","hours":8,"reason":"家里有事","delegateEmployeeId":8}'
+# → {"id":123,"status":"draft",...}
+
+# 提交进审批
+OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-attendance.mjs submit 123
+# → {"ok":true,"status":"pending_delegate"}
+
+# 查可选代理人（2026-12-07 实测：attendance:create 令牌 403，未放行）
+OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-attendance.mjs delegates
+# → 403；代理人 id 需由配置/人工提供（CLI 无独立查代理人能力，payload 直接传 delegateEmployeeId）
+```
+
+**代理人 id 获取**：`GET /api/v1/attendance/delegates` 未对 `attendance:create` 令牌放行（2026-12-07 实测 403），代理人 id 需由配置或人工提供。
+
+**默认代理人（jian 2026-12-07 定）**：默认代理人 = **吴佳**。建草稿时 `delegateEmployeeId` 默认取吴佳的 employee id（运行时按姓名从代理人列表解析；但 `GET /attendance/delegates` 对令牌 403，无法运行时解析，故代理人 id 需预先配置）。若吴佳不在可选列表、或提交被代理人校验拦下（「代理人不存在或未启用考勤」「代理人只能选…」等），**Muse 必须把候选代理人列成选项问 jian，不得自行换人**。
+
+CLI 默认代理人配置：环境变量 `OMS_DEFAULT_DELEGATE_NAME`（默认 `吴佳`）+ `OMS_DEFAULT_DELEGATE_ID`（吴佳的 employee id，需预先配置；未配置时 create-leave 必须显式传 `delegateEmployeeId`）。
+
+---
+
 ## 二、两种触发模式
 
 ### 模式 A：口述填单
