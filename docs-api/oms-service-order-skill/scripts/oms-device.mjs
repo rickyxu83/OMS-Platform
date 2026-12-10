@@ -17,6 +17,20 @@
  */
 const baseUrl = String(process.env.OMS_BASE_URL || '').trim().replace(/\/+$/, '')
 const apiToken = String(process.env.OMS_API_TOKEN || '').trim()
+// 自检/更新共用模块（静默防护：自检抛任何异常都吞掉，绝不影响业务命令）
+let checkUpdate = async () => {}
+let update = async () => ({ oldVersion: 'unknown', newVersion: 'unknown' })
+let rollback = () => ({ restored: 'unknown' })
+try {
+  const skillUpdate = require('./lib/skill-update.cjs')
+  checkUpdate = async () => {
+    try {
+      await skillUpdate.checkUpdate()
+    } catch { /* 自检失败静默放行 */ }
+  }
+  update = skillUpdate.update
+  rollback = skillUpdate.rollback
+} catch { /* 模块加载失败静默放行 */ }
 
 function requireEnv() {
   if (!baseUrl) throw new Error('缺少环境变量 OMS_BASE_URL')
@@ -98,6 +112,21 @@ async function main() {
       '  node oms-device.mjs find-device --serial <SN>     # 按序列号查重/查询',
       '  node oms-device.mjs find-model <品牌 型号>        # 按品牌/型号文本查目录',
     ].join('\n'))
+    return
+  }
+
+  // 每天首次运行业务命令时自检：发现新版只提示不自动安装；网络失败静默放行
+  await checkUpdate()
+
+  if (cmd === 'update') {
+    const rollbackFlag = rest.includes('--rollback')
+    if (rollbackFlag) {
+      const result = rollback()
+      console.log(JSON.stringify({ ok: true, action: 'rollback', restored: result.restored }, null, 2))
+    } else {
+      const result = await update()
+      console.log(JSON.stringify({ ok: true, action: 'update', oldVersion: result.oldVersion, newVersion: result.newVersion }, null, 2))
+    }
     return
   }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * OMS 假勤（请假）助手（零第三方依赖，Node 18+）
+ * OMS 假勤（请假/加班）助手（零第三方依赖，Node 18+）
  *
  * 环境变量：
  *   OMS_BASE_URL         必填，如 https://oms.example.com
@@ -10,13 +10,30 @@
  * 用法：
  *   node oms-attendance.mjs create-leave < payload.json     # 建请假草稿（创建即草稿，不进审批）
  *   node oms-attendance.mjs submit <id>                     # 提交草稿进审批链
- *   node oms-attendance.mjs delegates                       # 查可选代理人（2026-12-07 实测：attendance:create 令牌 403，未放行）
+ *   node oms-attendance.mjs delegates                       # 查可选代理人（运行时解析默认代理人吴佳）
+ *   node oms-attendance.mjs overtime-check                  # 查本人可申请加班的工单（含段预览）
+ *   node oms-attendance.mjs apply-overtime <orderId>        # 提交加班申请（一步进审批，无草稿态）
+ *   node oms-attendance.mjs my-requests                     # 查我的申请列表（scope=mine）
+ *   node oms-attendance.mjs request <id>                    # 查我的申请详情
+ *   node oms-attendance.mjs withdraw <id>                   # 撤回申请（组联动整批）
+ *   node oms-attendance.mjs delete-request <id>             # 删除申请（仅草稿/已撤回状态可删）
+ *   node oms-attendance.mjs update                          # 更新技能包
+ *   node oms-attendance.mjs update --rollback               # 回滚到最近一份备份
  *
  * payload.json（create-leave）：
  *   {"requestType":"leave","leaveType":"personal","startAt":"2026-12-10 09:00","endAt":"2026-12-10 18:00","hours":8,"reason":"...","delegateEmployeeId":8}
  *   leaveType 取值：annual（特休）/ sick（病假）/ personal（事假）/ marriage（婚假）/ bereavement（丧假）
  *   delegateEmployeeId 必填（请假/调休），不能是本人；司机豁免
  */
+import { createRequire } from 'module'
+const require = createRequire(import.meta.url)
+const { checkUpdate: rawCheckUpdate, update, rollback } = require('./lib/skill-update.cjs')
+// 静默防护：自检抛任何异常都吞掉，绝不影响业务命令
+const checkUpdate = async () => {
+  try {
+    await rawCheckUpdate()
+  } catch { /* 自检失败静默放行 */ }
+}
 const baseUrl = String(process.env.OMS_BASE_URL || '').trim().replace(/\/+$/, '')
 const apiToken = String(process.env.OMS_API_TOKEN || '').trim()
 // 默认代理人（jian 2026-12-07 定）：吴佳；id 需预先配置（GET /attendance/delegates 对令牌 403 无法运行时解析）
@@ -70,9 +87,29 @@ async function main() {
       '  node oms-attendance.mjs delegates                     # 查可选代理人（运行时解析默认代理人吴佳）',
       '  node oms-attendance.mjs overtime-check                # 查本人可申请加班的工单（含段预览）',
       '  node oms-attendance.mjs apply-overtime <orderId>      # 提交加班申请（一步进审批，无草稿态）',
+      '  node oms-attendance.mjs my-requests                   # 查我的申请列表（scope=mine）',
+      '  node oms-attendance.mjs request <id>                  # 查我的申请详情',
+      '  node oms-attendance.mjs withdraw <id>                 # 撤回申请（组联动整批）',
+      '  node oms-attendance.mjs delete-request <id>           # 删除申请（仅草稿/已撤回状态可删）',
     ].join('\n'))
     return
   }
+
+  // update 命令不做自检（它本身就是更新入口）；其余业务命令每天首次自检
+  if (cmd === 'update') {
+    const rollbackFlag = rest.includes('--rollback')
+    if (rollbackFlag) {
+      const result = rollback()
+      console.log(JSON.stringify({ ok: true, action: 'rollback', restored: result.restored }, null, 2))
+    } else {
+      const result = await update()
+      console.log(JSON.stringify({ ok: true, action: 'update', oldVersion: result.oldVersion, newVersion: result.newVersion }, null, 2))
+    }
+    return
+  }
+
+  // 每天首次运行业务命令时自检：发现新版只提示不自动安装；网络失败静默放行
+  await checkUpdate()
 
   if (cmd === 'create-leave') {
     const raw = await readStdin()
@@ -101,6 +138,42 @@ async function main() {
     const id = String(rest[0] || '').trim()
     if (!id) throw new Error('用法：node oms-attendance.mjs submit <id>')
     const data = await apiRequest('POST', `/api/v1/attendance/requests/${encodeURIComponent(id)}/submit`)
+    console.log(JSON.stringify(data, null, 2))
+    return
+  }
+
+  if (cmd === 'my-requests') {
+    const qs = new URLSearchParams({ scope: 'mine' })
+    const status = rest.find((a) => a.startsWith('--status='))?.split('=')[1]
+    const requestType = rest.find((a) => a.startsWith('--type='))?.split('=')[1]
+    if (status) qs.set('status', status)
+    if (requestType) qs.set('requestType', requestType)
+    const data = await apiRequest('GET', `/api/v1/attendance/requests?${qs.toString()}`)
+    console.log(JSON.stringify(data, null, 2))
+    return
+  }
+
+  if (cmd === 'request') {
+    const id = String(rest[0] || '').trim()
+    if (!id) throw new Error('用法：node oms-attendance.mjs request <id>')
+    const data = await apiRequest('GET', `/api/v1/attendance/requests/${encodeURIComponent(id)}`)
+    console.log(JSON.stringify(data, null, 2))
+    return
+  }
+
+  if (cmd === 'withdraw') {
+    const id = String(rest[0] || '').trim()
+    if (!id) throw new Error('用法：node oms-attendance.mjs withdraw <id>')
+    const reason = rest.find((a) => a.startsWith('--reason='))?.split('=')[1]
+    const data = await apiRequest('POST', `/api/v1/attendance/requests/${encodeURIComponent(id)}/withdraw`, reason ? { reason } : undefined)
+    console.log(JSON.stringify(data, null, 2))
+    return
+  }
+
+  if (cmd === 'delete-request') {
+    const id = String(rest[0] || '').trim()
+    if (!id) throw new Error('用法：node oms-attendance.mjs delete-request <id>')
+    const data = await apiRequest('DELETE', `/api/v1/attendance/requests/${encodeURIComponent(id)}`)
     console.log(JSON.stringify(data, null, 2))
     return
   }

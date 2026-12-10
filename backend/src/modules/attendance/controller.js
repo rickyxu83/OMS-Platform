@@ -4754,6 +4754,55 @@ async function deleteLeaveTypeHandler(req, res) {
 
 // ===== 特休档位表（spec 005） =====
 
+// 我的申请详情（2026-12-10 佬拍板二期）：归属校验只有申请人本人可查，非本人 403。
+async function getRequest(req, res) {
+  await ensureSchema()
+  const id = Number(req.params.id)
+  if (!id) throw badRequest('申请 ID 不正确')
+  const rows = await query(
+    `SELECT r.*, p.employee_name, p.user_id
+     FROM attendance_requests r
+     JOIN attendance_employee_profiles p ON p.id = r.employee_id
+     WHERE r.id = :id
+     LIMIT 1`,
+    { id },
+  )
+  const request = rows[0]
+  if (!request) throw notFound('申请不存在')
+  if (Number(request.submitted_by) !== Number(req.user.id)) throw forbidden('只有申请人可以查看')
+  res.json(requestPayload(request))
+}
+
+// 删除申请（2026-12-10 佬拍板）：仅草稿（draft）或已撤回（withdrawn）状态可删，其余状态拒绝。
+// 硬删：attendance_requests + attendance_request_approvals 两表（无外键，需显式删 approvals）。
+// 归属校验：只有申请人本人可删（与撤回同口径）；加班批次按 batch_id 组联动整批删（与撤回同口径）。
+async function deleteRequest(req, res) {
+  await ensureSchema()
+  const id = Number(req.params.id)
+  if (!id) throw badRequest('申请 ID 不正确')
+  await transaction(async (connection) => {
+    const request = await requestForUpdate(connection, id)
+    if (!request) throw notFound('申请不存在')
+    if (Number(request.submitted_by) !== Number(req.user.id)) throw forbidden('只有申请人可以删除')
+    const group = await batchRequestsForUpdate(connection, request)
+    const deletable = ['draft', 'withdrawn']
+    const undeletable = group.filter((item) => !deletable.includes(item.status))
+    if (undeletable.length) {
+      const statusText = undeletable.map((item) => `${item.status}`).join('、')
+      throw badRequest(`当前状态不能删除（${statusText}）；只有草稿或已撤回状态的申请可以删除`)
+    }
+    const ids = group.map((item) => item.id)
+    // 先删审批步骤再删申请（无外键，需显式）
+    for (const itemId of ids) {
+      await connection.execute(`DELETE FROM attendance_request_approvals WHERE request_id = :id`, { id: itemId })
+    }
+    for (const itemId of ids) {
+      await connection.execute(`DELETE FROM attendance_requests WHERE id = :id`, { id: itemId })
+    }
+  })
+  res.json({ ok: true })
+}
+
 async function listAnnualLeaveTiers(req, res) {
   await ensureSchema()
   res.json({
@@ -4809,6 +4858,8 @@ module.exports = {
   approveAdmin,
   rejectRequest,
   withdrawRequest,
+  deleteRequest,
+  getRequest,
   voidRequest,
   remindRequest,
   processStaleApprovalReminders,

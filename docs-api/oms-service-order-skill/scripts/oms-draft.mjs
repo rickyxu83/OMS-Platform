@@ -12,7 +12,18 @@
  *   node oms-draft.mjs compose < payload.json
  *   node oms-draft.mjs list-drafts
  *   node oms-draft.mjs delete-draft <draftKey>
+ *   node oms-draft.mjs update              # 更新技能包（验签验哈希通过后备份旧版并替换）
+ *   node oms-draft.mjs update --rollback   # 回滚到最近一份备份
  */
+import { createRequire } from 'module'
+const require = createRequire(import.meta.url)
+const { checkUpdate: rawCheckUpdate, update, rollback } = require('./lib/skill-update.cjs')
+// 静默防护：自检抛任何异常都吞掉，绝不影响业务命令
+const checkUpdate = async () => {
+  try {
+    await rawCheckUpdate()
+  } catch { /* 自检失败静默放行 */ }
+}
 const baseUrl = String(process.env.OMS_BASE_URL || '').trim().replace(/\/+$/, '')
 const apiToken = String(process.env.OMS_API_TOKEN || '').trim()
 const adminBasePath = process.env.OMS_ADMIN_BASE_PATH !== undefined
@@ -69,9 +80,27 @@ async function main() {
       '  node oms-draft.mjs compose < payload.json',
       '  node oms-draft.mjs list-drafts',
       '  node oms-draft.mjs delete-draft <draftKey>',
+      '  node oms-draft.mjs update',
+      '  node oms-draft.mjs update --rollback',
     ].join('\n'))
     return
   }
+
+  // update 命令不做自检（它本身就是更新入口）；其余业务命令每天首次自检
+  if (cmd === 'update') {
+    const rollbackFlag = rest.includes('--rollback')
+    if (rollbackFlag) {
+      const result = rollback()
+      console.log(JSON.stringify({ ok: true, action: 'rollback', restored: result.restored }, null, 2))
+    } else {
+      const result = await update()
+      console.log(JSON.stringify({ ok: true, action: 'update', oldVersion: result.oldVersion, newVersion: result.newVersion }, null, 2))
+    }
+    return
+  }
+
+  // 每天首次运行业务命令时自检：发现新版只提示不自动安装；网络失败静默放行
+  await checkUpdate()
 
   if (cmd === 'search-customers') {
     const keyword = rest.join(' ').trim()
