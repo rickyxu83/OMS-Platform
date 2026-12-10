@@ -61,6 +61,7 @@ router.post('/requests/:id/approve-admin', requirePermission('attendance.admin.a
 // 驳回同样放行 attendance.apply：代理人（工程师/司机）需在代理步骤可驳回；assignee 校验在 assertWorkflowStepApprover
 router.post('/requests/:id/reject', requirePermission('attendance.apply', 'attendance.approve', 'attendance.view', 'attendance.manage', 'attendance.admin.approve'), controller.rejectRequest)
 router.post('/requests/:id/withdraw', requirePermission('attendance.apply'), controller.withdrawRequest)
+router.delete('/requests/:id', requirePermission('attendance.apply'), controller.deleteRequest)
 router.post('/requests/:id/remind', requirePermission('attendance.apply'), controller.remindRequest)
 router.post('/requests/:id/void', requirePermission('attendance.admin.approve'), controller.voidRequest)
 

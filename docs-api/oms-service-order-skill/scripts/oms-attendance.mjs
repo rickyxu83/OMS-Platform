@@ -70,6 +70,10 @@ async function main() {
       '  node oms-attendance.mjs delegates                     # 查可选代理人（运行时解析默认代理人吴佳）',
       '  node oms-attendance.mjs overtime-check                # 查本人可申请加班的工单（含段预览）',
       '  node oms-attendance.mjs apply-overtime <orderId>      # 提交加班申请（一步进审批，无草稿态）',
+      '  node oms-attendance.mjs my-requests                   # 查我的申请列表（scope=mine）',
+      '  node oms-attendance.mjs request <id>                  # 查我的申请详情',
+      '  node oms-attendance.mjs withdraw <id>                 # 撤回申请（组联动整批）',
+      '  node oms-attendance.mjs delete-request <id>           # 删除申请（仅草稿/已撤回状态可删）',
     ].join('\n'))
     return
   }
@@ -101,6 +105,42 @@ async function main() {
     const id = String(rest[0] || '').trim()
     if (!id) throw new Error('用法：node oms-attendance.mjs submit <id>')
     const data = await apiRequest('POST', `/api/v1/attendance/requests/${encodeURIComponent(id)}/submit`)
+    console.log(JSON.stringify(data, null, 2))
+    return
+  }
+
+  if (cmd === 'my-requests') {
+    const qs = new URLSearchParams({ scope: 'mine' })
+    const status = rest.find((a) => a.startsWith('--status='))?.split('=')[1]
+    const requestType = rest.find((a) => a.startsWith('--type='))?.split('=')[1]
+    if (status) qs.set('status', status)
+    if (requestType) qs.set('requestType', requestType)
+    const data = await apiRequest('GET', `/api/v1/attendance/requests?${qs.toString()}`)
+    console.log(JSON.stringify(data, null, 2))
+    return
+  }
+
+  if (cmd === 'request') {
+    const id = String(rest[0] || '').trim()
+    if (!id) throw new Error('用法：node oms-attendance.mjs request <id>')
+    const data = await apiRequest('GET', `/api/v1/attendance/requests/${encodeURIComponent(id)}`)
+    console.log(JSON.stringify(data, null, 2))
+    return
+  }
+
+  if (cmd === 'withdraw') {
+    const id = String(rest[0] || '').trim()
+    if (!id) throw new Error('用法：node oms-attendance.mjs withdraw <id>')
+    const reason = rest.find((a) => a.startsWith('--reason='))?.split('=')[1]
+    const data = await apiRequest('POST', `/api/v1/attendance/requests/${encodeURIComponent(id)}/withdraw`, reason ? { reason } : undefined)
+    console.log(JSON.stringify(data, null, 2))
+    return
+  }
+
+  if (cmd === 'delete-request') {
+    const id = String(rest[0] || '').trim()
+    if (!id) throw new Error('用法：node oms-attendance.mjs delete-request <id>')
+    const data = await apiRequest('DELETE', `/api/v1/attendance/requests/${encodeURIComponent(id)}`)
     console.log(JSON.stringify(data, null, 2))
     return
   }

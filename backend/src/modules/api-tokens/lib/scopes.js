@@ -122,6 +122,27 @@ const API_SCOPE_RULES = Object.freeze([
     pattern: /^\/api\/v1\/attendance\/overtime\/service-orders\/\d+\/apply$/,
     anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE],
   },
+  // 假勤二期（2026-12-10 佬拍板）：查我的申请 + 撤回 + 删除（仅草稿/已撤回状态可删）
+  {
+    method: 'GET',
+    pattern: /^\/api\/v1\/attendance\/requests$/,
+    anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE],
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/v1\/attendance\/requests\/\d+$/,
+    anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE],
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/v1\/attendance\/requests\/\d+\/withdraw$/,
+    anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE],
+  },
+  {
+    method: 'DELETE',
+    pattern: /^\/api\/v1\/attendance\/requests\/\d+$/,
+    anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE],
+  },
   // 设备新增接入（2026-12-10 佬拍板）：新增设备 + 查重/查询 + 目录查询（近似匹配用）
   {
     method: 'POST',

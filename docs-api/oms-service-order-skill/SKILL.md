@@ -149,6 +149,57 @@ OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-attendance.mjs apply-overtim
 
 ---
 
+## 十、二期：查我的申请 / 撤回 / 删除（令牌 `attendance:create`，2026-12-10 佬拍板）
+
+> **删除规则**：仅**草稿（draft）或已撤回（withdrawn）状态**的申请可删；审批中/已批准/其他终态（rejected/voided/withdrawn 之外的终态）删除必须拒绝并给明确报错。**硬删**（attendance_requests + attendance_request_approvals 两表，无外键需显式删 approvals），不可恢复。
+> **归属校验**：只有申请人本人（令牌绑定用户）可查/撤/删，越权访问他人申请一律 403「只有申请人可以撤回/删除」。
+> **批次语义**：加班各段共享 batch_id，撤回/删除按**组联动整批**（可撤回/可删的段一并处理，不可撤回/不可删的段跳过或拒绝），与网页端行为一致。
+
+### 10.1 端点契约
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/attendance/requests?scope=mine` | 我的申请列表（含状态/类型/起止/时长/批次），服务端按 `employee_id = 本人` 过滤 |
+| GET | `/api/v1/attendance/requests/:id` | 我的申请详情（确认状态/驳回原因/批次成员），非本人 403 |
+| POST | `/api/v1/attendance/requests/:id/withdraw` | 撤回（草稿→终态 withdrawn；审批中→回 draft 可重提；已批准/终态不可撤） |
+| DELETE | `/api/v1/attendance/requests/:id` | 删除（仅草稿/已撤回状态可删；审批中/已批准/其他终态拒绝） |
+
+### 10.2 撤回状态机（与网页端一致，不新造规则）
+
+| 状态 | 能否撤回 | 撤回后去向 |
+|---|---|---|
+| `draft` | 能 | **终态 withdrawn**（草稿无待审步骤，不通知任何人） |
+| `pending_delegate` / `pending_approval` / `pending_supervisor` / `pending_hr` / `pending_vp` / `pending_admin` | 能 | **回 draft**（spec 020，可修改后原条重新提交；当前环节 pending/waiting 审批步骤标 skipped） |
+| `approved` | **不能** | —（报错「当前状态不能撤回」） |
+| `rejected` / `withdrawn` / `voided` | **不能** | —（终态不可撤回） |
+
+### 10.3 报错对照（新增）
+
+| 报错原文 | 含义 |
+|---|---|
+| `当前状态不能撤回` | 已 approved 或终态（rejected/withdrawn/voided） |
+| `只有申请人可以撤回` / `只有申请人可以删除` | 非本人令牌越权访问 |
+| `当前状态不能删除（<状态>）；只有草稿或已撤回状态的申请可以删除` | 审批中/已批准/其他终态删除被拒 |
+| `申请不存在` | id 无效或已被删除 |
+
+### 10.4 CLI（新增命令）
+
+```bash
+# 我的申请列表（scope=mine，可选 --status/--type 过滤）
+OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-attendance.mjs my-requests
+
+# 我的申请详情
+OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-attendance.mjs request 130
+
+# 撤回申请（组联动整批，可附 --reason）
+OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-attendance.mjs withdraw 130 --reason="用户叫停"
+
+# 删除申请（仅草稿/已撤回状态可删，硬删不可恢复）
+OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-attendance.mjs delete-request 130
+```
+
+---
+
 ## 二、两种触发模式
 
 ### 模式 A：口述填单

@@ -160,8 +160,7 @@ function runMiddleware(middleware, req) {
     assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/requests', readOnly).allowed, false)
     assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/requests', ['orders:read', 'orders:draft', 'orders:submit']).allowed, false)
     assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/requests/123/submit', readOnly).allowed, false)
-    // 假勤其他端点（查询/审批/设置）不在 attendance:create 射程内
-    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/requests', attendanceOnly).allowed, false)
+    // 假勤其他端点（审批/设置）不在 attendance:create 射程内
     assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/me', attendanceOnly).allowed, false)
     assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/requests/123/approve', attendanceOnly).allowed, false)
     // 加班申请与代理人名单放行（2026-12-09 补全）
@@ -179,6 +178,15 @@ function runMiddleware(middleware, req) {
     assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/devices', readOnly).allowed, false)
     assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/devices', readOnly).allowed, false)
     assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/device-model-catalog/suggestions', readOnly).allowed, false)
+    // 假勤二期（2026-12-10 补全）：查我的申请 + 撤回 + 删除
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/requests', attendanceOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/requests/123', attendanceOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/requests/123/withdraw', attendanceOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('DELETE', '/api/v1/attendance/requests/123', attendanceOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/requests', readOnly).allowed, false)
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/requests/123', readOnly).allowed, false)
+    assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/requests/123/withdraw', readOnly).allowed, false)
+    assert.equal(apiTokens.matchApiTokenScope('DELETE', '/api/v1/attendance/requests/123', readOnly).allowed, false)
     // 签发校验：attendance:create 在 PHASE1 可签发
     assert.ok(apiTokens.PHASE1_ISSUABLE_SCOPES.includes('attendance:create'))
     assert.ok(apiTokens.PHASE1_ISSUABLE_SCOPES.includes('devices:create'))

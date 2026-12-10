@@ -670,6 +670,27 @@ export function Attendance() {
     });
   }
 
+  // 删除申请（2026-12-10 佬拍板）：仅草稿/已撤回状态可删，二次确认后硬删不可恢复
+  function deleteRequest(item: AttendanceRequest) {
+    setPendingAction({
+      title: "删除申请",
+      description: <>{requestTypeLabel(item.requestType)} · 删除后不可恢复，请确认不再需要这条申请。</>,
+      confirmLabel: "确认删除",
+      destructive: true,
+      run: async () => {
+        try {
+          await api.delete(`/attendance/requests/${item.id}`);
+          toast.success("已删除");
+          await load();
+          return true;
+        } catch (e) {
+          toast.error(e instanceof Error ? e.message : "删除失败");
+          return false;
+        }
+      },
+    });
+  }
+
   // 代理人确认（2026-11-12 规范）：确认前明确提醒——确认后代理人在该时段将无法申请休假/调休
   function confirmDelegate(item: AttendanceRequest) {
     const range = `${String(item.startAt || "").replace("T", " ").slice(0, 16)} ~ ${String(item.endAt || "").replace("T", " ").slice(0, 16)}`;
@@ -1310,10 +1331,12 @@ export function Attendance() {
               const isPending = status.startsWith("pending_");
               // spec 020：撤回/驳回回草稿，草稿/已撤回/已驳回均可原条修改后重新提交（加班由工单带入不支持）
               const isDraft = status === "draft";
+              const isWithdrawn = status === "withdrawn";
               const canEditResubmit = item.requestType !== "overtime" && ["draft", "withdrawn", "rejected"].includes(status);
               const canResubmitOvertime = item.requestType === "overtime" && isDraft;
               const canWithdraw = ["pending_delegate", "pending_approval", "pending_supervisor", "pending_hr", "pending_vp", "pending_admin"].includes(status);
-              if (!isPending && !canWithdraw && !canEditResubmit && !canResubmitOvertime && !isDraft) return null;
+              const canDelete = isDraft || isWithdrawn;
+              if (!isPending && !canWithdraw && !canEditResubmit && !canResubmitOvertime && !isDraft && !canDelete) return null;
               const reminded = remindedRecently(item);
               return (
                 <>
@@ -1332,9 +1355,9 @@ export function Attendance() {
                       <Send className="h-3.5 w-3.5" /> 重新提交
                     </Button>
                   ) : null}
-                  {isDraft ? (
-                    <Button size="sm" variant="ghost" className="h-8 px-2.5 text-rose-600 hover:bg-rose-50 hover:text-rose-700" onClick={() => discardDraft(item)}>
-                      <Trash2 className="h-3.5 w-3.5" /> 丢弃
+                  {canDelete ? (
+                    <Button size="sm" variant="ghost" className="h-8 px-2.5 text-rose-600 hover:bg-rose-50 hover:text-rose-700" onClick={() => deleteRequest(item)}>
+                      <Trash2 className="h-3.5 w-3.5" /> 删除
                     </Button>
                   ) : null}
                   {canWithdraw ? (
