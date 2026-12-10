@@ -350,6 +350,7 @@ deploy_backend() {
 
   # 技能包分发同步（2026-12-10 佬拍板）：docs-api 不在 backend/ rsync 范围，从 worktree 根本地 rsync 同步
   echo '  → 同步技能包分发到容器'
+  ssh "$SSH_TARGET" "mkdir -p ${REMOTE_ROOT}/${BACKEND_RELATIVE}/docs-api"
   rsync -az "${ROOT_DIR}/docs-api/oms-service-order-skill/" "${SSH_TARGET}:${REMOTE_ROOT}/${BACKEND_RELATIVE}/docs-api/oms-service-order-skill/" --exclude='node_modules'
   ssh "$SSH_TARGET" "docker compose exec -T backend sh -c 'rm -rf /app/skill-package && mkdir -p /app/skill-package && cp -r /app/docs-api/oms-service-order-skill/* /app/skill-package/'"
   echo '  ✓ 技能包分发已同步'
