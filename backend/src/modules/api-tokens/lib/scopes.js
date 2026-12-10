@@ -143,6 +143,17 @@ const API_SCOPE_RULES = Object.freeze([
     pattern: /^\/api\/v1\/attendance\/requests\/\d+$/,
     anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE],
   },
+  // 技能包分发只读端点（2026-12-10 佬拍板）：任一有效令牌可读，不新增 scope
+  {
+    method: 'GET',
+    pattern: /^\/api\/v1\/skill\/version$/,
+    anyOf: ALL_API_TOKEN_SCOPES,
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/v1\/skill\/package$/,
+    anyOf: ALL_API_TOKEN_SCOPES,
+  },
   // 设备新增接入（2026-12-10 佬拍板）：新增设备 + 查重/查询 + 目录查询（近似匹配用）
   {
     method: 'POST',
