@@ -102,6 +102,22 @@ const API_SCOPE_RULES = Object.freeze([
     pattern: /^\/api\/v1\/attendance\/requests\/\d+\/submit$/,
     anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE],
   },
+  // 加班申请与代理人名单放行（2026-12-09 佬拍板补全）：仅本人数据、不新增 scope
+  {
+    method: 'GET',
+    pattern: /^\/api\/v1\/attendance\/delegates$/,
+    anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE],
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/v1\/attendance\/overtime\/service-orders$/,
+    anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE],
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/v1\/attendance\/overtime\/service-orders\/\d+\/apply$/,
+    anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE],
+  },
 ])
 
 function normalizePathname(rawUrl = '') {

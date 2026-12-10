@@ -92,9 +92,58 @@ OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-attendance.mjs delegates
 
 **代理人 id 获取**：`GET /api/v1/attendance/delegates` 未对 `attendance:create` 令牌放行（2026-12-07 实测 403），代理人 id 需由配置或人工提供。
 
-**默认代理人（jian 2026-12-07 定）**：默认代理人 = **吴佳**。建草稿时 `delegateEmployeeId` 默认取吴佳的 employee id（运行时按姓名从代理人列表解析；但 `GET /attendance/delegates` 对令牌 403，无法运行时解析，故代理人 id 需预先配置）。若吴佳不在可选列表、或提交被代理人校验拦下（「代理人不存在或未启用考勤」「代理人只能选…」等），**Muse 必须把候选代理人列成选项问 jian，不得自行换人**。
+**默认代理人（jian 2026-12-07 定）**：默认代理人 = **吴佳**。建草稿时 `delegateEmployeeId` 默认取吴佳的 employee id（运行时按姓名从代理人列表解析；`GET /attendance/delegates` 2026-12-09 起对令牌放行，可运行时解析）。若吴佳不在可选列表、或提交被代理人校验拦下（「代理人不存在或未启用考勤」「代理人只能选…」等），**Muse 必须把候选代理人列成选项问 jian，不得自行换人**。
 
-CLI 默认代理人配置：环境变量 `OMS_DEFAULT_DELEGATE_NAME`（默认 `吴佳`）+ `OMS_DEFAULT_DELEGATE_ID`（吴佳的 employee id，需预先配置；未配置时 create-leave 必须显式传 `delegateEmployeeId`）。
+CLI 默认代理人配置：环境变量 `OMS_DEFAULT_DELEGATE_NAME`（默认 `吴佳`）；运行时按姓名从代理人列表解析 id（无需预配置 `OMS_DEFAULT_DELEGATE_ID`）。解析不到时报错并列候选，不许静默换人。
+
+---
+
+## 九、加班申请（令牌 `attendance:create`，一步进审批无草稿态）
+
+> 加班与请假不同路：走独立的工单关联端点，**一步进审批**（直接插 `status=pending_delegate`，无草稿态）。jian 定的流程口径：**先预览段与时长 → jian 点头 → 才调用申请**。
+
+### 9.1 端点契约
+
+**查可申请加班的工单** `GET /api/v1/attendance/overtime/service-orders`（2026-12-09 起对令牌放行）：返回本人近 5 个工作日内**已提交**、且尚无有效加班申请的工单（含客户名、报告时段、可申请段、已被占用的段、工程师数）。**仅本人数据**，不含其他假勤读接口。
+
+**提交加班申请** `POST /api/v1/attendance/overtime/service-orders/:id/apply`（2026-12-09 起对令牌放行）：
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `segmentKey` | 否 | 显式传单个段时只处理该段（`travel_out`/`travel_back`/`work`/`travel`；`travel` 展开为去程+回程两段向后兼容）；默认三段都报 |
+| `departureAt` / `returnAt` | 否 | 路上时间自报（仅多工程师工单开放，各地往返差异；单人工单锁死按工单时间核算，忽略覆盖） |
+
+返回：`{"id": 130, "status": "pending_delegate", "created": [{"id": 130, "status": "pending_delegate", ...}]}`（`created` 为实际生成的段列表）。
+
+### 9.2 校验与报错对照（服务端报错原文 → 含义）
+
+| 报错原文 | 含义 |
+|---|---|
+| `没有可申请的工单` | 工单不属于本人可申请范围（非本人工单/已取消/草稿/无报告时段） |
+| `仅可申请近 5 个工作日内的加班` | 超出 5 个工作日窗口 |
+| `该工单没有可申请的加班时段（可能已申请或无有效加班时长）` | 重复申请拦截（同一工单同一时段已有未作废申请）或该时段无有效加班时长 |
+| `审批流程不能为空` | 审批角色未配置或不可用 |
+| `当前账号没有启用的员工档案` | 考勤关闭员工 |
+| `仅工程师与司机可以申请加班` | 类型门禁（请假不受此限） |
+| `API 令牌缺少所需权限范围：attendance:create` | 令牌无假勤 scope |
+
+### 9.3 流程口径（jian 定）
+
+1. **预览**：`overtime-check` 列出可申请工单与段预览（含报告时段推导的段时长）；预览数据从工单 `service_reports` 的 departure/actual/return 时刻推导，**不提交**。
+2. **jian 点头**：把段与时长摆给他看，确认后才调用 `apply-overtime`。
+3. **一步进审批**：`apply-overtime` 直接进审批链（`pending_delegate`），无草稿态；同批三段（去程/回程/工作）盖同一 `batch_id` 归组审批。
+
+### 9.4 CLI
+
+```bash
+# 查可申请加班的工单（含段预览）
+OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-attendance.mjs overtime-check
+
+# 提交加班申请（一步进审批，无草稿态）
+OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-attendance.mjs apply-overtime 74
+# 显式单段：node scripts/oms-attendance.mjs apply-overtime 74 --segment=work
+# 多工程师工单自报往返：--departure="2026-12-11 08:00" --return="2026-12-11 20:00"
+```
 
 ---
 

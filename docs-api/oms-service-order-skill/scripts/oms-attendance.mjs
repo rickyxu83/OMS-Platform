@@ -67,7 +67,9 @@ async function main() {
       '用法:',
       '  node oms-attendance.mjs create-leave < payload.json   # 建请假草稿',
       '  node oms-attendance.mjs submit <id>                   # 提交草稿进审批',
-      '  node oms-attendance.mjs delegates                     # 查可选代理人（令牌未放行，403）',
+      '  node oms-attendance.mjs delegates                     # 查可选代理人（运行时解析默认代理人吴佳）',
+      '  node oms-attendance.mjs overtime-check                # 查本人可申请加班的工单（含段预览）',
+      '  node oms-attendance.mjs apply-overtime <orderId>      # 提交加班申请（一步进审批，无草稿态）',
     ].join('\n'))
     return
   }
@@ -76,13 +78,18 @@ async function main() {
     const raw = await readStdin()
     if (!raw) throw new Error('请通过 stdin 传入请假 JSON')
     const payload = JSON.parse(raw)
-    // 默认代理人：未显式传 delegateEmployeeId 时，按默认配置（吴佳）补齐；未配置 id 则报错提示
+    // 默认代理人：未显式传 delegateEmployeeId 时，运行时按姓名从代理人列表解析默认代理人（吴佳）；
+    // 解析不到时报错并列候选，不许静默换人（jian 2026-12-07 定）
     if (payload.delegateEmployeeId === undefined || payload.delegateEmployeeId === null) {
-      if (defaultDelegateId) {
-        payload.delegateEmployeeId = defaultDelegateId
-        console.error(`[默认代理人] 未显式指定代理人，按默认配置 ${defaultDelegateName}（id=${defaultDelegateId}）补齐`)
+      const delegates = await apiRequest('GET', '/api/v1/attendance/delegates')
+      const items = Array.isArray(delegates?.items) ? delegates.items : []
+      const match = items.find((item) => String(item?.employeeName || item?.name || '') === defaultDelegateName)
+      if (match?.id) {
+        payload.delegateEmployeeId = Number(match.id)
+        console.error(`[默认代理人] 未显式指定代理人，按姓名解析默认代理人 ${defaultDelegateName}（id=${match.id}）补齐`)
       } else {
-        throw new Error(`未指定代理人（delegateEmployeeId）。默认代理人为 ${defaultDelegateName}，请配置 OMS_DEFAULT_DELEGATE_ID 或在 payload 中显式传入。`)
+        const candidates = items.map((item) => `${item?.employeeName || item?.name}(id=${item?.id})`).join('、') || '（无可选代理人）'
+        throw new Error(`默认代理人 ${defaultDelegateName} 不在可选列表。候选代理人：${candidates}。请明确指定 delegateEmployeeId 或联系 jian 确认代理人。`)
       }
     }
     const data = await apiRequest('POST', '/api/v1/attendance/requests', payload)
@@ -100,6 +107,29 @@ async function main() {
 
   if (cmd === 'delegates') {
     const data = await apiRequest('GET', '/api/v1/attendance/delegates')
+    console.log(JSON.stringify(data, null, 2))
+    return
+  }
+
+  if (cmd === 'overtime-check') {
+    // 列出本人近 5 个工作日内已提交、且尚无有效加班申请的工单（含段预览）
+    const data = await apiRequest('GET', '/api/v1/attendance/overtime/service-orders')
+    console.log(JSON.stringify(data, null, 2))
+    return
+  }
+
+  if (cmd === 'apply-overtime') {
+    const orderId = String(rest[0] || '').trim()
+    if (!orderId) throw new Error('用法：node oms-attendance.mjs apply-overtime <orderId>')
+    const body = {}
+    // 可选 segmentKey（travel_out/travel_back/work/travel）与 travelOverrides（多工程师工单自报往返时间）
+    const segmentKey = rest.find((a) => a.startsWith('--segment='))?.split('=')[1]
+    if (segmentKey) body.segmentKey = segmentKey
+    const departure = rest.find((a) => a.startsWith('--departure='))?.split('=')[1]
+    const returnAt = rest.find((a) => a.startsWith('--return='))?.split('=')[1]
+    if (departure) body.departureAt = departure
+    if (returnAt) body.returnAt = returnAt
+    const data = await apiRequest('POST', `/api/v1/attendance/overtime/service-orders/${encodeURIComponent(orderId)}/apply`, body)
     console.log(JSON.stringify(data, null, 2))
     return
   }

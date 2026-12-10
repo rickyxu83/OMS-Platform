@@ -164,6 +164,13 @@ function runMiddleware(middleware, req) {
     assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/requests', attendanceOnly).allowed, false)
     assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/me', attendanceOnly).allowed, false)
     assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/requests/123/approve', attendanceOnly).allowed, false)
+    // 加班申请与代理人名单放行（2026-12-09 补全）
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/delegates', attendanceOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/overtime/service-orders', attendanceOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/overtime/service-orders/123/apply', attendanceOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/delegates', readOnly).allowed, false)
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/overtime/service-orders', readOnly).allowed, false)
+    assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/overtime/service-orders/123/apply', readOnly).allowed, false)
     // 签发校验：attendance:create 在 PHASE1 可签发
     assert.ok(apiTokens.PHASE1_ISSUABLE_SCOPES.includes('attendance:create'))
   }
