@@ -777,9 +777,11 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
                 </div>
                 <div className="space-y-1.5">
                   <Label>权限范围</Label>
-                  <div className="flex h-9 items-center gap-3">
+                  {/* 纵向逐行：三个长标签横排会折行挤爆（佬实测），改每行一个勾选项、标签不折行；
+                      三列 items-end 对齐时给权限范围列最小高度基准，有效期列不被顶错位 */}
+                  <div className="flex h-9 flex-col justify-center gap-1.5 sm:h-auto">
                     {Object.entries(API_TOKEN_SCOPE_LABELS).map(([scope, label]) => (
-                      <label key={scope} className="flex cursor-pointer items-center gap-1.5 text-xs">
+                      <label key={scope} className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs">
                         <input
                           type="checkbox"
                           checked={newTokenScopes.includes(scope)}
