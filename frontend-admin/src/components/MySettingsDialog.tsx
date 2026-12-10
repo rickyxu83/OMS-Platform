@@ -108,6 +108,8 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
   const API_TOKEN_SCOPE_LABELS: Record<string, string> = {
     "orders:read": "只读（查客户/设备/工单）",
     "orders:draft": "保存草稿",
+    // 假勤「一句话请假」（2026-12-07 佬拍板）：attendance:create 进 PHASE1 可签发，UI 同步放开勾选
+    "attendance:create": "创建假勤申请",
   };
 
   function apiTokenExpiryLabel(expiresAt?: string) {
