@@ -17,6 +17,20 @@
  */
 const baseUrl = String(process.env.OMS_BASE_URL || '').trim().replace(/\/+$/, '')
 const apiToken = String(process.env.OMS_API_TOKEN || '').trim()
+// 自检/更新共用模块（静默防护：自检抛任何异常都吞掉，绝不影响业务命令）
+let checkUpdate = async () => {}
+let update = async () => ({ oldVersion: 'unknown', newVersion: 'unknown' })
+let rollback = () => ({ restored: 'unknown' })
+try {
+  const skillUpdate = require('./lib/skill-update.cjs')
+  checkUpdate = async () => {
+    try {
+      await skillUpdate.checkUpdate()
+    } catch { /* 自检失败静默放行 */ }
+  }
+  update = skillUpdate.update
+  rollback = skillUpdate.rollback
+} catch { /* 模块加载失败静默放行 */ }
 
 function requireEnv() {
   if (!baseUrl) throw new Error('缺少环境变量 OMS_BASE_URL')

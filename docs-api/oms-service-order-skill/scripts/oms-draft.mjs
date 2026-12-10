@@ -17,7 +17,13 @@
  */
 import { createRequire } from 'module'
 const require = createRequire(import.meta.url)
-const { checkUpdate, update, rollback } = require('./lib/skill-update.cjs')
+const { checkUpdate: rawCheckUpdate, update, rollback } = require('./lib/skill-update.cjs')
+// 静默防护：自检抛任何异常都吞掉，绝不影响业务命令
+const checkUpdate = async () => {
+  try {
+    await rawCheckUpdate()
+  } catch { /* 自检失败静默放行 */ }
+}
 const baseUrl = String(process.env.OMS_BASE_URL || '').trim().replace(/\/+$/, '')
 const apiToken = String(process.env.OMS_API_TOKEN || '').trim()
 const adminBasePath = process.env.OMS_ADMIN_BASE_PATH !== undefined

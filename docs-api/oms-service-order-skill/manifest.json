@@ -1,11 +1,11 @@
 {
-  "version": "1.1.0",
-  "minCompatibleVersion": "1.1.0",
-  "generatedAt": "2026-12-10T08:57:48.004Z",
+  "version": "1.2.1",
+  "minCompatibleVersion": "1.2.1",
+  "generatedAt": "2026-12-10T09:09:10.894Z",
   "files": [
     {
       "path": "SKILL.md",
-      "sha256": "957ae94b75eda82321f064b6e60f6f5a049ddbf56989142b785f4370fd3fc659"
+      "sha256": "f3700348111fbddbf3b487d810808ea6206093816b985da72aaf522eb2d7850b"
     },
     {
       "path": "scripts/lib/skill-update.cjs",
@@ -13,15 +13,15 @@
     },
     {
       "path": "scripts/oms-attendance.mjs",
-      "sha256": "2a3dfcce84ae2d2240798ef323b17367d9db7ed0772c9c024bbdbb59e1eb7307"
+      "sha256": "5323f8619589c8e04cd270ff501fbd0b37497583aec5d1f03764078b7967745b"
     },
     {
       "path": "scripts/oms-device.mjs",
-      "sha256": "2f40320157592833f72e97880e3849586e2e5b69fbd56d5882df77f82e3e72d8"
+      "sha256": "61bd9d05d237f1e3731ce85c8bb341d6ac0dcf7b87243f74d045b0bb6fbd7757"
     },
     {
       "path": "scripts/oms-draft.mjs",
-      "sha256": "8165f122f5e48dc00985ba7a68b51091f26fa6a80dbb52547fd2fd8ca7ed9958"
+      "sha256": "9c6cd8f0649f295548b612f9541e2d9a1d8a1736cd279519cfd81f182823668c"
     },
     {
       "path": "tools/sign-package.cjs",

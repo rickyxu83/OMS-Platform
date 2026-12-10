@@ -27,7 +27,13 @@
  */
 import { createRequire } from 'module'
 const require = createRequire(import.meta.url)
-const { checkUpdate, update, rollback } = require('./lib/skill-update.cjs')
+const { checkUpdate: rawCheckUpdate, update, rollback } = require('./lib/skill-update.cjs')
+// 静默防护：自检抛任何异常都吞掉，绝不影响业务命令
+const checkUpdate = async () => {
+  try {
+    await rawCheckUpdate()
+  } catch { /* 自检失败静默放行 */ }
+}
 const baseUrl = String(process.env.OMS_BASE_URL || '').trim().replace(/\/+$/, '')
 const apiToken = String(process.env.OMS_API_TOKEN || '').trim()
 // 默认代理人（jian 2026-12-07 定）：吴佳；id 需预先配置（GET /attendance/delegates 对令牌 403 无法运行时解析）
