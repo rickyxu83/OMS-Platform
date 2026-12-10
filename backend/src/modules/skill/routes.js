@@ -98,23 +98,23 @@ router.get('/download', (req, res) => {
   for (const entry of centralEntries) {
     const nameBuf = Buffer.from(entry.name, 'utf8')
     const centralHeader = Buffer.alloc(46)
-    centralHeader.writeUInt32LE(0x02014b50, 0)
-    centralHeader.writeUInt16LE(20, 4)
-    centralHeader.writeUInt16LE(20, 6)
-    centralHeader.writeUInt16LE(0, 8)
-    centralHeader.writeUInt16LE(0, 10)
-    centralHeader.writeUInt32LE(0, 12)
-    centralHeader.writeUInt32LE(entry.crc, 16)
-    centralHeader.writeUInt32LE(entry.size, 20)
-    centralHeader.writeUInt32LE(entry.size, 24)
-    centralHeader.writeUInt16LE(nameBuf.length, 26)
-    centralHeader.writeUInt16LE(0, 28)
-    centralHeader.writeUInt16LE(0, 30)
-    centralHeader.writeUInt16LE(0, 32)
-    centralHeader.writeUInt16LE(0, 34)
-    centralHeader.writeUInt32LE(0, 36)
-    centralHeader.writeUInt32LE(0, 40)
-    centralHeader.writeUInt32LE(entry.offset, 42)
+    centralHeader.writeUInt32LE(0x02014b50, 0) // central file header signature（PK\x01\x02）
+    centralHeader.writeUInt16LE(20, 4) // version made by
+    centralHeader.writeUInt16LE(20, 6) // version needed to extract
+    centralHeader.writeUInt16LE(0, 8) // general purpose bit flag
+    centralHeader.writeUInt16LE(0, 10) // compression method (store)
+    centralHeader.writeUInt16LE(0, 12) // last mod file time
+    centralHeader.writeUInt16LE(0, 14) // last mod file date
+    centralHeader.writeUInt32LE(entry.crc, 16) // crc-32
+    centralHeader.writeUInt32LE(entry.size, 20) // compressed size
+    centralHeader.writeUInt32LE(entry.size, 24) // uncompressed size
+    centralHeader.writeUInt16LE(nameBuf.length, 28) // file name length
+    centralHeader.writeUInt16LE(0, 30) // extra field length
+    centralHeader.writeUInt16LE(0, 32) // file comment length
+    centralHeader.writeUInt16LE(0, 34) // disk number start
+    centralHeader.writeUInt16LE(0, 36) // internal file attributes
+    centralHeader.writeUInt32LE(0, 38) // external file attributes
+    centralHeader.writeUInt32LE(entry.offset, 42) // relative offset of local header
     centralChunks.push(centralHeader, nameBuf)
     offset += 46 + nameBuf.length
   }
