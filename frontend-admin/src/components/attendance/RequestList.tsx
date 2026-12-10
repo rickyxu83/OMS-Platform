@@ -670,7 +670,9 @@ export function RequestList({
     const rowActions = groupActions.get(rep.id) ?? null;
     const orderLabel = rep.serviceOrder?.orderNo || (rep.sourceId ? `#${rep.sourceId}` : "-");
     const totalHours = group.reduce((sum, item) => sum + Number(item.hours || 0), 0);
-    const kindsText = group.map((item) => overtimeKindLabel(item)).join(" + ");
+    // 段摘要按时间先后（去程→实际工作→回程）排序，与弹层 sortedGroup 同口径
+    const sortedForKinds = [...group].sort((a, b) => String(a.startAt || "").localeCompare(String(b.startAt || "")));
+    const kindsText = sortedForKinds.map((item) => overtimeKindLabel(item)).join(" + ");
     const anyTriple = group.some((item) => item.isTriplePay);
     const groupPayMultiplier = anyTriple
       ? null
