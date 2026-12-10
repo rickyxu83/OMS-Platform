@@ -259,6 +259,8 @@ OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-attendance.mjs apply-overtim
 | `serialNo` | string | 强烈建议 | 设备序列号 |
 | `remark` | string | 可选 | 安装位置/机柜/备注 |
 
+> **jian 定（2026-12-10）：安装设备行只填三个栏位——`model`、`serialNo`、`remark`，不传 `pn`、不额外加字段**（网页端空白行就这三栏；用 `existing`+`deviceId` 展开会多出一个独立「设备型号」栏，不许）。新装设备一律 `manual` 模式。型号与型号库规范名有差异时：型号栏填规范名，**实际型号写进 `remark`**（如「实际型号：Cisco Catalyst 9300-48T-A（铭牌 PID：C9300-48T-A），型号库仅有系列型号 Cisco Catalyst 9300，请确认是否修改。」），等工程师自行确认要不要改，不许静默替代。
+
 ### 4. 备件与硬件部件 `parts[]` 字段结构（`replacement` 备件更换 / `install` 硬件部件安装）
 
 只要用户口述提到更换或安装备件（如**硬盘、电源、内存、光模块、风扇等及 PN/料号、数量**），**必须结构化填入 `parts[]`**，不得只写进 `workContent` 纯文本：
