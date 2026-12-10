@@ -111,6 +111,7 @@ CLI 默认代理人配置：环境变量 `OMS_DEFAULT_DELEGATE_NAME`（默认 `�
 | 字段 | 必填 | 说明 |
 |---|---|---|
 | `segmentKey` | 否 | 显式传单个段时只处理该段（`travel_out`/`travel_back`/`work`/`travel`；`travel` 展开为去程+回程两段向后兼容）；默认三段都报 |
+| `overtimeResult` | 是（work 段） | 加班处理结果：`comp_time`（转调休）/ `pay`（折现）；**路上段（travel_out/travel_back）后端强制 `comp_time`**，此值只对 work 段生效；未指定默认 `comp_time` |
 | `departureAt` / `returnAt` | 否 | 路上时间自报（仅多工程师工单开放，各地往返差异；单人工单锁死按工单时间核算，忽略覆盖） |
 
 返回：`{"id": 130, "status": "pending_delegate", "created": [{"id": 130, "status": "pending_delegate", ...}]}`（`created` 为实际生成的段列表）。
@@ -142,6 +143,7 @@ OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-attendance.mjs overtime-chec
 # 提交加班申请（一步进审批，无草稿态）
 OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-attendance.mjs apply-overtime 74
 # 显式单段：node scripts/oms-attendance.mjs apply-overtime 74 --segment=work
+# 显式加班处理结果：--result=pay（默认 comp_time，路上段固定 comp_time）
 # 多工程师工单自报往返：--departure="2026-12-11 08:00" --return="2026-12-11 20:00"
 ```
 

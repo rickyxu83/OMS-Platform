@@ -129,6 +129,12 @@ async function main() {
     const returnAt = rest.find((a) => a.startsWith('--return='))?.split('=')[1]
     if (departure) body.departureAt = departure
     if (returnAt) body.returnAt = returnAt
+    // overtimeResult：work 段必填（comp_time 转调休 / pay 折现），travel 段后端强制 comp_time；未指定默认 comp_time
+    const resultOpt = rest.find((a) => a.startsWith('--result='))?.split('=')[1]
+    const overtimeResult = resultOpt || 'comp_time'
+    if (!['comp_time', 'pay'].includes(overtimeResult)) throw new Error('--result 取值仅支持 comp_time 或 pay')
+    body.overtimeResult = overtimeResult
+    console.error(`[加班处理结果] 使用 overtimeResult=${overtimeResult}${resultOpt ? '（显式指定）' : '（默认）'}；路上段后端固定 comp_time`)
     const data = await apiRequest('POST', `/api/v1/attendance/overtime/service-orders/${encodeURIComponent(orderId)}/apply`, body)
     console.log(JSON.stringify(data, null, 2))
     return
