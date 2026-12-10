@@ -8,6 +8,7 @@ const { authenticate, requireEngineerOnboardingComplete } = require('./middlewar
 const { auditLogger } = require('./middleware/audit')
 const { errorHandler, notFoundHandler } = require('./middleware/error-handler')
 const { simplifyInput } = require('./middleware/simplify-input')
+const { skillUpgradeNotice } = require('./middleware/skill-upgrade-notice')
 
 const authRoutes = require('./modules/auth/routes')
 const apiTokenRoutes = require('./modules/api-tokens/routes')
@@ -70,6 +71,7 @@ app.use(cors(corsOptions))
 app.use(express.json({ limit: '10mb' }))
 app.use(express.urlencoded({ extended: true }))
 app.use(simplifyInput)
+app.use(skillUpgradeNotice)
 app.use('/api/v1/avatars', express.static(path.join(uploadRoot, 'avatars'), {
   setHeaders(res) {
     // 防止历史遗留的非图片文件被浏览器嗅探/渲染为 HTML

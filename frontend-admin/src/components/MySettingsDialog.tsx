@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Camera, Check, CheckCircle2, Copy, Fingerprint, KeyRound, Link2, Loader2, LogOut, Pencil, QrCode, Save, Settings, Trash2, X } from "lucide-react";
+import { Camera, Check, CheckCircle2, Copy, Download, Fingerprint, KeyRound, Link2, Loader2, LogOut, Pencil, QrCode, Save, Settings, Trash2, X } from "lucide-react";
 import QRCode from "qrcode";
 import { startRegistration } from "@simplewebauthn/browser";
 import { Button } from "@/components/ui/button";
@@ -772,6 +772,23 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
                   </div>
                 </div>
               ) : null}
+              {/* 技能包下载入口 + 使用提示（jian 2026-12-10 追加）：新人签发令牌时一并拿包 */}
+              <div className="space-y-2 rounded-lg border border-sky-200 bg-sky-50/60 px-3 py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-sky-800">技能包（给 AI 用的填单/请假助手）
+                    <a href="/api/v1/skill/download" download className="ml-2 inline-flex items-center gap-1 text-xs font-semibold text-sky-700 underline underline-offset-2 hover:text-sky-900">
+                      <Download className="h-3.5 w-3.5" /> 下载最新技能包
+                    </a>
+                  </p>
+                </div>
+                <ol className="list-decimal space-y-0.5 pl-4 text-xs text-muted-foreground">
+                  <li>下载技能包并解压；</li>
+                  <li>把技能包和这枚令牌一起交给你的 AI，说一句「按包里的说明装一下」；</li>
+                  <li>AI 会自动完成配置和自检，之后填工单、请假一句话即可；</li>
+                  <li>提醒：令牌只显示这一次、不要发到群里或公开渠道；</li>
+                  <li>后续技能包有新版时 AI 会提醒你升级，点一下即可。</li>
+                </ol>
+              </div>
               <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
                 <div className="space-y-1.5">
                   <Label>名称</Label>
