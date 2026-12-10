@@ -12,8 +12,9 @@ MCowBQYDK2VwAyEAPjzy6POfmgBGzl5xDxyxwoUIEUqLsLvS3NrqPchUz/k=
 const SKILL_DIR = path.resolve(__dirname, '..', '..')
 const MANIFEST_PATH = path.join(SKILL_DIR, 'manifest.json')
 const SIG_PATH = path.join(SKILL_DIR, 'manifest.sig')
-const BACKUPS_DIR = path.join(SKILL_DIR, 'backups')
+const BACKUPS_DIR = path.join(SKILL_DIR, '..', `${path.basename(SKILL_DIR)}-backups`)
 const CHECK_STAMP_PATH = path.join(SKILL_DIR, '.last-update-check')
+const PARENT_DIR = path.dirname(SKILL_DIR)
 
 const baseUrl = String(process.env.OMS_BASE_URL || '').trim().replace(/\/+$/, '')
 const apiToken = String(process.env.OMS_API_TOKEN || '').trim()
@@ -113,12 +114,14 @@ async function update() {
       throw new Error(`哈希校验失败：${file.path}（分发包被篡改），拒绝替换`)
     }
   }
-  // 备份当前整包（只留最近 3 份）
+  // 备份当前整包（只留最近 3 份）：备份目录放技能目录外，避免递归复制自身
+  const parentDir = path.dirname(SKILL_DIR)
+  // 备份当前整包（只留最近 3 份）：备份目录放技能目录外，避免递归复制自身
   fs.mkdirSync(BACKUPS_DIR, { recursive: true })
   const oldVersion = localVersion() || 'unknown'
   const backupName = `v${oldVersion}-${Date.now()}`
   const backupPath = path.join(BACKUPS_DIR, backupName)
-  fs.cpSync(SKILL_DIR, backupPath, { recursive: true, filter: (src) => !src.includes('backups') })
+  fs.cpSync(SKILL_DIR, backupPath, { recursive: true })
   pruneBackups()
   // 原子替换：先写临时目录再整体替换
   const tmpDir = path.join(SKILL_DIR, `.update-tmp-${Date.now()}`)
@@ -154,15 +157,15 @@ async function update() {
   return { oldVersion, newVersion: pkg.manifest.version }
 }
 
-function pruneBackups() {
-  if (!fs.existsSync(BACKUPS_DIR)) return
-  const entries = fs.readdirSync(BACKUPS_DIR, { withFileTypes: true })
+function pruneBackups(root = BACKUPS_DIR) {
+  if (!fs.existsSync(root)) return
+  const entries = fs.readdirSync(root, { withFileTypes: true })
     .filter((item) => item.isDirectory() && item.name.startsWith('v'))
     .map((item) => item.name)
     .sort()
   while (entries.length > 3) {
     const oldest = entries.shift()
-    fs.rmSync(path.join(BACKUPS_DIR, oldest), { recursive: true, force: true })
+    fs.rmSync(path.join(root, oldest), { recursive: true, force: true })
   }
 }
 

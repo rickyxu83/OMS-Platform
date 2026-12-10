@@ -80,17 +80,7 @@ async function main() {
     return
   }
 
-  // 每天首次运行业务命令时自检：发现新版只提示不自动安装；网络失败静默放行
-  await checkUpdate()
-
-  if (cmd === 'search-customers') {
-    const keyword = rest.join(' ').trim()
-    const qs = new URLSearchParams({ keyword, mineFirst: '1', pageSize: '10' })
-    const data = await apiRequest('GET', `/api/v1/customers?${qs.toString()}`)
-    console.log(JSON.stringify(data, null, 2))
-    return
-  }
-
+  // update 命令不做自检（它本身就是更新入口）；其余业务命令每天首次自检
   if (cmd === 'update') {
     const rollbackFlag = rest.includes('--rollback')
     if (rollbackFlag) {
@@ -100,6 +90,17 @@ async function main() {
       const result = await update()
       console.log(JSON.stringify({ ok: true, action: 'update', oldVersion: result.oldVersion, newVersion: result.newVersion }, null, 2))
     }
+    return
+  }
+
+  // 每天首次运行业务命令时自检：发现新版只提示不自动安装；网络失败静默放行
+  await checkUpdate()
+
+  if (cmd === 'search-customers') {
+    const keyword = rest.join(' ').trim()
+    const qs = new URLSearchParams({ keyword, mineFirst: '1', pageSize: '10' })
+    const data = await apiRequest('GET', `/api/v1/customers?${qs.toString()}`)
+    console.log(JSON.stringify(data, null, 2))
     return
   }
 

@@ -89,9 +89,7 @@ async function main() {
     return
   }
 
-  // 每天首次运行业务命令时自检：发现新版只提示不自动安装；网络失败静默放行
-  await checkUpdate()
-
+  // update 命令不做自检（它本身就是更新入口）；其余业务命令每天首次自检
   if (cmd === 'update') {
     const rollbackFlag = rest.includes('--rollback')
     if (rollbackFlag) {
@@ -103,6 +101,9 @@ async function main() {
     }
     return
   }
+
+  // 每天首次运行业务命令时自检：发现新版只提示不自动安装；网络失败静默放行
+  await checkUpdate()
 
   if (cmd === 'create-leave') {
     const raw = await readStdin()
