@@ -346,15 +346,15 @@ deploy_backend() {
       sleep 3
     done
 
-    # 技能包分发同步（2026-12-10 佬拍板）：部署时把仓库技能包分发文件同步进容器 /app/skill-package/
-    echo '  → 同步技能包分发到容器'
-    if [ -d "${remote_dir}/docs-api/oms-service-order-skill" ]; then
-      docker compose exec -T backend sh -c "rm -rf /app/skill-package && mkdir -p /app/skill-package && cp -r /app/docs-api/oms-service-order-skill/* /app/skill-package/"
-      echo '  ✓ 技能包分发已同步'
-    else
-      echo '  → 技能包源目录不存在，跳过同步（服务端返回 503）'
-    fi
   "
+
+  # 技能包分发同步（2026-12-10 佬拍板）：docs-api 不在 backend/ rsync 范围，从 worktree 根本地 rsync 同步
+  echo '  → 同步技能包分发到容器'
+  ssh "$SSH_TARGET" "mkdir -p ${REMOTE_ROOT}/${BACKEND_RELATIVE}/docs-api"
+  rsync -az "${ROOT_DIR}/docs-api/oms-service-order-skill/" "${SSH_TARGET}:${REMOTE_ROOT}/${BACKEND_RELATIVE}/docs-api/oms-service-order-skill/" --exclude='node_modules'
+  BACKEND_CONTAINER=$(ssh "$SSH_TARGET" "docker ps --filter name=backend --format '{{.Names}}' | head -1")
+  ssh "$SSH_TARGET" "docker cp ${REMOTE_ROOT}/${BACKEND_RELATIVE}/docs-api/oms-service-order-skill ${BACKEND_CONTAINER}:/app/skill-package"
+  echo '  ✓ 技能包分发已同步'
 
 }
 
