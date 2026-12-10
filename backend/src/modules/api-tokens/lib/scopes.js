@@ -2,18 +2,22 @@ const API_TOKEN_SCOPES = Object.freeze({
   ORDERS_READ: 'orders:read',
   ORDERS_DRAFT: 'orders:draft',
   ORDERS_SUBMIT: 'orders:submit',
+  ATTENDANCE_CREATE: 'attendance:create',
 })
 
 const ALL_API_TOKEN_SCOPES = Object.freeze([
   API_TOKEN_SCOPES.ORDERS_READ,
   API_TOKEN_SCOPES.ORDERS_DRAFT,
   API_TOKEN_SCOPES.ORDERS_SUBMIT,
+  API_TOKEN_SCOPES.ATTENDANCE_CREATE,
 ])
 
-// 第一期仅开放只读与草稿两档；orders:submit 预留在三档体系中，第二期按需解禁签发
+// 第一期仅开放只读与草稿两档；orders:submit 预留在三档体系中，第二期按需解禁签发；
+// attendance:create 为假勤「一句话请假」接入（2026-12-07 佬拍板），放行自助签发
 const PHASE1_ISSUABLE_SCOPES = Object.freeze([
   API_TOKEN_SCOPES.ORDERS_READ,
   API_TOKEN_SCOPES.ORDERS_DRAFT,
+  API_TOKEN_SCOPES.ATTENDANCE_CREATE,
 ])
 
 const ALL_SCOPE_SET = new Set(ALL_API_TOKEN_SCOPES)
@@ -86,6 +90,17 @@ const API_SCOPE_RULES = Object.freeze([
     method: 'PUT',
     pattern: /^\/api\/v1\/service-orders\/\d+\/self-report$/,
     anyOf: [API_TOKEN_SCOPES.ORDERS_SUBMIT],
+  },
+  // 假勤「一句话请假」（2026-12-07 佬拍板）：创建草稿 + 提交进审批，两步分开
+  {
+    method: 'POST',
+    pattern: /^\/api\/v1\/attendance\/requests$/,
+    anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE],
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/v1\/attendance\/requests\/\d+\/submit$/,
+    anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE],
   },
 ])
 

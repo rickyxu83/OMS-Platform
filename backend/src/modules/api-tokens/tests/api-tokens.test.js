@@ -147,6 +147,27 @@ function runMiddleware(middleware, req) {
     assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/service-orders/bulk-delete', submitAll).allowed, false)
   }
 
+  // 3b. attendance:create scope：创建草稿与提交放行；无该 scope 的令牌一律 403；签发与校验
+  {
+    const { apiTokens } = loadModules({ dbHandler: async () => [] })
+    const attendanceOnly = ['attendance:create']
+    const readOnly = ['orders:read']
+
+    // 白名单放行：创建草稿 + 提交
+    assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/requests', attendanceOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/requests/123/submit', attendanceOnly).allowed, true)
+    // 无 attendance scope 的令牌（含全量工单 scope）一律 403
+    assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/requests', readOnly).allowed, false)
+    assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/requests', ['orders:read', 'orders:draft', 'orders:submit']).allowed, false)
+    assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/requests/123/submit', readOnly).allowed, false)
+    // 假勤其他端点（查询/审批/设置）不在 attendance:create 射程内
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/requests', attendanceOnly).allowed, false)
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/me', attendanceOnly).allowed, false)
+    assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/requests/123/approve', attendanceOnly).allowed, false)
+    // 签发校验：attendance:create 在 PHASE1 可签发
+    assert.ok(apiTokens.PHASE1_ISSUABLE_SCOPES.includes('attendance:create'))
+  }
+
   // 4. authenticate 中间件端到端：API 令牌通过 / 草稿令牌提交被 403 / 吊销与过期被 401 / 普通 JWT 零影响
   {
     const plainToken = 'oms_pat_test_valid_token_value_1234567890'
