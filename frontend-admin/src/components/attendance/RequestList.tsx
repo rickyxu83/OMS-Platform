@@ -99,8 +99,8 @@ function chineseMonthDay(value?: string) {
   return `${Number(date.slice(5, 7))}月${Number(date.slice(8, 10))}日`
 }
 
-// 申请时间列：假类用中文日期 + 半天标注（整天不显示时段，半天标「下午/中午」）；
-// 加班/调休保留精确时段。时长（共 X 天/小时）由徽章在下一行展示。
+// 申请时间列：假类与加班/调休同一套精确起止时刻格式（开始日期 + HH:MM — 结束 HH:MM，跨天带结束日期与时刻）；
+// 时长（共 X 天/小时）由徽章在下一行展示。
 // 路上时段（travelLegs）按去程/回程两段展示，不用整段表述（会把中间工作框进去，佬 2026-08-25）。
 function travelLegsText(item: AttendanceRequest) {
   return (item.travelLegs || [])
@@ -128,20 +128,19 @@ function requestTimeRange(item: AttendanceRequest) {
   const sameDay = startDate === endDate;
 
   if (item.requestType === "leave") {
-    const startHalf = startTime === "14:00" ? "下午" : "";
-    const endHalf = endTime === "14:00" ? "中午" : "";
+    // 与加班/调休同一套格式：开始日期 + HH:MM — 结束 HH:MM；跨天带结束日期与时刻
     if (sameDay) {
-      // 单日：09:00–18:00 整天无标注；14:00–18:00 下午；09:00–14:00 上午（到中午）
-      const tag = startHalf ? "下午" : endHalf ? "上午" : "";
       return (
         <div className="tabular-nums">
-          <span className="font-medium">{chineseMonthDay(startDate)}{tag}</span>
+          <span className="font-medium">{chineseMonthDay(startDate)}</span>
+          <span className="ml-1.5 text-xs text-muted-foreground">{startTime} – {endTime}</span>
         </div>
       );
     }
     return (
       <div className="tabular-nums">
-        <div className="font-medium">{chineseMonthDay(startDate)}{startHalf} – {chineseMonthDay(endDate)}{endHalf}</div>
+        <div className="font-medium">{chineseMonthDay(startDate)} → {chineseMonthDay(endDate)}</div>
+        <div className="text-xs text-muted-foreground">{startTime} – {endTime}</div>
       </div>
     );
   }
@@ -670,7 +669,9 @@ export function RequestList({
     const rowActions = groupActions.get(rep.id) ?? null;
     const orderLabel = rep.serviceOrder?.orderNo || (rep.sourceId ? `#${rep.sourceId}` : "-");
     const totalHours = group.reduce((sum, item) => sum + Number(item.hours || 0), 0);
-    const kindsText = group.map((item) => overtimeKindLabel(item)).join(" + ");
+    // 段摘要按时间先后（去程→实际工作→回程）排序，与弹层 sortedGroup 同口径
+    const sortedForKinds = [...group].sort((a, b) => String(a.startAt || "").localeCompare(String(b.startAt || "")));
+    const kindsText = sortedForKinds.map((item) => overtimeKindLabel(item)).join(" + ");
     const anyTriple = group.some((item) => item.isTriplePay);
     const groupPayMultiplier = anyTriple
       ? null
@@ -681,8 +682,11 @@ export function RequestList({
         }, null);
     const pendingItem = group.find((item) => (item.status || "").startsWith("pending"));
     const groupStatus = pendingItem?.status || rep.status || "";
-    const startDate = String(rep.startAt || "").slice(0, 10);
-    const endDate = String(group[group.length - 1].endAt || rep.startAt || "").slice(0, 10);
+    // 时间列范围不依赖接口返回顺序（后端按 start_at DESC），取全组最早开始/最晚结束
+    const rangeStart = group.map((item) => String(item.startAt || "")).filter(Boolean).sort()[0] || "";
+    const rangeEnd = group.map((item) => String(item.endAt || item.startAt || "")).filter(Boolean).sort().slice(-1)[0] || "";
+    const startDate = rangeStart.slice(0, 10);
+    const endDate = rangeEnd.slice(0, 10);
     const dateText = chineseMonthDay(startDate) + (endDate && endDate !== startDate ? ` → ${chineseMonthDay(endDate)}` : "");
     return (
       <TableRow key={rep.id}>
@@ -707,7 +711,7 @@ export function RequestList({
         <TableCell className="w-[1%] whitespace-nowrap px-3">
           <span className="text-sm font-medium tabular-nums">{dateText}</span>
           <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">
-            {String(rep.startAt || "").slice(11, 16)} – {String(group[group.length - 1].endAt || group[group.length - 1].startAt || "").slice(11, 16)}
+            {rangeStart.slice(11, 16)} – {rangeEnd.slice(11, 16)}
           </span>
         </TableCell>
         <TableCell className="w-[1%] whitespace-nowrap pl-3 pr-4 text-right tabular-nums">
@@ -1006,6 +1010,10 @@ function SegmentsHoverCard({ group }: { group: AttendanceRequest[] }) {
   }, [pos, hide]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
+  const startAt = (item: AttendanceRequest) => String(item.startAt || "");
+  // 段明细按每段开始时间升序（去程→实际工作→回程），后端列表按 start_at DESC 返回，
+  // group 沿用接口顺序导致浮层逆序；与移动端卡片 sortedGroup 同口径
+  const sortedGroup = [...group].sort((a, b) => startAt(a).localeCompare(startAt(b)));
   return (
     <>
       <button
@@ -1037,7 +1045,7 @@ function SegmentsHoverCard({ group }: { group: AttendanceRequest[] }) {
               style={{ left: pos.left, top: pos.top, transform: pos.above ? "translateY(-100%)" : undefined }}
             >
               <div className="space-y-2">
-                {group.map((item) => {
+                {sortedGroup.map((item) => {
                   const duration = requestDurationParts(item);
                   return (
                     <div key={item.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/50 pb-1.5 last:border-b-0 last:pb-0">
