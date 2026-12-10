@@ -450,3 +450,60 @@ node scripts/oms-draft.mjs delete-draft "<draftKey>"
    - 列出 `missingFields`（如有）；
    - 如涉及现场照片、巡检文档、截图日志或方案附件，提醒用户在打开网页草稿后补充上传；
 7. **一键核对提交链接**：`draftUrl`
+
+---
+
+## 十、设备新增（令牌 `devices:create`，拍照识别 → 核对 → 入库）
+
+> 前置：令牌需带 **`devices:create`** scope（在「我的设置 → API 令牌」勾选「新增设备」签发）。环境变量沿用 `OMS_BASE_URL` / `OMS_API_TOKEN` / `OMS_ADMIN_BASE_PATH`。
+> **jian 定的流程口径：识别 → 列字段给 jian 核对（含设备属于哪个客户）→ 他点头才调 add-device，绝不凭照片直接入库。**
+
+### 10.1 端点契约
+
+**新增设备** `POST /api/v1/devices`（字段与网页端契约一致）：
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `customerId` | 是 | 客户归属（客户必须存在） |
+| `model` | 是 | 设备型号（必须配合种子库 device_model_catalog：命中则归一化为规范名落库，未命中后台起归一化任务，**不强制命中**） |
+| `serialNo` | 是 | 序列号（归一化比对：大小写/分隔符/全角差异） |
+| `name` / `pn` / `mrNo` / `remark` / `maintenanceType` / `maintenancePartyId` / `maintenanceStart` / `maintenanceEnd` / `location` | 否 | 其余可选字段 |
+
+返回：`{"id": 500, "modelNormalization": ..., "message": "..."}`（命中 catalog 时含归一化结果；未命中含 `modelNormalizationJob` 后台任务）。
+
+**查重/查询** `GET /api/v1/devices?keyword=<SN>`（按序列号/型号/客户名模糊查）。
+
+**目录查询** `GET /api/v1/device-model-catalog/suggestions?keyword=<品牌 型号>`（对 devices:create 令牌放行，查种子库精确/近似候选）。
+
+### 10.2 校验与报错对照（服务端报错原文 → 含义）
+
+| 报错原文 | 含义 |
+|---|---|
+| `客户、设备型号和 S/N 序列号不能为空` | customerId/model/serialNo 缺失 |
+| `SN <序列号> 已存在，当前属于设备 #<id>（<客户名>），关联工单：<工单号列表>` | L1 全局精确去重命中（序列号重复） |
+| `检测到 N 台疑似重复设备，请核对后确认` | L2 同客户疑似重复（SN 宽松相似 + 型号相似），`force=1` 可跳过软拦截 |
+| `客户不存在或无权使用` | customerId 无效或无权限 |
+| `API 令牌缺少所需权限范围：devices:create` | 令牌无设备 scope |
+
+### 10.3 型号 catalog 匹配（jian 2026-12-10 定）
+
+- **精确命中**：识别出的品牌/型号文本按归一化别名（小写、连字符/下划线转空格、多空格合一）匹配 `device_model_aliases.normalized_alias`，命中则归一化为 `device_model_catalog.canonical_model` 落库。
+- **近似匹配**（jian 定）：没有精确命中时返回**最接近的候选**（同品牌、型号最接近，按归一化包含/变体核/编辑距离匹配）；种子库没有就按最接近的类别/型号填。
+- **近似匹配必须在给 jian 的核对清单里显式标明**「型号为近似匹配（库中无此型号，用了 X 代替）」，不许静默替代。
+
+### 10.4 CLI（scripts/oms-device.mjs）
+
+```bash
+# 按品牌/型号文本查目录（精确命中直接用，近似返回最接近候选）
+OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-device.mjs find-model Fortinet FG-81F
+# → {"match":"exact","item":{"canonicalModel":"Fortinet FortiGate 81F","partNumber":"FortiGate-81F"},...}
+
+# 按序列号查重/查询
+OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-device.mjs find-device --serial FG81F-TEST-001
+
+# 新增设备
+OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-device.mjs add-device <<<'{"customerId":1,"model":"Fortinet FortiGate 81F","serialNo":"FG81F-TEST-001","name":"测试设备"}'
+# → {"id":500,...}
+```
+
+---

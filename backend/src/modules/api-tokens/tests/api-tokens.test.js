@@ -171,8 +171,17 @@ function runMiddleware(middleware, req) {
     assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/delegates', readOnly).allowed, false)
     assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/overtime/service-orders', readOnly).allowed, false)
     assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/overtime/service-orders/123/apply', readOnly).allowed, false)
+    // 设备新增接入（2026-12-10 补全）
+    const devicesOnly = ['devices:create']
+    assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/devices', devicesOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/devices', devicesOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/device-model-catalog/suggestions', devicesOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/devices', readOnly).allowed, false)
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/devices', readOnly).allowed, false)
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/device-model-catalog/suggestions', readOnly).allowed, false)
     // 签发校验：attendance:create 在 PHASE1 可签发
     assert.ok(apiTokens.PHASE1_ISSUABLE_SCOPES.includes('attendance:create'))
+    assert.ok(apiTokens.PHASE1_ISSUABLE_SCOPES.includes('devices:create'))
   }
 
   // 4. authenticate 中间件端到端：API 令牌通过 / 草稿令牌提交被 403 / 吊销与过期被 401 / 普通 JWT 零影响

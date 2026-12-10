@@ -110,6 +110,8 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
     "orders:draft": "保存草稿",
     // 假勤「一句话请假」（2026-12-07 佬拍板）：attendance:create 进 PHASE1 可签发，UI 同步放开勾选
     "attendance:create": "创建假勤申请",
+    // 设备新增接入（2026-12-10 佬拍板）：devices:create 进 PHASE1 可签发，UI 同步放开勾选
+    "devices:create": "新增设备",
   };
 
   function apiTokenExpiryLabel(expiresAt?: string) {
