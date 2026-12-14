@@ -430,8 +430,119 @@ async function mergeDuplicateContacts(connection, keeperId, duplicateIds) {
       },
     )
   }
+  try {
+    await connection.execute(
+      `UPDATE mr_orders
+       SET customer_contact_id = :keeperId
+       WHERE customer_contact_id IN (${placeholders})`,
+      params,
+    )
+  } catch (error) {
+    if (error?.code !== 'ER_NO_SUCH_TABLE' && error?.errno !== 1146) throw error
+  }
   await connection.execute(`DELETE FROM customer_contact_usage WHERE customer_contact_id IN (${placeholders})`, params)
   await connection.execute(`DELETE FROM customer_contacts WHERE id IN (${placeholders})`, params)
+}
+
+async function mergeMrCustomerReferences(connection, { sourceCustomerId, sourceCustomerName, targetCustomerId }) {
+  // 1. 已有 customer_id 指向源客户的 MR 单直接迁到目标客户（customer_name 历史快照保持不变）
+  await connection.execute(
+    'UPDATE mr_orders SET customer_id = :targetCustomerId WHERE customer_id = :sourceCustomerId',
+    { targetCustomerId, sourceCustomerId },
+  )
+
+  // 2. customer_id 为空但 customer_name 命中源客户名（含简繁/全半角括号归一化）的 MR 单一并补挂到目标客户
+  const sourceNameKey = customerNameKey(sourceCustomerName)
+  if (sourceNameKey) {
+    const [unlinkedOrders] = await connection.execute(
+      `SELECT id, customer_name
+       FROM mr_orders
+       WHERE customer_id IS NULL
+         AND NULLIF(TRIM(customer_name), '') IS NOT NULL`,
+    )
+    const matchedOrderIds = unlinkedOrders
+      .filter((row) => customerNameKey(row.customer_name) === sourceNameKey)
+      .map((row) => Number(row.id))
+      .filter((id) => Number.isInteger(id) && id > 0)
+    if (matchedOrderIds.length) {
+      const { params, placeholders } = idParams(matchedOrderIds, 'mrId')
+      await connection.execute(
+        `UPDATE mr_orders
+         SET customer_id = :targetCustomerId
+         WHERE id IN (${placeholders.join(',')})`,
+        { targetCustomerId, ...params },
+      )
+    }
+  }
+
+  // 3. 历史版本快照（mr_versions）中残留的源 customerId 同步指向目标客户，避免已批单据详情加载引用已删 ID 报 404
+  const [versionRows] = await connection.execute(
+    `SELECT id, snapshot
+     FROM mr_versions
+     WHERE JSON_EXTRACT(snapshot, '$.customerId') IS NOT NULL
+       AND CAST(JSON_UNQUOTE(JSON_EXTRACT(snapshot, '$.customerId')) AS UNSIGNED) = :sourceCustomerId
+     FOR UPDATE`,
+    { sourceCustomerId },
+  )
+  for (const row of versionRows) {
+    let parsed
+    try {
+      parsed = typeof row.snapshot === 'string' ? JSON.parse(row.snapshot) : row.snapshot
+    } catch {
+      continue
+    }
+    if (!parsed || typeof parsed !== 'object' || Number(parsed.customerId) !== Number(sourceCustomerId)) continue
+    parsed.customerId = Number(targetCustomerId)
+    await connection.execute(
+      'UPDATE mr_versions SET snapshot = :snapshot WHERE id = :id',
+      { id: row.id, snapshot: JSON.stringify(parsed) },
+    )
+  }
+
+  // 4. 业务员常用客户偏好快照（mr_sales_customer_prefs）：同业务员冲突则合并频次并保留较新快照，否则直接改绑
+  const [sourcePrefs] = await connection.execute(
+    `SELECT id, salesperson_id, snapshot, use_count, last_used_at
+     FROM mr_sales_customer_prefs
+     WHERE customer_id = :sourceCustomerId
+     FOR UPDATE`,
+    { sourceCustomerId },
+  )
+  for (const src of sourcePrefs) {
+    const [targetPrefs] = await connection.execute(
+      `SELECT id, snapshot, use_count, last_used_at
+       FROM mr_sales_customer_prefs
+       WHERE salesperson_id = :salespersonId AND customer_id = :targetCustomerId
+       LIMIT 1
+       FOR UPDATE`,
+      { salespersonId: src.salesperson_id, targetCustomerId },
+    )
+    const dst = targetPrefs[0]
+    if (!dst) {
+      await connection.execute(
+        'UPDATE mr_sales_customer_prefs SET customer_id = :targetCustomerId WHERE id = :id',
+        { targetCustomerId, id: src.id },
+      )
+      continue
+    }
+    const mergedUseCount = Number(dst.use_count || 0) + Number(src.use_count || 0)
+    const srcTime = src.last_used_at ? new Date(String(src.last_used_at).replace(' ', 'T')).getTime() : 0
+    const dstTime = dst.last_used_at ? new Date(String(dst.last_used_at).replace(' ', 'T')).getTime() : 0
+    const useSrcSnapshot = srcTime >= dstTime
+    await connection.execute(
+      `UPDATE mr_sales_customer_prefs
+       SET use_count = :useCount,
+           last_used_at = :lastUsedAt,
+           snapshot = :snapshot
+       WHERE id = :id`,
+      {
+        id: dst.id,
+        useCount: mergedUseCount,
+        lastUsedAt: useSrcSnapshot ? src.last_used_at : dst.last_used_at,
+        snapshot: useSrcSnapshot ? src.snapshot : dst.snapshot,
+      },
+    )
+    await connection.execute('DELETE FROM mr_sales_customer_prefs WHERE id = :id', { id: src.id })
+  }
 }
 
 async function replaceContacts(connection, customerId, contacts = []) {
@@ -1208,6 +1319,7 @@ async function update(req, res) {
   const normalizedContactPhone = normalizePhoneNumber(contactPhone)
   const salesDeliveryAddress = salesDeliveryAddressInput(req, existing[0].sales_delivery_address || null)
 
+  await ensureMrTables()
   try {
     await transaction(async (connection) => {
       await connection.execute(
@@ -1363,6 +1475,9 @@ async function merge(req, res) {
   assertSalesCanAccessSalesperson(targetCustomer.salesperson, req.user, forbidden)
   assertSalesCanAccessSalesperson(sourceCustomer.salesperson, req.user, forbidden)
 
+  // 提前在事务外确保 MR 表存在，避免事务内 DDL 触发隐式提交
+  await ensureMrTables()
+
   await transaction(async (connection) => {
     await connection.execute('UPDATE service_orders SET customer_id = :targetCustomerId WHERE customer_id = :sourceCustomerId', {
       targetCustomerId,
@@ -1372,11 +1487,10 @@ async function merge(req, res) {
       targetCustomerId,
       sourceCustomerId,
     })
-    // MR 订购申请同步迁 customer_id；customer_name 为提交时快照（历史凭证），不随合并改写
-    await ensureMrTables()
-    await connection.execute('UPDATE mr_orders SET customer_id = :targetCustomerId WHERE customer_id = :sourceCustomerId', {
-      targetCustomerId,
+    await mergeMrCustomerReferences(connection, {
       sourceCustomerId,
+      sourceCustomerName: sourceCustomer.name,
+      targetCustomerId,
     })
     await connection.execute(
       `UPDATE inspection_schedules source_schedule
@@ -1613,5 +1727,11 @@ module.exports = {
   newsRefresh,
   profileDetail,
   profileRefresh,
-  _test: { canAccessSalesDeliveryAddress, customerPayload, salesDeliveryAddressInput },
+  _test: {
+    canAccessSalesDeliveryAddress,
+    customerPayload,
+    salesDeliveryAddressInput,
+    mergeDuplicateContacts,
+    mergeMrCustomerReferences,
+  },
 }
