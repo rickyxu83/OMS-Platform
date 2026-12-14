@@ -570,7 +570,7 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[min(92vh,840px)] max-h-[92vh] w-[calc(100vw-1rem)] max-w-[calc(100vw-1rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0 supports-[height:100dvh]:h-[min(92dvh,840px)] supports-[height:100dvh]:max-h-[92dvh] md:h-[min(86vh,760px)] md:max-w-[780px] md:supports-[height:100dvh]:h-[min(86dvh,760px)] lg:h-[min(84vh,760px)] lg:max-w-[920px] lg:supports-[height:100dvh]:h-[min(84dvh,760px)]">
+      <DialogContent className="flex h-[min(92vh,840px)] max-h-[92vh] w-[calc(100vw-1rem)] max-w-[calc(100vw-1rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-[calc(100vw-2rem)] sm:p-0 supports-[height:100dvh]:h-[min(92dvh,840px)] supports-[height:100dvh]:max-h-[92dvh] md:h-[min(86vh,760px)] md:max-w-[780px] md:supports-[height:100dvh]:h-[min(86dvh,760px)] lg:h-[min(84vh,760px)] lg:max-w-[920px] lg:supports-[height:100dvh]:h-[min(84dvh,760px)]">
         {/* 隐藏文件选择器（三端共用） */}
         <input
           ref={fileInputRef}
@@ -581,7 +581,7 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
         />
 
         {/* 顶部固定标题栏：确保手机端关闭按钮永远可见 */}
-        <DialogHeader className="shrink-0 border-b bg-white px-4 py-3.5 pr-12 sm:px-5 sm:py-4">
+        <DialogHeader className="shrink-0 border-b bg-white px-4 py-3.5 pr-12 sm:px-5 sm:py-3.5">
           <DialogTitle className="flex items-center gap-2 text-base font-semibold">
             <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
               <Settings className="h-4 w-4" />
