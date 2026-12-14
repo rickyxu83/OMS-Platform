@@ -99,11 +99,47 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
   const [apiTokens, setApiTokens] = useState<ApiTokenItem[]>([]);
   const [apiTokenBusy, setApiTokenBusy] = useState(false);
   const [newTokenName, setNewTokenName] = useState("");
-  const [newTokenScopes, setNewTokenScopes] = useState<string[]>(["orders:read", "orders:draft"]);
+  const [newTokenScopes, setNewTokenScopes] = useState<string[]>(["orders:read-submitted", "attendance:read"]);
+  const [newTokenPreset, setNewTokenPreset] = useState<'readonly' | 'edit' | 'full' | 'custom'>('edit');
+  const [showAdvancedScopes, setShowAdvancedScopes] = useState(false);
   const [newTokenTtlDays, setNewTokenTtlDays] = useState("90");
   const [createdTokenPlain, setCreatedTokenPlain] = useState("");
   const [confirmRevokeTokenId, setConfirmRevokeTokenId] = useState<number | null>(null);
   const [showInactiveTokens, setShowInactiveTokens] = useState(false);
+
+  const API_TOKEN_PRESETS = {
+    readonly: {
+      label: "只读",
+      scopes: ["orders:read-submitted", "attendance:read"],
+      description: "查已提交工单、查假勤申请",
+    },
+    edit: {
+      label: "编辑（推荐）",
+      scopes: ["orders:read-submitted", "attendance:read", "orders:draft", "attendance:create", "attendance:withdraw", "devices:create", "devices:update"],
+      description: "只读 + 保存草稿 + 假勤申请 + 撤回未审批假勤 + 新增/编辑设备",
+    },
+    full: {
+      label: "完全",
+      scopes: ["orders:read", "orders:draft", "orders:delete-draft", "orders:read-submitted", "attendance:create", "attendance:read", "attendance:withdraw", "devices:create", "devices:update"],
+      description: "编辑 + 删自己草稿（及其余现有细 scope 全开）；仍不含提交工单、审批假勤、删除设备/客户——这些永远不给令牌",
+    },
+  } as const;
+
+  function presetToScopes(preset: 'readonly' | 'edit' | 'full'): string[] {
+    return [...API_TOKEN_PRESETS[preset].scopes];
+  }
+
+  function scopesToPreset(scopes: string[]): 'readonly' | 'edit' | 'full' | 'custom' {
+    const sorted = [...scopes].sort().join(',');
+    for (const preset of ['readonly', 'edit', 'full'] as const) {
+      if ([...API_TOKEN_PRESETS[preset].scopes].sort().join(',') === sorted) return preset;
+    }
+    return 'custom';
+  }
+
+  function presetLabel(preset: 'readonly' | 'edit' | 'full' | 'custom') {
+    return preset === 'custom' ? '自定义' : API_TOKEN_PRESETS[preset].label;
+  }
 
   const API_TOKEN_SCOPE_LABELS: Record<string, string> = {
     "orders:read": "只读（查客户/设备/工单）",
@@ -730,7 +766,7 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
                           </Badge>
                         </div>
                         <div className="text-xs text-muted-foreground">
-                          {item.tokenPrefix}… · {item.scopes.map((scope) => API_TOKEN_SCOPE_LABELS[scope] || scope).join("、")}
+                          {item.tokenPrefix}… · {presetLabel(scopesToPreset(item.scopes))} · {item.scopes.map((scope) => API_TOKEN_SCOPE_LABELS[scope] || scope).join("、")}
                         </div>
                         <div className="text-xs text-muted-foreground">
                           创建于 {formatDateTime(item.createdAt) || "-"} · 到期 {apiTokenExpiryLabel(item.expiresAt)}
@@ -802,23 +838,53 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
                 </div>
                 <div className="space-y-1.5">
                   <Label>权限范围</Label>
-                  {/* 纵向逐行：三个长标签横排会折行挤爆（佬实测），改每行一个勾选项、标签不折行；
-                      三列 items-end 对齐时给权限范围列最小高度基准，有效期列不被顶错位 */}
+                  {/* 三档预设单选（jian 2026-12-14 拍板）：默认编辑；高级选项展开才逐项勾选细 scope */}
                   <div className="flex h-9 flex-col justify-center gap-1.5 sm:h-auto">
-                    {Object.entries(API_TOKEN_SCOPE_LABELS).map(([scope, label]) => (
-                      <label key={scope} className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs">
-                        <input
-                          type="checkbox"
-                          checked={newTokenScopes.includes(scope)}
-                          onChange={(event) => {
-                            setNewTokenScopes((prev) => event.target.checked
-                              ? [...prev, scope]
-                              : prev.filter((item) => item !== scope));
-                          }}
-                        />
-                        {label}
-                      </label>
-                    ))}
+                    <div className="flex flex-col gap-1.5">
+                      {(Object.entries(API_TOKEN_PRESETS) as Array<['readonly' | 'edit' | 'full', typeof API_TOKEN_PRESETS.readonly]>).map(([preset, config]) => (
+                        <label key={preset} className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs">
+                          <input
+                            type="radio"
+                            name="token-preset"
+                            checked={newTokenPreset === preset}
+                            onChange={() => {
+                              setNewTokenPreset(preset);
+                              setNewTokenScopes(presetToScopes(preset));
+                            }}
+                          />
+                          {config.label}
+                          {preset === 'full' ? (
+                            <span className="text-[11px] text-muted-foreground">（仍不含提交工单、审批假勤、删除设备/客户）</span>
+                          ) : null}
+                        </label>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="mt-1 text-left text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                      onClick={() => setShowAdvancedScopes((prev) => !prev)}
+                    >
+                      {showAdvancedScopes ? '收起高级选项' : '高级选项（逐项勾选细 scope）'}
+                    </button>
+                    {showAdvancedScopes ? (
+                      <div className="flex flex-col gap-1.5 border-t border-border/60 pt-1.5">
+                        {Object.entries(API_TOKEN_SCOPE_LABELS).map(([scope, label]) => (
+                          <label key={scope} className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs">
+                            <input
+                              type="checkbox"
+                              checked={newTokenScopes.includes(scope)}
+                              onChange={(event) => {
+                                setNewTokenPreset('custom');
+                                setNewTokenScopes((prev) => event.target.checked
+                                  ? [...prev, scope]
+                                  : prev.filter((item) => item !== scope));
+                              }}
+                            />
+                            {label}
+                          </label>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
                 </div>
                 <div className="space-y-1.5">
