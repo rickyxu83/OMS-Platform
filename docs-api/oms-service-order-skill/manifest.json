@@ -1,11 +1,11 @@
 {
-  "version": "1.2.1",
-  "minCompatibleVersion": "1.2.1",
-  "generatedAt": "2026-12-10T09:09:10.894Z",
+  "version": "1.2.2",
+  "minCompatibleVersion": "1.2.2",
+  "generatedAt": "2026-12-14T08:35:46.413Z",
   "files": [
     {
       "path": "SKILL.md",
-      "sha256": "f3700348111fbddbf3b487d810808ea6206093816b985da72aaf522eb2d7850b"
+      "sha256": "4e4888dd6ee5245cf74d03e9b86c27a5e8357fff2239c3a8978bbecf290df834"
     },
     {
       "path": "scripts/lib/skill-update.cjs",
@@ -17,7 +17,7 @@
     },
     {
       "path": "scripts/oms-device.mjs",
-      "sha256": "61bd9d05d237f1e3731ce85c8bb341d6ac0dcf7b87243f74d045b0bb6fbd7757"
+      "sha256": "167460ed20e27a2304c548e3e60c794c3a80068c0042384a9fe6d5cafe0e7673"
     },
     {
       "path": "scripts/oms-draft.mjs",
