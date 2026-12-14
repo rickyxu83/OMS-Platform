@@ -99,7 +99,7 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
   const [apiTokens, setApiTokens] = useState<ApiTokenItem[]>([]);
   const [apiTokenBusy, setApiTokenBusy] = useState(false);
   const [newTokenName, setNewTokenName] = useState("");
-  const [newTokenScopes, setNewTokenScopes] = useState<string[]>(["orders:read-submitted", "attendance:read"]);
+  const [newTokenScopes, setNewTokenScopes] = useState<string[]>(["orders:read-submitted", "attendance:read", "orders:draft", "attendance:create", "attendance:withdraw", "devices:create", "devices:update"]);
   const [newTokenPreset, setNewTokenPreset] = useState<'readonly' | 'edit' | 'full' | 'custom'>('edit');
   const [showAdvancedScopes, setShowAdvancedScopes] = useState(false);
   const [newTokenTtlDays, setNewTokenTtlDays] = useState("90");
