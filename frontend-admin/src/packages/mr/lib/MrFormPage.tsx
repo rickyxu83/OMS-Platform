@@ -504,7 +504,9 @@ const [pdfPreview, setPdfPreview] = useState<{ file: QuotationFile; data: Uint8A
         getMrConstants(),
         canLoadReferences ? loadMrReferences(langRef.current) : Promise.resolve({ customers: [], salespeople: [], vendors: [], salesPreferences: { customers: [], vendors: [] } }),
       ])
-      const customer = canLoadReferences && order.customerId ? await loadCustomer(order.customerId) : null
+      const customer = canLoadReferences && order.customerId
+        ? await loadCustomer(order.customerId).catch(() => null)
+        : null
       const customerContacts = customer?.contacts || []
       const defaultContact = (order.customerContactId ? customerContacts.find((item) => String(item.id) === String(order.customerContactId)) : undefined)
         || contactByName(customerContacts, order.contactName || order.purchaser || order.recipient || customer?.contactName)

@@ -395,7 +395,11 @@ async function loadDetail(id, user) {
   })
   // 采购环节属于审批后的生命周期数据：始终以 mr_orders 实时值为准，不被冻结快照覆盖
   // 合同编号同理：有合同但签核时暂无编号的单，由助理在签核通过后补填
+  // 客户外键引用（customerId/customerCode/customerContactId）同理：客户合并后实时表已迁至存活客户，不被冻结快照里的已删旧 ID 覆盖
   const purchaseLive = {
+    customerId: order.customerId ?? displayed.customerId ?? null,
+    customerCode: order.customerCode ?? displayed.customerCode ?? null,
+    customerContactId: order.customerContactId ?? displayed.customerContactId ?? null,
     contractNo: order.contractNo ?? null,
     purchaseStatus: order.purchaseStatus ?? null,
     purchaseAssigneeUserId: order.purchaseAssigneeUserId ?? null,
@@ -614,7 +618,7 @@ async function list(req, res) {
   const q = String(req.query.q || '').trim()
   if (q) {
     where.push(`(
-      o.customer_name LIKE :q OR o.ctrl_no LIKE :q OR c.code LIKE :q
+      o.customer_name LIKE :q OR c.name LIKE :q OR o.ctrl_no LIKE :q OR c.code LIKE :q
       OR o.customer_po LIKE :q OR o.remark LIKE :q
       OR EXISTS (
         SELECT 1 FROM mr_items i
