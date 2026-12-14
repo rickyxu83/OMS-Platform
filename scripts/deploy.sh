@@ -353,7 +353,9 @@ deploy_backend() {
   ssh "$SSH_TARGET" "mkdir -p ${REMOTE_ROOT}/${BACKEND_RELATIVE}/docs-api"
   rsync -az "${ROOT_DIR}/docs-api/oms-service-order-skill/" "${SSH_TARGET}:${REMOTE_ROOT}/${BACKEND_RELATIVE}/docs-api/oms-service-order-skill/" --exclude='node_modules'
   BACKEND_CONTAINER=$(ssh "$SSH_TARGET" "docker ps --filter name=backend --format '{{.Names}}' | head -1")
-  ssh "$SSH_TARGET" "docker cp ${REMOTE_ROOT}/${BACKEND_RELATIVE}/docs-api/oms-service-order-skill ${BACKEND_CONTAINER}:/app/skill-package"
+  # 先拷到临时目录再整体替换：避免旧版残留（docker cp 目录到已存在目录会嵌套一层，根目录旧文件不被覆盖）
+  ssh "$SSH_TARGET" "docker cp ${REMOTE_ROOT}/${BACKEND_RELATIVE}/docs-api/oms-service-order-skill ${BACKEND_CONTAINER}:/app/skill-package-tmp"
+  ssh "$SSH_TARGET" "docker exec ${BACKEND_CONTAINER} sh -c 'rm -rf /app/skill-package && mv /app/skill-package-tmp /app/skill-package'"
   echo '  ✓ 技能包分发已同步'
 
 }
