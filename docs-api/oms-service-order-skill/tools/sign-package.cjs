@@ -56,7 +56,10 @@ function main() {
   const skillMd = fs.readFileSync(path.join(PACKAGE_DIR, 'SKILL.md'), 'utf8')
   const versionMatch = skillMd.match(/^version:\s*([\d.]+)/m)
   const version = versionMatch?.[1] || '1.0.0'
-  const minCompatibleVersion = version
+  // minCompatibleVersion 不随每次发版自动等于最新版：只有真正不兼容旧版时才抬高。
+  // 1.2.2 对 1.2.0/1.2.1 兼容（旧功能建草稿/提交/查代理人/加班/删除/查我的申请/撤回/新增设备不受影响，
+  // 新端点（编辑设备/细化 scope）1.2.1 调用会 403 属预期功能缺失不是崩溃），故回退到 1.2.0。
+  const minCompatibleVersion = '1.2.0'
 
   const files = collectFiles(PACKAGE_DIR).map((rel) => ({
     path: rel,

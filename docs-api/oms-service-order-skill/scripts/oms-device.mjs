@@ -17,7 +17,7 @@
  */
 const baseUrl = String(process.env.OMS_BASE_URL || '').trim().replace(/\/+$/, '')
 const apiToken = String(process.env.OMS_API_TOKEN || '').trim()
-// 自检/更新共用模块（静默防护：自检抛任何异常都吞掉，绝不影响业务命令）
+// 自检/更新共用模块（静默防护：只吞网络/未知异常；「版本过低」报错穿透，updateAvailable 提示到 stderr）
 let checkUpdate = async () => {}
 let update = async () => ({ oldVersion: 'unknown', newVersion: 'unknown' })
 let rollback = () => ({ restored: 'unknown' })
@@ -26,7 +26,14 @@ try {
   checkUpdate = async () => {
     try {
       await skillUpdate.checkUpdate()
-    } catch { /* 自检失败静默放行 */ }
+    } catch (error) {
+      // 网络/未知异常静默放行；「版本过低」报错穿透（用户必须更新）
+      if (error?.message && error.message.includes('版本过低')) {
+        console.error(JSON.stringify({ updateRequired: { current: error.message.match(/当前 ([\d.]+)/)?.[1], minCompatible: error.message.match(/最低兼容 ([\d.]+)/)?.[1], message: error.message } }))
+        throw error
+      }
+      // updateAvailable 已由 skillUpdate.checkUpdate 输出到 stderr（结构化提示），此处不重复
+    }
   }
   update = skillUpdate.update
   rollback = skillUpdate.rollback
