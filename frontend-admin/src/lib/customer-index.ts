@@ -14,6 +14,7 @@ export interface IndexedCustomer {
   id: string | number;
   name?: string;
   nameKey?: string;
+  formerNames?: string[];
   code?: string;
   address?: string;
   mapAddress?: string;
@@ -48,6 +49,7 @@ export function customerMatches(customer: IndexedCustomer, keyword: string) {
   if (!text) return true;
   return [
     customer.name,
+    ...(customer.formerNames || []),
     customer.code,
     customer.address,
     customer.mapAddress,

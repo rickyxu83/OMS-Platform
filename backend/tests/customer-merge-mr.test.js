@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict')
 const { _test } = require('../src/modules/customers/controller')
+const { customerCoreKey } = require('../src/utils/chinese')
+const { customerMatchesTextKeyword, customerMatchesPinyinKeyword } = require('../src/utils/pinyin-search')
 
 async function testMergeMrCustomerReferences() {
   const executed = []
@@ -124,10 +126,31 @@ async function testMrListAndDetailRules() {
   assert.match(mrCtrlSource, /customerId: order\.customerId \?\? displayed\.customerId \?\? null/)
 }
 
+async function testFormerNamesAndCoreKey() {
+  assert.equal(customerCoreKey('京隆科技(苏州)有限公司'), '京隆科技苏州')
+  assert.equal(customerCoreKey('京隆科技(苏州)股份有限公司'), '京隆科技苏州')
+  assert.equal(customerCoreKey('京隆科技（苏州）有限责任公司'), '京隆科技苏州')
+  assert.notEqual(customerCoreKey('常熟精元电脑有限公司'), customerCoreKey('江苏精元电脑有限公司'))
+
+  const row = {
+    name: '京隆科技(苏州)股份有限公司',
+    name_key: '京隆科技苏州股份有限公司',
+    former_names: JSON.stringify(['京隆科技(苏州)有限公司', '京隆测试']),
+  }
+  assert.equal(customerMatchesTextKeyword(row, '京隆科技(苏州)有限公司'), true)
+  assert.equal(customerMatchesTextKeyword(row, '京隆科技（苏州）有限公司'), true)
+  assert.equal(customerMatchesTextKeyword(row, '京隆测试'), true)
+  assert.equal(customerMatchesPinyinKeyword(row, '精龙测试'), true)
+
+  const appended = _test.appendFormerNames(['京隆科技(苏州)有限公司'], ['京隆科技(苏州)股份有限公司', '京隆旧名'], '京隆科技(苏州)股份有限公司')
+  assert.deepEqual(appended, ['京隆科技(苏州)有限公司', '京隆旧名'])
+}
+
 ;(async () => {
   await testMergeMrCustomerReferences()
   await testMergeDuplicateContactsMigratesMrOrders()
   await testMrListAndDetailRules()
+  await testFormerNamesAndCoreKey()
   console.log('customer merge mr tests OK')
 })().catch((error) => {
   console.error(error)

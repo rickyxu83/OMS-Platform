@@ -5,6 +5,7 @@ const { customerNameKey, toSimplified, toTraditional } = require('../../utils/ch
 const {
   hasChinese,
   pinyinSyllables,
+  parseFormerNames,
   customerMatchesTextKeyword,
   customerMatchesPinyinKeyword,
 } = require('../../utils/pinyin-search')
@@ -34,6 +35,24 @@ function customerMatchesKeyword(row, keyword) {
   return customerMatchesTextKeyword(row, keyword)
 }
 
+function normalizeFormerNames(raw, currentName = '') {
+  const currentKey = customerNameKey(currentName)
+  return parseFormerNames(raw).filter((item) => {
+    const key = customerNameKey(item)
+    return !currentKey || !key || key !== currentKey
+  })
+}
+
+function appendFormerNames(existingRaw, additions = [], currentName = '') {
+  const existing = parseFormerNames(existingRaw)
+  const extra = Array.isArray(additions) ? additions : [additions]
+  return normalizeFormerNames([...existing, ...extra], currentName)
+}
+
+function formerNamesJson(list) {
+  return list.length ? JSON.stringify(list) : null
+}
+
 async function ensureCustomerColumns() {
   if (!ensureCustomerColumnsPromise) {
     ensureCustomerColumnsPromise = (async () => {
@@ -42,7 +61,7 @@ async function ensureCustomerColumns() {
          FROM information_schema.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE()
            AND TABLE_NAME = 'customers'
-           AND COLUMN_NAME IN ('level', 'sales_delivery_address')`,
+           AND COLUMN_NAME IN ('level', 'sales_delivery_address', 'former_names')`,
       )
       const columns = new Set(rows.map((row) => row.column_name))
       if (!columns.has('level')) {
@@ -59,7 +78,21 @@ async function ensureCustomerColumns() {
            AFTER address`,
         )
       }
-    })()
+      if (!columns.has('former_names')) {
+        try {
+          await query(
+            `ALTER TABLE customers
+             ADD COLUMN former_names JSON NULL
+             AFTER name_key`,
+          )
+        } catch (error) {
+          if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+        }
+      }
+    })().catch((error) => {
+      ensureCustomerColumnsPromise = null
+      throw error
+    })
   }
   return ensureCustomerColumnsPromise
 }
@@ -213,6 +246,7 @@ function customerPayload(row, contacts = [], sortLocale = 'zh-CN', includeSalesD
     id: row.id,
     name: row.name,
     nameKey: row.name_key,
+    formerNames: normalizeFormerNames(row.former_names, row.name),
     code: row.code,
     address: row.address,
     ...(includeSalesDeliveryAddress ? { salesDeliveryAddress: row.sales_delivery_address } : {}),
@@ -1046,7 +1080,7 @@ async function list(req, res) {
       : 'c.id DESC'
   const salesScope = buildSalesCustomerScope(req.user, 'c')
   const rows = await query(
-      `SELECT c.id, c.name, c.name_key, c.code, c.address, c.sales_delivery_address, c.contact_name, c.contact_phone, c.salesperson,
+      `SELECT c.id, c.name, c.name_key, c.former_names, c.code, c.address, c.sales_delivery_address, c.contact_name, c.contact_phone, c.salesperson,
             c.level,
             latitude, longitude, map_provider, map_poi_id, map_poi_name, map_address,
             remark, c.created_at, c.updated_at,
@@ -1087,6 +1121,7 @@ async function list(req, res) {
          :keyword = ''
          OR c.name LIKE :likeKeyword
          OR c.name_key LIKE :likeKeywordKey
+         OR c.former_names LIKE :likeKeyword
          OR c.code LIKE :likeKeyword
          OR c.contact_name LIKE :likeKeyword
          OR c.contact_phone LIKE :likeKeyword
@@ -1139,6 +1174,7 @@ async function create(req, res) {
   const {
     name,
     code,
+    formerNames,
     address,
     contactName,
     contactPhone,
@@ -1158,6 +1194,7 @@ async function create(req, res) {
   }
   assertSalesCanUseSalesperson(salesperson, req.user, forbidden)
   const nameKey = customerNameKey(name)
+  const normalizedFormerNames = normalizeFormerNames(formerNames, name)
   const normalizedContactPhone = normalizePhoneNumber(contactPhone)
   const salesDeliveryAddress = salesDeliveryAddressInput(req)
 
@@ -1224,18 +1261,19 @@ async function create(req, res) {
 
       const [insertResult] = await connection.execute(
         `INSERT INTO customers (
-           name, name_key, code, address, sales_delivery_address, contact_name, contact_phone, salesperson,
+           name, name_key, former_names, code, address, sales_delivery_address, contact_name, contact_phone, salesperson,
            level,
            latitude, longitude, map_provider, map_poi_id, map_poi_name, map_address, remark
          )
          VALUES (
-           :name, :nameKey, :code, :address, :salesDeliveryAddress, :contactName, :contactPhone, :salesperson,
+           :name, :nameKey, :formerNames, :code, :address, :salesDeliveryAddress, :contactName, :contactPhone, :salesperson,
            :level,
            :latitude, :longitude, :mapProvider, :mapPoiId, :mapPoiName, :mapAddress, :remark
          )`,
         {
           name,
           nameKey,
+          formerNames: formerNamesJson(normalizedFormerNames),
           code: code || (await nextCustomerCode(connection)),
           address: address || null,
           salesDeliveryAddress,
@@ -1270,7 +1308,7 @@ async function detail(req, res) {
   await ensureCustomerColumns()
   await ensureCustomerContactEmailColumn()
   const rows = await query(
-    `SELECT id, name, name_key, code, address, sales_delivery_address, contact_name, contact_phone, salesperson,
+    `SELECT id, name, name_key, former_names, code, address, sales_delivery_address, contact_name, contact_phone, salesperson,
             level,
             latitude, longitude, map_provider, map_poi_id, map_poi_name, map_address,
             remark, created_at, updated_at
@@ -1295,6 +1333,7 @@ async function update(req, res) {
   const {
     name,
     code,
+    formerNames,
     address,
     contactName,
     contactPhone,
@@ -1309,13 +1348,23 @@ async function update(req, res) {
     mapAddress,
     remark,
   } = req.body || {}
-  const existing = await query('SELECT id, code, salesperson, sales_delivery_address, contact_name, contact_phone FROM customers WHERE id = :id LIMIT 1', { id: req.params.id })
+  const existing = await query(
+    'SELECT id, name, name_key, former_names, code, salesperson, sales_delivery_address, contact_name, contact_phone FROM customers WHERE id = :id LIMIT 1',
+    { id: req.params.id },
+  )
   if (!existing[0]) {
     throw notFound('客户不存在')
   }
   assertSalesCanAccessSalesperson(existing[0].salesperson, req.user, forbidden)
   assertSalesCanUseSalesperson(salesperson, req.user, forbidden)
+  const effectiveName = String(name || '').trim() || existing[0].name
   const nameKey = name ? customerNameKey(name) : null
+  const renamed = Boolean(name && customerNameKey(name) && customerNameKey(name) !== existing[0].name_key)
+  const hasFormerNamesInput = Object.prototype.hasOwnProperty.call(req.body || {}, 'formerNames')
+  const baseFormerNames = hasFormerNamesInput ? normalizeFormerNames(formerNames, effectiveName) : parseFormerNames(existing[0].former_names)
+  const nextFormerNames = renamed
+    ? appendFormerNames(baseFormerNames, [existing[0].name], effectiveName)
+    : normalizeFormerNames(baseFormerNames, effectiveName)
   const normalizedContactPhone = normalizePhoneNumber(contactPhone)
   const salesDeliveryAddress = salesDeliveryAddressInput(req, existing[0].sales_delivery_address || null)
 
@@ -1326,6 +1375,7 @@ async function update(req, res) {
         `UPDATE customers
          SET name = COALESCE(:name, name),
              name_key = COALESCE(:nameKey, name_key),
+             former_names = :formerNames,
              code = :code,
              address = :address,
              sales_delivery_address = :salesDeliveryAddress,
@@ -1345,6 +1395,7 @@ async function update(req, res) {
           id: req.params.id,
           name: name || null,
           nameKey,
+          formerNames: formerNamesJson(nextFormerNames),
           code: code || existing[0].code || (await nextCustomerCode(connection)),
           address: address || null,
           salesDeliveryAddress,
@@ -1445,6 +1496,94 @@ async function remove(req, res) {
   res.status(204).end()
 }
 
+async function loadMergeSideCounts(customerId, customerName = '') {
+  const [counts] = await query(
+    `SELECT
+       (SELECT COUNT(*) FROM service_orders WHERE customer_id = :customerId) AS service_order_count,
+       (SELECT COUNT(*) FROM mr_orders WHERE customer_id = :customerId) AS mr_order_count,
+       (SELECT COUNT(*) FROM devices WHERE customer_id = :customerId) AS device_count,
+       (SELECT COUNT(*) FROM inspection_schedules WHERE customer_id = :customerId) AS inspection_schedule_count,
+       (SELECT COUNT(*) FROM customer_contacts WHERE customer_id = :customerId) AS contact_count`,
+    { customerId },
+  )
+  let unlinkedMrCount = 0
+  const nameKey = customerNameKey(customerName)
+  if (nameKey) {
+    const unlinkedRows = await query(
+      `SELECT customer_name
+       FROM mr_orders
+       WHERE customer_id IS NULL
+         AND NULLIF(TRIM(customer_name), '') IS NOT NULL`,
+    )
+    unlinkedMrCount = unlinkedRows.filter((row) => customerNameKey(row.customer_name) === nameKey).length
+  }
+  return {
+    serviceOrders: Number(counts?.service_order_count || 0),
+    mrOrders: Number(counts?.mr_order_count || 0),
+    unlinkedMrOrders: unlinkedMrCount,
+    devices: Number(counts?.device_count || 0),
+    inspectionSchedules: Number(counts?.inspection_schedule_count || 0),
+    contacts: Number(counts?.contact_count || 0),
+  }
+}
+
+async function mergePreview(req, res) {
+  await ensureCustomerColumns()
+  await ensureMrTables()
+  const targetCustomerId = Number(req.params.id)
+  const sourceCustomerId = Number(req.query.sourceCustomerId)
+
+  if (!targetCustomerId || !sourceCustomerId) {
+    throw badRequest('请选择要合并的客户')
+  }
+  if (targetCustomerId === sourceCustomerId) {
+    throw badRequest('不能合并同一个客户')
+  }
+
+  const customers = await query(
+    `SELECT id, name, code, address, salesperson, former_names
+     FROM customers
+     WHERE id = :targetCustomerId OR id = :sourceCustomerId`,
+    { targetCustomerId, sourceCustomerId },
+  )
+  const targetCustomer = customers.find((customer) => Number(customer.id) === targetCustomerId)
+  const sourceCustomer = customers.find((customer) => Number(customer.id) === sourceCustomerId)
+
+  if (!targetCustomer || !sourceCustomer) {
+    throw notFound('客户不存在')
+  }
+  assertSalesCanAccessSalesperson(targetCustomer.salesperson, req.user, forbidden)
+  assertSalesCanAccessSalesperson(sourceCustomer.salesperson, req.user, forbidden)
+
+  const [sourceCounts, targetCounts] = await Promise.all([
+    loadMergeSideCounts(sourceCustomerId, sourceCustomer.name),
+    loadMergeSideCounts(targetCustomerId, targetCustomer.name),
+  ])
+
+  res.json({
+    item: {
+      source: {
+        id: Number(sourceCustomer.id),
+        name: sourceCustomer.name,
+        code: sourceCustomer.code || null,
+        salesperson: sourceCustomer.salesperson || null,
+        address: sourceCustomer.address || null,
+        formerNames: normalizeFormerNames(sourceCustomer.former_names, sourceCustomer.name),
+        counts: sourceCounts,
+      },
+      target: {
+        id: Number(targetCustomer.id),
+        name: targetCustomer.name,
+        code: targetCustomer.code || null,
+        salesperson: targetCustomer.salesperson || null,
+        address: targetCustomer.address || null,
+        formerNames: normalizeFormerNames(targetCustomer.former_names, targetCustomer.name),
+        counts: targetCounts,
+      },
+    },
+  })
+}
+
 async function merge(req, res) {
   await ensureCustomerColumns()
   await ensureCustomerContactEmailColumn()
@@ -1459,7 +1598,7 @@ async function merge(req, res) {
   }
 
   const customers = await query(
-    `SELECT id, name, code, address, sales_delivery_address, contact_name, contact_phone, salesperson,
+    `SELECT id, name, former_names, code, address, sales_delivery_address, contact_name, contact_phone, salesperson,
             level,
             latitude, longitude, map_provider, map_poi_id, map_poi_name, map_address, remark
      FROM customers
@@ -1533,10 +1672,16 @@ async function merge(req, res) {
       if (value) aliases.add(value)
     }
     aliases.add(`合并来源：${sourceCustomer.name}${sourceCustomer.code ? `（${sourceCustomer.code}）` : ''}`)
+    const mergedFormerNames = appendFormerNames(
+      targetCustomer.former_names,
+      [sourceCustomer.name, ...parseFormerNames(sourceCustomer.former_names)],
+      targetCustomer.name,
+    )
 
     await connection.execute(
       `UPDATE customers
-       SET address = COALESCE(NULLIF(address, ''), :address),
+       SET former_names = :formerNames,
+           address = COALESCE(NULLIF(address, ''), :address),
            sales_delivery_address = COALESCE(NULLIF(sales_delivery_address, ''), :salesDeliveryAddress),
            salesperson = COALESCE(NULLIF(salesperson, ''), :salesperson),
            level = COALESCE(level, :level),
@@ -1550,6 +1695,7 @@ async function merge(req, res) {
        WHERE id = :targetCustomerId`,
       {
         targetCustomerId,
+        formerNames: formerNamesJson(mergedFormerNames),
         address: sourceCustomer.address || null,
         salesDeliveryAddress: sourceCustomer.sales_delivery_address || null,
         salesperson: sourceCustomer.salesperson || null,
@@ -1718,10 +1864,16 @@ module.exports = {
   detail,
   update,
   deletePreview,
+  mergePreview,
   remove,
   merge,
   devices,
   nextCustomerCode,
+  ensureCustomerColumns,
+  parseFormerNames,
+  normalizeFormerNames,
+  appendFormerNames,
+  formerNamesJson,
   createContact,
   newsList,
   newsRefresh,
@@ -1733,5 +1885,7 @@ module.exports = {
     salesDeliveryAddressInput,
     mergeDuplicateContacts,
     mergeMrCustomerReferences,
+    normalizeFormerNames,
+    appendFormerNames,
   },
 }

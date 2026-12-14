@@ -39,6 +39,7 @@ interface Customer {
   id: string | number;
   code?: string;
   name?: string;
+  formerNames?: string[];
   contactName?: string;
   contactPhone?: string;
   phone?: string;
@@ -120,6 +121,28 @@ interface CustomerDeletePreview {
   previewLimit?: number;
 }
 
+interface CustomerMergePreviewSide {
+  id: number;
+  name: string;
+  code?: string | null;
+  salesperson?: string | null;
+  address?: string | null;
+  formerNames?: string[];
+  counts: {
+    serviceOrders: number;
+    mrOrders: number;
+    unlinkedMrOrders?: number;
+    devices: number;
+    inspectionSchedules: number;
+    contacts: number;
+  };
+}
+
+interface CustomerMergePreview {
+  source: CustomerMergePreviewSide;
+  target: CustomerMergePreviewSide;
+}
+
 interface GeoCandidate {
   id: string;
   customerId?: string | number;
@@ -148,6 +171,7 @@ interface SalespersonOption {
 interface CustomerForm {
   id?: string | number;
   name: string;
+  formerNamesText: string;
   code: string;
   salesperson: string;
   address: string;
@@ -164,6 +188,7 @@ interface CustomerForm {
 
 const EMPTY_FORM: CustomerForm = {
   name: "",
+  formerNamesText: "",
   code: "",
   salesperson: "",
   address: "",
@@ -697,6 +722,10 @@ export function Customers() {
   const [selectedCustomerIds, setSelectedCustomerIds] = useState<string[]>([]);
   const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
   const [mergeTargetId, setMergeTargetId] = useState("");
+  const [mergePreview, setMergePreview] = useState<CustomerMergePreview | null>(null);
+  const [mergePreviewLoading, setMergePreviewLoading] = useState(false);
+  const [mergePreviewError, setMergePreviewError] = useState("");
+  const [mergeDirectionConfirmed, setMergeDirectionConfirmed] = useState(false);
   const [merging, setMerging] = useState(false);
   const [mergeError, setMergeError] = useState("");
   const [detailTarget, setDetailTarget] = useState<Customer | null>(null);
@@ -917,6 +946,36 @@ export function Customers() {
     ? selectedCustomers.find((customer) => String(customer.id) !== String(mergeTarget.id)) || null
     : null;
 
+  useEffect(() => {
+    if (!mergeDialogOpen || !mergeTarget?.id || !mergeSource?.id) {
+      setMergePreview(null);
+      setMergePreviewError("");
+      setMergePreviewLoading(false);
+      setMergeDirectionConfirmed(false);
+      return;
+    }
+    let cancelled = false;
+    setMergePreviewLoading(true);
+    setMergePreviewError("");
+    setMergeDirectionConfirmed(false);
+    api.get(`/customers/${mergeTarget.id}/merge-preview?sourceCustomerId=${encodeURIComponent(String(mergeSource.id))}`)
+      .then((data) => {
+        if (!cancelled) setMergePreview((data?.item || null) as CustomerMergePreview | null);
+      })
+      .catch((e) => {
+        if (!cancelled) {
+          setMergePreview(null);
+          setMergePreviewError(e instanceof Error ? e.message : "加载合并影响预览失败");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setMergePreviewLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mergeDialogOpen, mergeTarget?.id, mergeSource?.id]);
+
   function hasContactRename() {
     if (editingId == null) return false;
     const editingCustomer = customers.find((customer) => String(customer.id) === String(editingId));
@@ -1041,6 +1100,7 @@ export function Customers() {
     setForm({
       id: c.id,
       name: c.name || "",
+      formerNamesText: (c.formerNames || []).join("、"),
       code: c.code || "",
       salesperson: c.salesperson || "",
       address: c.address || "",
@@ -1380,6 +1440,15 @@ export function Customers() {
     if (merging) return;
     setMergeDialogOpen(false);
     setMergeError("");
+    setMergePreview(null);
+    setMergePreviewError("");
+    setMergeDirectionConfirmed(false);
+  }
+
+  function swapMergeDirection() {
+    if (!mergeSource || merging) return;
+    setMergeTargetId(String(mergeSource.id));
+    setMergeDirectionConfirmed(false);
   }
 
   async function confirmMerge() {
@@ -1499,8 +1568,13 @@ export function Customers() {
     setSaving(true);
     setError("");
     try {
+      const parsedFormerNames = form.formerNamesText
+        .split(/[\r\n,，、;；]+/)
+        .map((item) => item.trim())
+        .filter(Boolean);
       const payload: Record<string, unknown> = {
         name: form.name.trim(),
+        formerNames: parsedFormerNames,
         code: form.code.trim() || undefined,
         salesperson: form.salesperson.trim() || undefined,
         contactName: primaryContact.name.trim() || undefined,
@@ -1862,10 +1936,10 @@ export function Customers() {
       </div>
 
       <Dialog open={mergeDialogOpen} onOpenChange={(open) => { if (!open) closeMergeDialog(); }}>
-        <DialogContent className="sm:max-w-[680px]">
+        <DialogContent className="sm:max-w-[740px]">
           <DialogHeader>
             <DialogTitle>{t.dialog.mergeTitle}</DialogTitle>
-            <DialogDescription>{t.dialog.mergeDescription}</DialogDescription>
+            <DialogDescription>请仔细核对合并方向与双方单据数量：左侧客户将被删除，右侧客户将被保留。</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             {mergeError ? (
@@ -1873,60 +1947,153 @@ export function Customers() {
                 {mergeError}
               </div>
             ) : null}
-            <div className="grid gap-3 md:grid-cols-2">
-              {selectedCustomers.map((customer) => {
-                const selected = String(customer.id) === mergeTargetId;
-                return (
-                  <button
-                    key={customer.id}
-                    type="button"
-                    className={`rounded-lg border p-4 text-left transition-colors ${
-                      selected ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "hover:border-primary/50 hover:bg-accent/30"
-                    }`}
-                    onClick={() => setMergeTargetId(String(customer.id))}
-                    disabled={merging}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div title={customer.name || t.misc.unknown} className="truncate text-sm font-semibold text-slate-900">{customer.name || t.misc.unknown}</div>
-                        <div className="mt-1 text-xs text-muted-foreground">{customer.code || `客户 #${customer.id}`}</div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground">点击选择「保留为主档」的客户，或点击右侧按钮互换方向</span>
+                {mergeSource && mergeTarget ? (
+                  <Button type="button" variant="outline" size="sm" onClick={swapMergeDirection} disabled={merging}>
+                    <ArrowRightLeft className="mr-1.5 h-3.5 w-3.5" />
+                    互换合并方向
+                  </Button>
+                ) : null}
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                {selectedCustomers.map((customer) => {
+                  const selected = String(customer.id) === mergeTargetId;
+                  return (
+                    <button
+                      key={customer.id}
+                      type="button"
+                      className={`rounded-lg border p-3.5 text-left transition-colors ${
+                        selected
+                          ? "border-emerald-500 bg-emerald-50/50 ring-1 ring-emerald-500/30"
+                          : "border-rose-300 bg-rose-50/40 hover:border-primary/50"
+                      }`}
+                      onClick={() => setMergeTargetId(String(customer.id))}
+                      disabled={merging}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div title={customer.name || t.misc.unknown} className="truncate text-sm font-semibold text-slate-900">{customer.name || t.misc.unknown}</div>
+                          <div className="mt-0.5 text-xs text-muted-foreground">{customer.code || `客户 #${customer.id}`} · {customer.salesperson || t.misc.unknown}</div>
+                        </div>
+                        <Badge variant={selected ? "default" : "destructive"} className="shrink-0">
+                          {selected ? "保留主档" : "合并后删除"}
+                        </Badge>
                       </div>
-                      {selected ? <Check className="h-4 w-4 shrink-0 text-primary" /> : null}
-                    </div>
-                    <div className="mt-3 grid gap-1 text-xs text-muted-foreground">
-                      <div>{t.list.salesperson}：{customer.salesperson || t.misc.unknown}</div>
-                      <div>{t.dialog.serviceOrderCount}：{Number(customer.serviceOrderCount || 0)}</div>
-                      <div className="truncate" title={`${t.list.address}：${customer.address || t.misc.unknown}`}>{t.list.address}：{customer.address || t.misc.unknown}</div>
-                    </div>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+
             {mergeTarget && mergeSource ? (
-              <div className="rounded-lg border bg-slate-50/80 p-4 text-sm">
-                <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-center">
-                  <div className="min-w-0">
-                    <div className="text-xs text-muted-foreground">{t.dialog.mergeSourceCustomer}</div>
-                    <div title={mergeSource.name || t.misc.unknown} className="mt-1 truncate font-semibold text-slate-900">{mergeSource.name || t.misc.unknown}</div>
+              <div className="rounded-lg border bg-slate-50/80 p-4 text-sm space-y-3">
+                {mergePreviewLoading ? (
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <span className="btn-loader btn-loader-sm" aria-hidden="true" />
+                    正在统计双方工单、MR 单与设备数量…
                   </div>
-                  <ArrowRightLeft className="hidden h-4 w-4 text-muted-foreground md:block" />
-                  <div className="min-w-0">
-                    <div className="text-xs text-muted-foreground">{t.dialog.mergeKeepCustomer}</div>
-                    <div title={mergeTarget.name || t.misc.unknown} className="mt-1 truncate font-semibold text-slate-900">{mergeTarget.name || t.misc.unknown}</div>
+                ) : mergePreviewError ? (
+                  <div className="rounded-md border border-red-100 bg-red-50 px-3 py-2 text-xs text-red-600">
+                    {mergePreviewError}
                   </div>
-                </div>
+                ) : mergePreview ? (
+                  <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-stretch">
+                    <div className="rounded-md border border-rose-200 bg-white p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-rose-700">将被删除（并出）</span>
+                        <span className="text-xs text-muted-foreground">{mergePreview.source.code || `#${mergePreview.source.id}`}</span>
+                      </div>
+                      <div title={mergePreview.source.name} className="truncate font-semibold text-slate-900">{mergePreview.source.name}</div>
+                      <div className="grid grid-cols-3 gap-1.5 text-center">
+                        <div className="rounded bg-rose-50/70 px-2 py-1.5">
+                          <div className="text-[11px] text-muted-foreground">工单</div>
+                          <div className="text-sm font-semibold text-slate-900">{mergePreview.source.counts.serviceOrders}</div>
+                        </div>
+                        <div className="rounded bg-rose-50/70 px-2 py-1.5">
+                          <div className="text-[11px] text-muted-foreground">MR 单</div>
+                          <div className="text-sm font-semibold text-slate-900">{mergePreview.source.counts.mrOrders}</div>
+                        </div>
+                        <div className="rounded bg-rose-50/70 px-2 py-1.5">
+                          <div className="text-[11px] text-muted-foreground">设备</div>
+                          <div className="text-sm font-semibold text-slate-900">{mergePreview.source.counts.devices}</div>
+                        </div>
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        巡检计划 {mergePreview.source.counts.inspectionSchedules} · 联系人 {mergePreview.source.counts.contacts}
+                        {Number(mergePreview.source.counts.unlinkedMrOrders || 0) > 0 ? ` · 未挂接同名 MR ${mergePreview.source.counts.unlinkedMrOrders}` : ""}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-center">
+                      <div className="flex flex-col items-center gap-1 text-xs text-muted-foreground">
+                        <ArrowRightLeft className="h-4 w-4 text-slate-500" />
+                        <span>并入</span>
+                      </div>
+                    </div>
+
+                    <div className="rounded-md border border-emerald-200 bg-white p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-emerald-700">将被保留（主档）</span>
+                        <span className="text-xs text-muted-foreground">{mergePreview.target.code || `#${mergePreview.target.id}`}</span>
+                      </div>
+                      <div title={mergePreview.target.name} className="truncate font-semibold text-slate-900">{mergePreview.target.name}</div>
+                      <div className="grid grid-cols-3 gap-1.5 text-center">
+                        <div className="rounded bg-emerald-50/70 px-2 py-1.5">
+                          <div className="text-[11px] text-muted-foreground">工单</div>
+                          <div className="text-sm font-semibold text-slate-900">{mergePreview.target.counts.serviceOrders}</div>
+                        </div>
+                        <div className="rounded bg-emerald-50/70 px-2 py-1.5">
+                          <div className="text-[11px] text-muted-foreground">MR 单</div>
+                          <div className="text-sm font-semibold text-slate-900">{mergePreview.target.counts.mrOrders}</div>
+                        </div>
+                        <div className="rounded bg-emerald-50/70 px-2 py-1.5">
+                          <div className="text-[11px] text-muted-foreground">设备</div>
+                          <div className="text-sm font-semibold text-slate-900">{mergePreview.target.counts.devices}</div>
+                        </div>
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        巡检计划 {mergePreview.target.counts.inspectionSchedules} · 联系人 {mergePreview.target.counts.contacts}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
               </div>
             ) : null}
-            <div className="flex items-start gap-2 rounded-md border border-amber-100 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{t.dialog.mergeWarning}</span>
+
+            <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <span>
+                {mergeSource && mergeTarget
+                  ? `合并不可撤销：「${mergeSource.name || `#${mergeSource.id}`}」将被永久删除，其名称自动记入「${mergeTarget.name || `#${mergeTarget.id}`}」的曾用名，所有工单、MR 单（含历史版本引用）、设备、巡检计划、联系人及销售偏好将全部迁至「${mergeTarget.name || `#${mergeTarget.id}`}」。历史单据保留原提交时的客户名称快照。`
+                  : t.dialog.mergeWarning}
+              </span>
             </div>
+
+            {mergeSource && mergeTarget && mergePreview ? (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-slate-200 bg-white px-3 py-2.5 text-sm">
+                <Checkbox
+                  checked={mergeDirectionConfirmed}
+                  onCheckedChange={(checked) => setMergeDirectionConfirmed(checked === true)}
+                  disabled={merging}
+                  className="mt-0.5"
+                />
+                <span className="leading-5">
+                  我已核对方向：保留「<strong className="text-emerald-700">{mergePreview.target.name}</strong>」，删除「<strong className="text-rose-700">{mergePreview.source.name}</strong>」
+                </span>
+              </label>
+            ) : null}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={closeMergeDialog} disabled={merging}>
               {t.actions.cancel}
             </Button>
-            <Button onClick={confirmMerge} disabled={merging || !mergeTarget || !mergeSource}>
+            <Button
+              variant="destructive"
+              onClick={confirmMerge}
+              disabled={merging || mergePreviewLoading || !mergePreview || !mergeDirectionConfirmed || !mergeTarget || !mergeSource}
+            >
               {merging ? <span className="btn-loader mr-2" aria-hidden="true" /> : <ArrowRightLeft className="mr-2 h-4 w-4" />}
               {merging ? t.actions.merging : t.dialog.mergeConfirm}
             </Button>
@@ -2004,6 +2171,16 @@ export function Customers() {
                           />
                         </div>
                         <div className="mt-1 text-sm text-muted-foreground">{detailTarget.code || t.misc.unknown}</div>
+                        {detailTarget.formerNames?.length ? (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                            <span className="text-muted-foreground">曾用名：</span>
+                            {detailTarget.formerNames.map((alias) => (
+                              <Badge key={alias} variant="outline" className="bg-amber-50/70 text-amber-900 border-amber-200 font-normal">
+                                {alias}
+                              </Badge>
+                            ))}
+                          </div>
+                        ) : null}
                       </div>
                       {(() => {
                         const conf = LEVEL_INDICATOR[lv] || LEVEL_INDICATOR.normal;
@@ -2300,6 +2477,16 @@ export function Customers() {
                     {t.dialog.locate}
                   </Button>
                 </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="cust-former-names">曾用名（选填）</Label>
+                <Input
+                  id="cust-former-names"
+                  value={form.formerNamesText}
+                  onChange={(e) => setForm({ ...form, formerNamesText: e.target.value })}
+                  placeholder="多个曾用名请用顿号或逗号分隔；直接修改客户名时旧名会自动记入"
+                />
               </div>
 
               <div className="space-y-2">

@@ -1,4 +1,4 @@
-const { toSimplified, toTraditional } = require('./chinese')
+const { customerNameKey, toSimplified, toTraditional } = require('./chinese')
 
 let pinyinFn = null
 try {
@@ -65,11 +65,47 @@ function matchesPinyinKeyword(value, keyword) {
   return containsSyllableSequence(haystack, needle)
 }
 
+function parseFormerNames(raw) {
+  let list = []
+  if (Array.isArray(raw)) {
+    list = raw
+  } else if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) list = parsed
+    } catch {
+      list = raw.split(/[\r\n,，;；]+/)
+    }
+  }
+  const seen = new Set()
+  const result = []
+  for (const item of list) {
+    const cleaned = String(item || '').trim()
+    if (!cleaned) continue
+    const key = customerNameKey(cleaned) || cleaned.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    result.push(cleaned)
+  }
+  return result
+}
+
 function customerMatchesTextKeyword(row, keyword) {
   if (!String(keyword || '').trim()) return true
+  const formerNames = parseFormerNames(row.former_names ?? row.formerNames)
+  const keywordKey = customerNameKey(keyword)
+  if (keywordKey) {
+    for (const alias of formerNames) {
+      const aliasKey = customerNameKey(alias)
+      if (aliasKey && (aliasKey.includes(keywordKey) || keywordKey.includes(aliasKey))) {
+        return true
+      }
+    }
+  }
   return [
     row.name,
     row.name_key,
+    ...formerNames,
     row.code,
     row.contact_name,
     row.contact_phone,
@@ -83,8 +119,10 @@ function customerMatchesTextKeyword(row, keyword) {
 
 function customerMatchesPinyinKeyword(row, keyword) {
   if (!String(keyword || '').trim()) return false
+  const formerNames = parseFormerNames(row.former_names ?? row.formerNames)
   return [
     row.name,
+    ...formerNames,
     row.map_poi_name,
     row.contact_name,
   ].some((value) => matchesPinyinKeyword(value, keyword))
@@ -96,6 +134,7 @@ module.exports = {
   containsSyllableSequence,
   matchesTextKeyword,
   matchesPinyinKeyword,
+  parseFormerNames,
   customerMatchesTextKeyword,
   customerMatchesPinyinKeyword,
 }

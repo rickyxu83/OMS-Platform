@@ -14,6 +14,7 @@ router.post('/:id/profile/refresh', requirePermission('customer.edit'), controll
 router.get('/', requirePermission('customer.view', 'order.engineer.own'), controller.list)
 router.post('/', requirePermission('customer.create'), controller.create)
 router.get('/:id/delete-preview', requirePermission('customer.delete'), controller.deletePreview)
+router.get('/:id/merge-preview', requirePermission('customer.merge'), controller.mergePreview)
 router.post('/:id/contacts', requirePermission('customer.edit'), controller.createContact)
 router.put('/:id', requirePermission('customer.edit'), controller.update)
 router.delete('/:id', requirePermission('customer.delete'), controller.remove)

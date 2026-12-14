@@ -123,12 +123,55 @@ function customerNameKey(value) {
     .trim()
 }
 
+// 企业组织形式后缀（按长度降序，避免短后缀抢先截断）
+const CUSTOMER_ORG_SUFFIXES = Object.freeze([
+  '股份有限公司',
+  '有限责任公司',
+  '股份合作公司',
+  '有限合伙企业',
+  '普通合伙企业',
+  '集团有限公司',
+  '合伙企业',
+  '集团公司',
+  '股份公司',
+  '有限公司',
+  '总公司',
+  '分公司',
+  'limited',
+  'coltd',
+  '公司',
+  'corp',
+  'ltd',
+  'inc',
+  'llc',
+])
+
+// 客户核心名称键：在 customerNameKey 基础上迭代剥离末尾组织形式后缀，
+// 用于判定「有限公司 → 股份有限公司」等更名高相似场景（剥离后至少保留 2 个字符避免过短误判）。
+function customerCoreKey(value) {
+  let key = customerNameKey(value)
+  if (!key) return ''
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const suffix of CUSTOMER_ORG_SUFFIXES) {
+      if (key.endsWith(suffix) && key.length - suffix.length >= 2) {
+        key = key.slice(0, key.length - suffix.length)
+        changed = true
+        break
+      }
+    }
+  }
+  return key
+}
+
 module.exports = {
   toTraditional,
   toSimplified,
   toTraditionalDeep,
   toSimplifiedDeep,
   customerNameKey,
+  customerCoreKey,
   searchTextVariants,
   buildLikeSearch,
   buildLikeSearchTerms,
