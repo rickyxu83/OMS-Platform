@@ -187,9 +187,35 @@ function runMiddleware(middleware, req) {
     assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/requests/123', readOnly).allowed, false)
     assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/requests/123/withdraw', readOnly).allowed, false)
     assert.equal(apiTokens.matchApiTokenScope('DELETE', '/api/v1/attendance/requests/123', readOnly).allowed, false)
+    // 设备编辑接入（2026-12-10 补全）
+    const devicesUpdateOnly = ['devices:update']
+    assert.equal(apiTokens.matchApiTokenScope('PUT', '/api/v1/devices/123', devicesUpdateOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('PATCH', '/api/v1/devices/123', devicesUpdateOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('PUT', '/api/v1/devices/123', readOnly).allowed, false)
+    assert.equal(apiTokens.matchApiTokenScope('PATCH', '/api/v1/devices/123', readOnly).allowed, false)
+    // 四项细化 scope（2026-12-10 追加）
+    const attendanceReadOnly = ['attendance:read']
+    const attendanceWithdrawOnly = ['attendance:withdraw']
+    const ordersDeleteDraftOnly = ['orders:delete-draft']
+    const ordersReadSubmittedOnly = ['orders:read-submitted']
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/requests', attendanceReadOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/requests/123', attendanceReadOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/requests/123/withdraw', attendanceWithdrawOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('DELETE', '/api/v1/attendance/requests/123', attendanceWithdrawOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('DELETE', '/api/v1/service-orders/draft/self-report', ordersDeleteDraftOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/service-orders', ordersReadSubmittedOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/service-orders/123', ordersReadSubmittedOnly).allowed, true)
+    assert.equal(apiTokens.matchApiTokenScope('GET', '/api/v1/attendance/requests', readOnly).allowed, false)
+    assert.equal(apiTokens.matchApiTokenScope('POST', '/api/v1/attendance/requests/123/withdraw', readOnly).allowed, false)
+    assert.equal(apiTokens.matchApiTokenScope('DELETE', '/api/v1/service-orders/draft/self-report', readOnly).allowed, false)
     // 签发校验：attendance:create 在 PHASE1 可签发
     assert.ok(apiTokens.PHASE1_ISSUABLE_SCOPES.includes('attendance:create'))
     assert.ok(apiTokens.PHASE1_ISSUABLE_SCOPES.includes('devices:create'))
+    assert.ok(apiTokens.PHASE1_ISSUABLE_SCOPES.includes('devices:update'))
+    assert.ok(apiTokens.PHASE1_ISSUABLE_SCOPES.includes('attendance:read'))
+    assert.ok(apiTokens.PHASE1_ISSUABLE_SCOPES.includes('attendance:withdraw'))
+    assert.ok(apiTokens.PHASE1_ISSUABLE_SCOPES.includes('orders:delete-draft'))
+    assert.ok(apiTokens.PHASE1_ISSUABLE_SCOPES.includes('orders:read-submitted'))
   }
 
   // 4. authenticate 中间件端到端：API 令牌通过 / 草稿令牌提交被 403 / 吊销与过期被 401 / 普通 JWT 零影响

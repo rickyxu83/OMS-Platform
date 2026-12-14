@@ -293,7 +293,7 @@ async function invoke(handler, req) {
     assert.equal(res.body.items.length, 1)
     assert.equal(res.body.items[0].name, 'Muse 填单')
     assert.equal(res.body.items[0].status, 'active')
-    assert.deepEqual(res.body.issuableScopes, ['orders:read', 'orders:draft', 'attendance:create', 'devices:create'])
+    assert.deepEqual(res.body.issuableScopes, ['orders:read', 'orders:draft', 'orders:delete-draft', 'orders:read-submitted', 'attendance:create', 'attendance:read', 'attendance:withdraw', 'devices:create', 'devices:update'])
     assert.equal(res.body.defaults.ttlDays, 90)
   }
 

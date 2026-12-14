@@ -109,8 +109,11 @@ async function main() {
     console.log([
       '用法:',
       '  node oms-device.mjs add-device < payload.json     # 新增设备',
+      '  node oms-device.mjs update-device <id> < payload.json  # 编辑设备（改型号/序列号/名称/备注等）',
       '  node oms-device.mjs find-device --serial <SN>     # 按序列号查重/查询',
-      '  node oms-device.mjs find-model <品牌 型号>        # 按品牌/型号文本查目录',
+      '  node oms-device.mjs find-model <品牌 型号>        # 按品牌/型号文本查目录（精确命中直接用，近似返回最接近候选）',
+      '  node oms-device.mjs update                          # 更新技能包',
+      '  node oms-device.mjs update --rollback               # 回滚到最近一份备份',
     ].join('\n'))
     return
   }
@@ -135,6 +138,17 @@ async function main() {
     if (!raw) throw new Error('请通过 stdin 传入设备 JSON')
     const payload = JSON.parse(raw)
     const data = await apiRequest('POST', '/api/v1/devices', payload)
+    console.log(JSON.stringify(data, null, 2))
+    return
+  }
+
+  if (cmd === 'update-device') {
+    const id = String(rest[0] || '').trim()
+    if (!id) throw new Error('用法：node oms-device.mjs update-device <id> < payload.json')
+    const raw = await readStdin()
+    if (!raw) throw new Error('请通过 stdin 传入设备 JSON')
+    const payload = JSON.parse(raw)
+    const data = await apiRequest('PUT', `/api/v1/devices/${encodeURIComponent(id)}`, payload)
     console.log(JSON.stringify(data, null, 2))
     return
   }

@@ -2,26 +2,44 @@ const API_TOKEN_SCOPES = Object.freeze({
   ORDERS_READ: 'orders:read',
   ORDERS_DRAFT: 'orders:draft',
   ORDERS_SUBMIT: 'orders:submit',
+  ORDERS_DELETE_DRAFT: 'orders:delete-draft',
+  ORDERS_READ_SUBMITTED: 'orders:read-submitted',
   ATTENDANCE_CREATE: 'attendance:create',
+  ATTENDANCE_READ: 'attendance:read',
+  ATTENDANCE_WITHDRAW: 'attendance:withdraw',
   DEVICES_CREATE: 'devices:create',
+  DEVICES_UPDATE: 'devices:update',
 })
 
 const ALL_API_TOKEN_SCOPES = Object.freeze([
   API_TOKEN_SCOPES.ORDERS_READ,
   API_TOKEN_SCOPES.ORDERS_DRAFT,
   API_TOKEN_SCOPES.ORDERS_SUBMIT,
+  API_TOKEN_SCOPES.ORDERS_DELETE_DRAFT,
+  API_TOKEN_SCOPES.ORDERS_READ_SUBMITTED,
   API_TOKEN_SCOPES.ATTENDANCE_CREATE,
+  API_TOKEN_SCOPES.ATTENDANCE_READ,
+  API_TOKEN_SCOPES.ATTENDANCE_WITHDRAW,
   API_TOKEN_SCOPES.DEVICES_CREATE,
+  API_TOKEN_SCOPES.DEVICES_UPDATE,
 ])
 
 // 第一期仅开放只读与草稿两档；orders:submit 预留在三档体系中，第二期按需解禁签发；
 // attendance:create 为假勤「一句话请假」接入（2026-12-07 佬拍板），放行自助签发；
-// devices:create 为设备新增接入（2026-12-10 佬拍板），放行自助签发
+// devices:create 为设备新增接入（2026-12-10 佬拍板），放行自助签发；
+// devices:update 为设备编辑接入（2026-12-10 佬拍板），放行自助签发；
+// 四项细化 scope（2026-12-10 佬拍板追加）：attendance:read（查自己申请）、attendance:withdraw（撤回/删除未审批申请）、
+// orders:delete-draft（删自己草稿）、orders:read-submitted（查自己已提交工单），放行自助签发
 const PHASE1_ISSUABLE_SCOPES = Object.freeze([
   API_TOKEN_SCOPES.ORDERS_READ,
   API_TOKEN_SCOPES.ORDERS_DRAFT,
+  API_TOKEN_SCOPES.ORDERS_DELETE_DRAFT,
+  API_TOKEN_SCOPES.ORDERS_READ_SUBMITTED,
   API_TOKEN_SCOPES.ATTENDANCE_CREATE,
+  API_TOKEN_SCOPES.ATTENDANCE_READ,
+  API_TOKEN_SCOPES.ATTENDANCE_WITHDRAW,
   API_TOKEN_SCOPES.DEVICES_CREATE,
+  API_TOKEN_SCOPES.DEVICES_UPDATE,
 ])
 
 const ALL_SCOPE_SET = new Set(ALL_API_TOKEN_SCOPES)
@@ -53,12 +71,12 @@ const API_SCOPE_RULES = Object.freeze([
   {
     method: 'GET',
     pattern: /^\/api\/v1\/service-orders$/,
-    anyOf: [API_TOKEN_SCOPES.ORDERS_READ],
+    anyOf: [API_TOKEN_SCOPES.ORDERS_READ, API_TOKEN_SCOPES.ORDERS_READ_SUBMITTED],
   },
   {
     method: 'GET',
     pattern: /^\/api\/v1\/service-orders\/\d+$/,
-    anyOf: [API_TOKEN_SCOPES.ORDERS_READ],
+    anyOf: [API_TOKEN_SCOPES.ORDERS_READ, API_TOKEN_SCOPES.ORDERS_READ_SUBMITTED],
   },
   {
     method: 'GET',
@@ -83,7 +101,7 @@ const API_SCOPE_RULES = Object.freeze([
   {
     method: 'DELETE',
     pattern: /^\/api\/v1\/service-orders\/draft\/self-report$/,
-    anyOf: [API_TOKEN_SCOPES.ORDERS_DRAFT],
+    anyOf: [API_TOKEN_SCOPES.ORDERS_DRAFT, API_TOKEN_SCOPES.ORDERS_DELETE_DRAFT],
   },
   {
     method: 'POST',
@@ -126,22 +144,38 @@ const API_SCOPE_RULES = Object.freeze([
   {
     method: 'GET',
     pattern: /^\/api\/v1\/attendance\/requests$/,
-    anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE],
+    anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE, API_TOKEN_SCOPES.ATTENDANCE_READ],
   },
   {
     method: 'GET',
     pattern: /^\/api\/v1\/attendance\/requests\/\d+$/,
-    anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE],
+    anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE, API_TOKEN_SCOPES.ATTENDANCE_READ],
   },
   {
     method: 'POST',
     pattern: /^\/api\/v1\/attendance\/requests\/\d+\/withdraw$/,
-    anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE],
+    anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE, API_TOKEN_SCOPES.ATTENDANCE_WITHDRAW],
   },
   {
     method: 'DELETE',
     pattern: /^\/api\/v1\/attendance\/requests\/\d+$/,
-    anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE],
+    anyOf: [API_TOKEN_SCOPES.ATTENDANCE_CREATE, API_TOKEN_SCOPES.ATTENDANCE_WITHDRAW],
+  },
+  // 工单细化 scope（2026-12-10 佬拍板追加）：删自己草稿（orders:delete-draft）、查自己已提交工单（orders:read-submitted）
+  {
+    method: 'DELETE',
+    pattern: /^\/api\/v1\/service-orders\/draft\/self-report$/,
+    anyOf: [API_TOKEN_SCOPES.ORDERS_DELETE_DRAFT],
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/v1\/service-orders$/,
+    anyOf: [API_TOKEN_SCOPES.ORDERS_READ, API_TOKEN_SCOPES.ORDERS_READ_SUBMITTED],
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/v1\/service-orders\/\d+$/,
+    anyOf: [API_TOKEN_SCOPES.ORDERS_READ, API_TOKEN_SCOPES.ORDERS_READ_SUBMITTED],
   },
   // 技能包分发只读端点（2026-12-10 佬拍板）：任一有效令牌可读，不新增 scope
   {
@@ -174,6 +208,17 @@ const API_SCOPE_RULES = Object.freeze([
     method: 'GET',
     pattern: /^\/api\/v1\/device-model-catalog\/suggestions$/,
     anyOf: [API_TOKEN_SCOPES.DEVICES_CREATE],
+  },
+  // 设备编辑接入（2026-12-10 佬拍板）：改型号/序列号/名称/备注等网页端可改字段，沿用型号规范化逻辑
+  {
+    method: 'PUT',
+    pattern: /^\/api\/v1\/devices\/\d+$/,
+    anyOf: [API_TOKEN_SCOPES.DEVICES_UPDATE],
+  },
+  {
+    method: 'PATCH',
+    pattern: /^\/api\/v1\/devices\/\d+$/,
+    anyOf: [API_TOKEN_SCOPES.DEVICES_UPDATE],
   },
 ])
 
