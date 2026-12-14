@@ -74,6 +74,8 @@ const {
   isInternalVendor,
 } = require('../domain')
 const { resolveSubmissionCustomer } = require('../customer-resolution')
+const { ensureCustomerColumns, parseFormerNames } = require('../../customers')
+const { customerNameKey } = require('../../../utils/chinese')
 const {
   salesWithAssistant,
   assertAssistantMapping,
@@ -395,7 +397,11 @@ async function loadDetail(id, user) {
   })
   // 采购环节属于审批后的生命周期数据：始终以 mr_orders 实时值为准，不被冻结快照覆盖
   // 合同编号同理：有合同但签核时暂无编号的单，由助理在签核通过后补填
+  // 客户外键引用（customerId/customerCode/customerContactId）同理：客户合并后实时表已迁至存活客户，不被冻结快照里的已删旧 ID 覆盖
   const purchaseLive = {
+    customerId: order.customerId ?? displayed.customerId ?? null,
+    customerCode: order.customerCode ?? displayed.customerCode ?? null,
+    customerContactId: order.customerContactId ?? displayed.customerContactId ?? null,
     contractNo: order.contractNo ?? null,
     purchaseStatus: order.purchaseStatus ?? null,
     purchaseAssigneeUserId: order.purchaseAssigneeUserId ?? null,
@@ -614,7 +620,7 @@ async function list(req, res) {
   const q = String(req.query.q || '').trim()
   if (q) {
     where.push(`(
-      o.customer_name LIKE :q OR o.ctrl_no LIKE :q OR c.code LIKE :q
+      o.customer_name LIKE :q OR c.name LIKE :q OR o.ctrl_no LIKE :q OR c.code LIKE :q
       OR o.customer_po LIKE :q OR o.remark LIKE :q
       OR EXISTS (
         SELECT 1 FROM mr_items i
@@ -899,13 +905,15 @@ async function recordSalesUsage(connection, order, items = []) {
 
 async function submit(req, res) {
   await ensureTables()
+  await ensureCustomerColumns()
   const assistantIds = await assistantIdsFor(req.user)
+  const customerResolution = req.body?.customerResolution || null
   await transaction(async (connection) => {
     const locked = await loadLockedOrder(connection, req.params.id)
     if (!canEdit(locked, req.user, assistantIds)) throw forbidden('当前状态或身份不允许提交该 MR 申请')
     if (locked.status === 'in_review') throw badRequest('请先保存修改，再通过助理会签推进流程')
     const detailValue = await loadCalculatedOrder(connection, locked)
-    await resolveSubmissionCustomer(connection, detailValue, req.user)
+    await resolveSubmissionCustomer(connection, detailValue, req.user, customerResolution)
     const errors = validateSubmission(detailValue, detailValue.items)
     // spec 019：选了「有合同」则必须有合约附件（未盖章 contract 或已盖章 contract_signed 均可——
     // 撤回重提场景可能只剩盖章件，未盖章件在助理上传盖章件时已自动删除）
@@ -2497,10 +2505,23 @@ async function importQuotation(req, res) {
   const sourceIndex = merged.salesSourceIndex
   const primarySheet = sourceIndex >= 0 ? sources[sourceIndex]?.sheets[0] : null
   const customerName = String(primarySheet?.customer || '').replace(/^客户名称[：:]?\s*/i, '').trim()
-  const matchedCustomer = customerName ? (await query(
-    'SELECT id, code, name FROM customers WHERE name = :customer OR code = :customer LIMIT 1',
-    { customer: customerName },
-  ))[0] : null
+  await ensureCustomerColumns()
+  let matchedCustomer = null
+  if (customerName) {
+    const targetNameKey = customerNameKey(customerName)
+    matchedCustomer = (await query(
+      'SELECT id, code, name FROM customers WHERE name = :customer OR code = :customer OR name_key = :nameKey LIMIT 1',
+      { customer: customerName, nameKey: targetNameKey },
+    ))[0] || null
+    if (!matchedCustomer && targetNameKey) {
+      const aliasCandidates = await query(
+        'SELECT id, code, name, former_names FROM customers WHERE former_names IS NOT NULL',
+      )
+      matchedCustomer = aliasCandidates.find((row) => (
+        parseFormerNames(row.former_names).some((alias) => customerNameKey(alias) === targetNameKey)
+      )) || null
+    }
+  }
   const matchedContacts = matchedCustomer ? await query(
     'SELECT id, customer_id, name, phone, email FROM customer_contacts WHERE customer_id = :customerId ORDER BY use_count DESC, last_used_at DESC, id DESC',
     { customerId: matchedCustomer.id },

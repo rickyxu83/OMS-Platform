@@ -200,6 +200,7 @@ export interface CustomerOption {
   id: string | number
   code?: string
   name?: string
+  formerNames?: string[]
   contactName?: string
   contactPhone?: string
   address?: string
@@ -210,6 +211,23 @@ export interface CustomerOption {
   sortInitial?: string
   sortKey?: string
 }
+
+export interface CustomerRenameCandidate {
+  id: number
+  name: string
+  code?: string | null
+  salesperson?: string | null
+  address?: string | null
+  formerNames?: string[]
+  serviceOrderCount: number
+  mrOrderCount: number
+  deviceCount: number
+  matchReason?: string
+}
+
+export type CustomerResolutionPayload =
+  | { action: 'rename'; targetCustomerId: number }
+  | { action: 'create_new' }
 
 export interface UserOption {
   id: string | number

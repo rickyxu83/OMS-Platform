@@ -5,6 +5,7 @@ const { badRequest, notFound } = require('../../utils/http-error')
 const { normalizePhoneNumber } = require('../../utils/phone')
 const { ROLE_GROUPS } = require('../../permissions/roles')
 const { buildSalesCustomerScope } = require('../../permissions/sales-scope')
+const { ensureCustomerColumns } = require('../customers')
 const { INTERNAL_CUSTOMER_NAME, INTERNAL_CUSTOMER_NAME_KEY } = require('../customers/internal')
 const { customerMatchesTextKeyword, customerMatchesPinyinKeyword } = require('../../utils/pinyin-search')
 
@@ -370,9 +371,10 @@ function buildDraftDeepLink(req, { mode, draftKey }) {
 }
 
 async function searchCustomersForCompose(user, keyword) {
+  await ensureCustomerColumns()
   const salesScope = buildSalesCustomerScope(user, 'c')
   const rows = await query(
-    `SELECT c.id, c.name, c.name_key, c.code, c.address, c.contact_name, c.contact_phone, c.salesperson,
+    `SELECT c.id, c.name, c.name_key, c.former_names, c.code, c.address, c.contact_name, c.contact_phone, c.salesperson,
             c.latitude, c.longitude, c.map_provider, c.map_poi_id, c.map_poi_name, c.map_address, c.remark,
             COALESCE(soc.service_order_count, 0) AS service_order_count,
             COALESCE(es.engineer_order_count, 0) AS engineer_order_count,

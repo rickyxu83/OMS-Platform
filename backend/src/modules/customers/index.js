@@ -1,3 +1,17 @@
-const { nextCustomerCode } = require('./controller')
+const {
+  nextCustomerCode,
+  ensureCustomerColumns,
+  parseFormerNames,
+  normalizeFormerNames,
+  appendFormerNames,
+  formerNamesJson,
+} = require('./controller')
 
-module.exports = { nextCustomerCode }
+module.exports = {
+  nextCustomerCode,
+  ensureCustomerColumns,
+  parseFormerNames,
+  normalizeFormerNames,
+  appendFormerNames,
+  formerNamesJson,
+}

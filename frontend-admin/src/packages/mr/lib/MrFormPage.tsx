@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, BellRing, CopyPlus, Download, Eye, File, FileDown, FileSpreadsheet, FileText, ImageIcon, Loader2, MoreHorizontal, Paperclip, Pencil, Plus, Save, Search, Send, ShieldCheck, Trash2, Undo2, Upload, X, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { SHOW_MR_QUOTE_V2 } from '@/lib/feature-flags'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DatePicker } from '@/components/ui/date-picker'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -37,7 +38,7 @@ import {
   decideVoidMr,
   withdrawMr,
 } from '../client'
-import type { CustomerOption, MrConstants, MrItem, MrOrder, QuotationFile, QuotationImportResult, SalesPreferences, ScheduleEntry, UserOption, VendorOption } from '../types'
+import type { CustomerOption, CustomerRenameCandidate, CustomerResolutionPayload, MrConstants, MrItem, MrOrder, QuotationFile, QuotationImportResult, SalesPreferences, ScheduleEntry, UserOption, VendorOption } from '../types'
 import { resolveApiBase } from '@/services/api'
 import { ApprovalPanel } from './ApprovalPanel'
 import { MrContractNoCard } from './MrContractNoCard'
@@ -425,6 +426,8 @@ const [pdfPreview, setPdfPreview] = useState<{ file: QuotationFile; data: Uint8A
   const [decision, setDecision] = useState<Decision>(null)
   const [reason, setReason] = useState('')
   const [rejectTarget, setRejectTarget] = useState<'sales' | 'assistant'>('sales')
+  const [renameConfirm, setRenameConfirm] = useState<{ inputName: string; candidates: CustomerRenameCandidate[] } | null>(null)
+  const [renameTargetId, setRenameTargetId] = useState<number | null>(null)
   const [editing, setEditing] = useState(false)
   const [reassignOpen, setReassignOpen] = useState(false)
   const [reassignSalesId, setReassignSalesId] = useState('')
@@ -504,7 +507,9 @@ const [pdfPreview, setPdfPreview] = useState<{ file: QuotationFile; data: Uint8A
         getMrConstants(),
         canLoadReferences ? loadMrReferences(langRef.current) : Promise.resolve({ customers: [], salespeople: [], vendors: [], salesPreferences: { customers: [], vendors: [] } }),
       ])
-      const customer = canLoadReferences && order.customerId ? await loadCustomer(order.customerId) : null
+      const customer = canLoadReferences && order.customerId
+        ? await loadCustomer(order.customerId).catch(() => null)
+        : null
       const customerContacts = customer?.contacts || []
       const defaultContact = (order.customerContactId ? customerContacts.find((item) => String(item.id) === String(order.customerContactId)) : undefined)
         || contactByName(customerContacts, order.contactName || order.purchaser || order.recipient || customer?.contactName)
@@ -918,18 +923,51 @@ const [pdfPreview, setPdfPreview] = useState<{ file: QuotationFile; data: Uint8A
     }
   }
 
-  const submit = async () => {
+  const submit = async (customerResolution?: CustomerResolutionPayload) => {
     if (!id || !calculated) return
+    const resolution = customerResolution && typeof customerResolution === 'object' && 'action' in customerResolution
+      ? customerResolution
+      : undefined
     setBusy(true)
     setError('')
     setErrors([])
     try {
       if (dirty) await updateMr(id, calculated)
-      const submitted = await submitMr(id)
+      const submitted = await submitMr(id, resolution ? { customerResolution: resolution } : undefined)
+      setRenameConfirm(null)
+      setRenameTargetId(null)
       setForm(submitted)
       setDirty(false)
-      toast.success('已提交签核流程')
+      if (resolution?.action === 'rename') {
+        if (hasPermission('customer.view')) {
+          loadMrReferences(langRef.current).then((refs) => {
+            setCustomers(refs.customers)
+            setSalesPrefs(refs.salesPreferences || { customers: [], vendors: [] })
+          }).catch(() => {})
+        }
+        toast.success(`已将老客户更名为「${submitted.customerName || calculated.customerName}」并提交签核流程`)
+      } else if (resolution?.action === 'create_new') {
+        if (hasPermission('customer.view')) {
+          loadMrReferences(langRef.current).then((refs) => {
+            setCustomers(refs.customers)
+            setSalesPrefs(refs.salesPreferences || { customers: [], vendors: [] })
+          }).catch(() => {})
+        }
+        toast.success(`已新建客户「${submitted.customerName || calculated.customerName}」并提交签核流程`)
+      } else {
+        toast.success('已提交签核流程')
+      }
     } catch (err) {
+      const apiErr = err as Error & { status?: number; details?: { code?: string; inputName?: string; candidates?: CustomerRenameCandidate[] } }
+      if (apiErr.status === 409 && apiErr.details?.code === 'CUSTOMER_RENAME_CONFIRM_REQUIRED' && Array.isArray(apiErr.details.candidates) && apiErr.details.candidates.length) {
+        setDirty(false)
+        setRenameConfirm({
+          inputName: apiErr.details.inputName || calculated.customerName || '',
+          candidates: apiErr.details.candidates,
+        })
+        setRenameTargetId(apiErr.details.candidates[0].id)
+        return
+      }
       setError((err as Error).message || '提交失败')
       setErrors(validationDetails(err))
     } finally {
@@ -2051,6 +2089,81 @@ const allowedPricingModes = constants.pricingModes.filter((mode) => activeCompan
             <SelectContent>{salespeople.map((sales) => <SelectItem key={sales.id} value={String(sales.id)}>{sales.realName || sales.username}</SelectItem>)}</SelectContent>
           </Select>
           <DialogFooter><Button variant="outline" onClick={() => setReassignOpen(false)}>取消</Button><Button disabled={busy || !reassignSalesId || Number(reassignSalesId) === Number(calculated.salesOwnerId)} onClick={() => void confirmReassign()}>确认变更</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(renameConfirm)} onOpenChange={(open) => { if (!open && !busy) { setRenameConfirm(null); setRenameTargetId(null) } }}>
+        <DialogContent className="sm:max-w-[600px]">
+          <DialogHeader>
+            <DialogTitle>是老客户更名，还是新客户？</DialogTitle>
+            <DialogDescription>
+              你填写的客户名称「<span className="font-semibold text-foreground">{renameConfirm?.inputName}</span>」与系统中已有客户高度相似。为避免误建重复档案，请确认操作方式：
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <div className="space-y-2">
+              {(renameConfirm?.candidates || []).map((candidate) => {
+                const selected = renameTargetId === candidate.id
+                return (
+                  <button
+                    key={candidate.id}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setRenameTargetId(candidate.id)}
+                    className={`w-full rounded-lg border p-3 text-left transition-colors ${
+                      selected
+                        ? 'border-primary bg-primary/5 ring-1 ring-primary/25'
+                        : 'border-border bg-background hover:border-primary/40 hover:bg-muted/30'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-sm text-foreground">{candidate.name}</div>
+                        <div className="mt-0.5 text-xs text-muted-foreground">
+                          {[candidate.code || `客户 #${candidate.id}`, candidate.salesperson ? `业务：${candidate.salesperson}` : '', candidate.matchReason].filter(Boolean).join(' · ')}
+                        </div>
+                      </div>
+                      <Badge variant={selected ? 'default' : 'outline'} className="shrink-0">
+                        {selected ? '已选为更名对象' : '选择'}
+                      </Badge>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
+                      <span className="rounded bg-muted px-2 py-0.5">工单 {candidate.serviceOrderCount}</span>
+                      <span className="rounded bg-muted px-2 py-0.5">MR 单 {candidate.mrOrderCount}</span>
+                      <span className="rounded bg-muted px-2 py-0.5">设备 {candidate.deviceCount}</span>
+                      {candidate.formerNames?.length ? (
+                        <span className="rounded bg-amber-50 px-2 py-0.5 text-amber-800">曾用名：{candidate.formerNames.join('、')}</span>
+                      ) : null}
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+            <div className="space-y-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-700">
+              <div><strong className="text-slate-900">选「老客户更名」（推荐）：</strong>直接把上面选中的老客户档案改名为「{renameConfirm?.inputName}」，客户 ID 与全部设备/工单/MR 归属不变，旧名自动记入曾用名；历史 MR 单与工单保留原名快照不变。</div>
+              <div><strong className="text-slate-900">选「新建客户」：</strong>老客户保持不动，按「{renameConfirm?.inputName}」新建一条独立客户档案。</div>
+            </div>
+          </div>
+          <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+            <Button variant="outline" disabled={busy} onClick={() => { setRenameConfirm(null); setRenameTargetId(null) }}>
+              取消
+            </Button>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row">
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => void submit({ action: 'create_new' })}
+              >
+                是新客户，建档并提交
+              </Button>
+              <Button
+                disabled={busy || !renameTargetId}
+                onClick={() => { if (renameTargetId) void submit({ action: 'rename', targetCustomerId: renameTargetId }) }}
+              >
+                是老客户更名并提交
+              </Button>
+            </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
