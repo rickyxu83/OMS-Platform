@@ -1,6 +1,6 @@
 ---
 name: oms-service-order
-version: 1.2.1
+version: 1.2.2
 description: 通过自然口述或上下文排错记录，帮工程师在 OMS（运维智管）自动整理并保存工单草稿（支持全模式现场/远程/内勤、全模块巡检/技术处理/安装/备件更换/方案资料、语音同音字客户识别、四段时间推算、反推简短工单标题、自动带出常用联系人与可复用客户签名，并返回网页一键审单直达链接）。适用于 Muse 及任意支持 Skill / HTTP 调用的 AI Agent。
 ---
 
@@ -507,10 +507,10 @@ node scripts/oms-draft.mjs delete-draft "<draftKey>"
 
 ---
 
-## 十、设备新增（令牌 `devices:create`，拍照识别 → 核对 → 入库）
+## 十、设备新增与编辑（令牌 `devices:create` / `devices:update`，拍照识别 → 核对 → 入库/修改）
 
-> 前置：令牌需带 **`devices:create`** scope（在「我的设置 → API 令牌」勾选「新增设备」签发）。环境变量沿用 `OMS_BASE_URL` / `OMS_API_TOKEN` / `OMS_ADMIN_BASE_PATH`。
-> **jian 定的流程口径：识别 → 列字段给 jian 核对（含设备属于哪个客户）→ 他点头才调 add-device，绝不凭照片直接入库。**
+> 前置：令牌需带 **`devices:create`** scope（新增）或 **`devices:update`** scope（编辑），在「我的设置 → API 令牌」勾选签发。环境变量沿用 `OMS_BASE_URL` / `OMS_API_TOKEN` / `OMS_ADMIN_BASE_PATH`。
+> **jian 定的流程口径：识别 → 列字段给 jian 核对（含设备属于哪个客户）→ 他点头才调 add-device/update-device，绝不凭照片直接入库。**
 
 ### 10.1 端点契约
 
@@ -523,7 +523,7 @@ node scripts/oms-draft.mjs delete-draft "<draftKey>"
 | `serialNo` | 是 | 序列号（归一化比对：大小写/分隔符/全角差异） |
 | `name` / `pn` / `mrNo` / `remark` / `maintenanceType` / `maintenancePartyId` / `maintenanceStart` / `maintenanceEnd` / `location` | 否 | 其余可选字段 |
 
-返回：`{"id": 500, "modelNormalization": ..., "message": "..."}`（命中 catalog 时含归一化结果；未命中含 `modelNormalizationJob` 后台任务）。
+**编辑设备** `PUT /api/v1/devices/:id`（2026-12-10 佬拍板，令牌 `devices:update`）：改型号/序列号/名称/备注等网页端可改字段，沿用型号规范化逻辑（命中 catalog 归一化、未命中后台任务）。只能改令牌所属用户权限范围内的设备；**删除设备仍不给令牌**。
 
 **查重/查询** `GET /api/v1/devices?keyword=<SN>`（按序列号/型号/客户名模糊查）。
 
@@ -537,7 +537,7 @@ node scripts/oms-draft.mjs delete-draft "<draftKey>"
 | `SN <序列号> 已存在，当前属于设备 #<id>（<客户名>），关联工单：<工单号列表>` | L1 全局精确去重命中（序列号重复） |
 | `检测到 N 台疑似重复设备，请核对后确认` | L2 同客户疑似重复（SN 宽松相似 + 型号相似），`force=1` 可跳过软拦截 |
 | `客户不存在或无权使用` | customerId 无效或无权限 |
-| `API 令牌缺少所需权限范围：devices:create` | 令牌无设备 scope |
+| `API 令牌缺少所需权限范围：devices:create` / `devices:update` | 令牌无对应设备 scope |
 
 ### 10.3 型号 catalog 匹配（jian 2026-12-10 定）
 
@@ -548,16 +548,37 @@ node scripts/oms-draft.mjs delete-draft "<draftKey>"
 ### 10.4 CLI（scripts/oms-device.mjs）
 
 ```bash
-# 按品牌/型号文本查目录（精确命中直接用，近似返回最接近候选）
-OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-device.mjs find-model Fortinet FG-81F
-# → {"match":"exact","item":{"canonicalModel":"Fortinet FortiGate 81F","partNumber":"FortiGate-81F"},...}
+# 新增设备
+OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-device.mjs add-device <<<'{"customerId":1,"model":"Fortinet FortiGate 81F","serialNo":"FG81F-TEST-001"}'
+
+# 编辑设备（改型号/序列号/名称/备注等，PUT）
+OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-device.mjs update-device 42 <<<'{"model":"Fortinet FortiGate 81F","serialNo":"FG81F-TEST-001"}'
 
 # 按序列号查重/查询
 OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-device.mjs find-device --serial FG81F-TEST-001
 
-# 新增设备
-OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-device.mjs add-device <<<'{"customerId":1,"model":"Fortinet FortiGate 81F","serialNo":"FG81F-TEST-001","name":"测试设备"}'
-# → {"id":500,...}
+# 按品牌/型号文本查目录（精确命中直接用，近似返回最接近候选）
+OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-device.mjs find-model Fortinet FG-81F
 ```
+
+---
+
+## 十一、细化权限 scope（2026-12-10 佬拍板追加，与 devices:update 同一批）
+
+> 命名与现有风格一致，「我的设置 → API 令牌」可勾选签发。明确不做：新增/编辑客户、提交工单、审批假勤、删除设备/客户、签发/吊销令牌、改账号设置。
+
+### 11.1 四项细化 scope
+
+| scope | 说明 | 放行端点 |
+|---|---|---|
+| `attendance:read` | 查自己的假勤申请状态（只读，仅本人申请） | `GET /attendance/requests`、`GET /attendance/requests/:id` |
+| `attendance:withdraw` | 撤回/删除自己未审批的假勤申请（仅本人、仅未审批状态，已审批/已驳回不可动） | `POST /attendance/requests/:id/withdraw`、`DELETE /attendance/requests/:id` |
+| `orders:delete-draft` | 删除自己保存的工单草稿（仅本人草稿） | `DELETE /service-orders/draft/self-report` |
+| `orders:read-submitted` | 查自己已提交工单的状态（只读，仅本人） | `GET /service-orders`、`GET /service-orders/:id` |
+
+### 11.2 CLI 影响
+
+- `oms-attendance.mjs`：`my-requests` / `request <id>` 用 `attendance:read`；`withdraw <id>` / `delete-request <id>` 用 `attendance:withdraw`
+- `oms-draft.mjs`：`delete-draft <draftKey>` 用 `orders:delete-draft`；`list-drafts` / 查工单状态用 `orders:read-submitted`
 
 ---
