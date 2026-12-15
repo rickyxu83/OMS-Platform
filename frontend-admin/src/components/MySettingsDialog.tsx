@@ -150,6 +150,7 @@ export function MySettingsDialog({
     createdAt: string;
   } | null>(null);
   const [deviceAuthPreset, setDeviceAuthPreset] = useState<'readonly' | 'edit' | 'full'>('edit');
+  const [deviceAuthTtlDays, setDeviceAuthTtlDays] = useState("90");
   const [deviceAuthBusy, setDeviceAuthBusy] = useState(false);
 
   async function loadDeviceAuthInfo(codeOverride?: string) {
@@ -172,10 +173,17 @@ export function MySettingsDialog({
     if (!code) { toast.error("请输入短码"); return; }
     setDeviceAuthBusy(true);
     try {
-      await api.post("/device-auth/approve", { userCode: code, action, preset: deviceAuthPreset });
+      const ttlDays = deviceAuthTtlDays === "never" ? "never" : (Number(deviceAuthTtlDays) || 90);
+      await api.post("/device-auth/approve", {
+        userCode: code,
+        action,
+        preset: deviceAuthPreset,
+        ...(action === "approve" ? { ttlDays } : {}),
+      });
       toast.success(action === 'approve' ? "已批准授权，AI 工具即将自动完成配置" : "已拒绝授权请求");
       setDeviceAuthInfo(null);
       setDeviceAuthCode("");
+      setDeviceAuthTtlDays("90");
       if (action === "approve") {
         await reloadApiTokens();
       }
@@ -1274,30 +1282,53 @@ export function MySettingsDialog({
                       </dl>
 
                       {deviceAuthInfo.status === "pending" ? (
-                        <div className="mt-2.5 flex flex-col gap-2.5 border-t border-sky-200/70 pt-2.5 sm:flex-row sm:items-center sm:justify-between">
-                          <div className="flex flex-wrap items-center gap-3">
-                            <span className="text-xs font-medium text-slate-700">令牌档位：</span>
-                            {(["readonly", "edit", "full"] as const).map((preset) => (
-                              <label key={preset} className="flex min-h-8 cursor-pointer items-center gap-1.5 text-xs text-slate-800">
-                                <input
-                                  type="radio"
-                                  name="device-auth-preset"
-                                  className="h-3.5 w-3.5 accent-primary"
-                                  checked={deviceAuthPreset === preset}
-                                  onChange={() => setDeviceAuthPreset(preset)}
-                                />
-                                <span>{API_TOKEN_PRESETS[preset].label}</span>
-                              </label>
-                            ))}
+                        <div className="mt-2.5 space-y-2 border-t border-sky-200/70 pt-2.5">
+                          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                              <div className="flex flex-wrap items-center gap-2.5">
+                                <span className="text-xs font-medium text-slate-700">令牌档位：</span>
+                                {(["readonly", "edit", "full"] as const).map((preset) => (
+                                  <label key={preset} className="flex min-h-8 cursor-pointer items-center gap-1.5 text-xs text-slate-800">
+                                    <input
+                                      type="radio"
+                                      name="device-auth-preset"
+                                      className="h-3.5 w-3.5 accent-primary"
+                                      checked={deviceAuthPreset === preset}
+                                      onChange={() => setDeviceAuthPreset(preset)}
+                                    />
+                                    <span>{API_TOKEN_PRESETS[preset].label}</span>
+                                  </label>
+                                ))}
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <Label htmlFor="device-auth-ttl" className="shrink-0 text-xs font-medium text-slate-700">有效期：</Label>
+                                <Select value={deviceAuthTtlDays} onValueChange={setDeviceAuthTtlDays}>
+                                  <SelectTrigger id="device-auth-ttl" className="h-8 w-[140px] bg-white text-xs">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="30">30 天</SelectItem>
+                                    <SelectItem value="90">90 天（默认）</SelectItem>
+                                    <SelectItem value="365">365 天</SelectItem>
+                                    <SelectItem value="never">长期（永不过期）</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <Button size="sm" className="h-9 flex-1 sm:flex-none" onClick={() => approveDeviceAuth("approve")} disabled={deviceAuthBusy}>
+                                批准授权
+                              </Button>
+                              <Button size="sm" variant="outline" className="h-9 flex-1 bg-white sm:flex-none" onClick={() => approveDeviceAuth("reject")} disabled={deviceAuthBusy}>
+                                拒绝
+                              </Button>
+                            </div>
                           </div>
-                          <div className="flex shrink-0 items-center gap-2">
-                            <Button size="sm" className="h-9 flex-1 sm:flex-none" onClick={() => approveDeviceAuth("approve")} disabled={deviceAuthBusy}>
-                              批准授权
-                            </Button>
-                            <Button size="sm" variant="outline" className="h-9 flex-1 bg-white sm:flex-none" onClick={() => approveDeviceAuth("reject")} disabled={deviceAuthBusy}>
-                              拒绝
-                            </Button>
-                          </div>
+                          {deviceAuthTtlDays === "never" ? (
+                            <p className="text-[11px] text-amber-800">
+                              提示：「长期」令牌不会自动过期，仅建议在受信任设备使用，后续可随时在下方列表一键吊销。
+                            </p>
+                          ) : null}
                         </div>
                       ) : (
                         <p className="mt-2 border-t border-sky-200/70 pt-2 text-xs text-muted-foreground">
@@ -1339,7 +1370,7 @@ export function MySettingsDialog({
                           <SelectItem value="90">90 天（推荐）</SelectItem>
                           <SelectItem value="180">180 天</SelectItem>
                           <SelectItem value="365">365 天</SelectItem>
-                          <SelectItem value="never">永不过期</SelectItem>
+                          <SelectItem value="never">长期（永不过期）</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>

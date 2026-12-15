@@ -6,12 +6,23 @@ const crypto = require('crypto')
 const env = require('../../config/env')
 const { query, transaction } = require('../../config/db')
 const { badRequest, forbidden, notFound } = require('../../utils/http-error')
-const { createApiToken } = require('../api-tokens/lib/store')
+const { createApiToken, DEFAULT_TTL_DAYS, MAX_TTL_DAYS } = require('../api-tokens/lib/store')
 const { PHASE1_ISSUABLE_SCOPES } = require('../api-tokens/lib/scopes')
 
 const DEVICE_CODE_TTL_SECONDS = 10 * 60 // 10 分钟
 const USER_CODE_LENGTH = 8 // 短码 8 位（大写字母+数字，防爆破易读）
 const MAX_PENDING_PER_IP = 5 // 每 IP 最多 5 个待批准请求（限流防爆破）
+
+function normalizeApproveTtlDays(raw) {
+  if (raw === undefined || raw === null || raw === '') return DEFAULT_TTL_DAYS
+  const text = String(raw).trim().toLowerCase()
+  if (text === 'never') return 'never'
+  const num = Number(raw)
+  if (!Number.isFinite(num) || num <= 0 || num > MAX_TTL_DAYS) {
+    throw badRequest(`有效期天数必须在 1 到 ${MAX_TTL_DAYS} 之间，或传入 'never' 表示长期有效`)
+  }
+  return Math.round(num)
+}
 
 // 档位映射（与前端三档预设一致）：只读 / 编辑（推荐）/ 完全
 const PRESET_SCOPES = {
@@ -143,7 +154,7 @@ async function start(req, res) {
   })
 }
 
-// 用户批准/拒绝（网页登录态，批准时选令牌档位）
+// 用户批准/拒绝（网页登录态，批准时选令牌档位与有效期）
 async function approve(req, res) {
   await ensureDeviceAuthSchema()
   const userCode = String(req.body?.userCode || '').trim().toUpperCase()
@@ -152,6 +163,7 @@ async function approve(req, res) {
   if (!userCode) throw badRequest('请输入短码')
   if (!['approve', 'reject'].includes(action)) throw badRequest('操作不正确')
   if (!PRESET_SCOPES[preset]) throw badRequest('档位不正确')
+  const ttlDays = action === 'approve' ? normalizeApproveTtlDays(req.body?.ttlDays) : DEFAULT_TTL_DAYS
 
   await transaction(async (connection) => {
     const [rows] = await connection.execute(
@@ -179,16 +191,21 @@ async function approve(req, res) {
       return
     }
 
-    // 批准：创建令牌（档位 scopes 过滤 PHASE1 可签发）
+    // 批准：创建令牌（档位 scopes 过滤 PHASE1 可签发，按用户所选有效期落库）
     const scopes = PRESET_SCOPES[preset].filter((scope) => PHASE1_ISSUABLE_SCOPES.includes(scope))
-    const token = await createApiToken({
-      userId: req.user.id,
-      name: `设备授权-${request.client_name}`,
-      scopes,
-      ttlDays: 90,
-      createdBy: req.user.id,
-      allowSubmit: false,
-    })
+    let token
+    try {
+      token = await createApiToken({
+        userId: req.user.id,
+        name: `设备授权-${request.client_name}`,
+        scopes,
+        ttlDays,
+        createdBy: req.user.id,
+        allowSubmit: false,
+      })
+    } catch (storeError) {
+      throw badRequest(storeError.message)
+    }
     await connection.execute(
       `UPDATE device_auth_requests
        SET status = 'approved', preset = :preset, approved_by = :userId, approved_at = NOW(),
@@ -208,11 +225,11 @@ async function approve(req, res) {
       {
         actorId: req.user.id,
         requestId: request.device_code_hash.slice(0, 16),
-        detailJson: JSON.stringify({ event: 'device_auth_approve', userCode, preset, tokenId: token.id }),
+        detailJson: JSON.stringify({ event: 'device_auth_approve', userCode, preset, ttlDays, tokenId: token.id, expiresAt: token.expiresAt }),
       },
     ).catch(() => {})
 
-    res.json({ ok: true, status: 'approved', preset })
+    res.json({ ok: true, status: 'approved', preset, ttlDays, expiresAt: token.expiresAt })
   })
 }
 
