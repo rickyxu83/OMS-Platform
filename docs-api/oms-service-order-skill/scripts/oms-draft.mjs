@@ -83,6 +83,7 @@ async function main() {
   if (!cmd || cmd === '--help' || cmd === '-h') {
     console.log([
       '用法:',
+      '  node oms-draft.mjs setup [工具名]              # 设备码授权（推荐）：发起→显示短码给用户→轮询→写本地 env 600',
       '  node oms-draft.mjs search-customers <关键词>',
       '  node oms-draft.mjs compose < payload.json',
       '  node oms-draft.mjs list-drafts',
@@ -104,6 +105,52 @@ async function main() {
       console.log(JSON.stringify({ ok: true, action: 'update', oldVersion: result.oldVersion, newVersion: result.newVersion }, null, 2))
     }
     return
+  }
+
+  if (cmd === 'setup') {
+    // 设备码授权完整流程：发起 → 显示短码给用户 → 轮询 → 写本地 env 600
+    const clientName = rest[0] || 'oms-skill'
+    const startData = await apiRequest('POST', '/api/v1/device-auth/start', { clientName })
+    console.log(JSON.stringify({
+      step: 'authorize',
+      userCode: startData.userCode,
+      message: `请在 OMS「我的设置 → 设备授权」输入短码 ${startData.userCode} 并选择档位批准。批准前本命令会等待轮询。`,
+      expiresAt: startData.expiresAt,
+    }, null, 2))
+    // 轮询（每 2 秒一次，最多 10 分钟）
+    const deadline = Date.now() + (startData.expiresIn || 600) * 1000
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+      try {
+        const pollData = await apiRequest('POST', '/api/v1/device-auth/poll', { deviceCode: startData.deviceCode })
+        if (pollData.status === 'approved' && pollData.token) {
+          // 写本地 env 600
+          const fs = require('fs')
+          const path = require('path')
+          const envPath = path.join(process.env.HOME || '', '.oms-skill.env')
+          const content = `OMS_BASE_URL=${baseUrl}\nOMS_API_TOKEN=${pollData.token}\n`
+          fs.writeFileSync(envPath, content, { mode: 0o600 })
+          console.log(JSON.stringify({
+            step: 'done',
+            message: `授权成功，令牌已写入 ${envPath}（权限 600）。请重新运行本脚本或 source 该文件后使用。`,
+            preset: pollData.preset,
+          }, null, 2))
+          return
+        }
+      } catch (error) {
+        if (error.status === 403 && error.body?.error?.message?.includes('已拒绝')) {
+          console.error(JSON.stringify({ error: '用户已拒绝授权', status: 403 }, null, 2))
+          process.exit(1)
+        }
+        if (error.status === 403 && error.body?.error?.message?.includes('已过期')) {
+          console.error(JSON.stringify({ error: '授权请求已过期，请重新运行 setup', status: 403 }, null, 2))
+          process.exit(1)
+        }
+        // pending 继续轮询
+      }
+    }
+    console.error(JSON.stringify({ error: '轮询超时，授权未完成', status: 'timeout' }, null, 2))
+    process.exit(1)
   }
 
   // 每天首次运行业务命令时自检：发现新版只提示不自动安装；网络失败静默放行

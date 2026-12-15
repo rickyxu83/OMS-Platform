@@ -131,6 +131,47 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
   const [createdTokenPlain, setCreatedTokenPlain] = useState("");
   const [confirmRevokeTokenId, setConfirmRevokeTokenId] = useState<number | null>(null);
   const [showInactiveTokens, setShowInactiveTokens] = useState(false);
+  const [deviceAuthCode, setDeviceAuthCode] = useState("");
+  const [deviceAuthInfo, setDeviceAuthInfo] = useState<{
+    userCode: string;
+    clientName: string;
+    clientIp: string | null;
+    status: string;
+    preset: string | null;
+    expiresAt: string;
+    createdAt: string;
+  } | null>(null);
+  const [deviceAuthPreset, setDeviceAuthPreset] = useState<'readonly' | 'edit' | 'full'>('edit');
+  const [deviceAuthBusy, setDeviceAuthBusy] = useState(false);
+
+  async function loadDeviceAuthInfo() {
+    const code = deviceAuthCode.trim().toUpperCase();
+    if (!code) { toast.error("请输入短码"); return; }
+    setDeviceAuthBusy(true);
+    try {
+      const data = await api.get(`/device-auth/info?userCode=${encodeURIComponent(code)}`);
+      setDeviceAuthInfo(data);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "查询失败");
+      setDeviceAuthInfo(null);
+    } finally {
+      setDeviceAuthBusy(false);
+    }
+  }
+
+  async function approveDeviceAuth(action: 'approve' | 'reject') {
+    setDeviceAuthBusy(true);
+    try {
+      await api.post("/device-auth/approve", { userCode: deviceAuthCode.trim().toUpperCase(), action, preset: deviceAuthPreset });
+      toast.success(action === 'approve' ? "已批准" : "已拒绝");
+      setDeviceAuthInfo(null);
+      setDeviceAuthCode("");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "操作失败");
+    } finally {
+      setDeviceAuthBusy(false);
+    }
+  }
 
   const API_TOKEN_PRESETS = {
     readonly: {
@@ -1122,6 +1163,103 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
                     </div>
                   </div>
                 ) : null}
+
+                {/* 区块 0：设备授权（推荐，PR #268 OAuth device-flow 批准入口，高密度单行） */}
+                <section className="px-4 py-3 sm:px-6">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <h3 className="text-sm font-semibold text-foreground">设备授权</h3>
+                        <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">推荐</span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        AI 工具发起授权请求后输入短码批准，令牌不经过聊天窗口，比手动复制更安全。
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Input
+                        id="device-auth-code"
+                        aria-label="设备授权短码"
+                        value={deviceAuthCode}
+                        onChange={(event) => setDeviceAuthCode(event.target.value.toUpperCase())}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" && !deviceAuthBusy) {
+                            event.preventDefault();
+                            loadDeviceAuthInfo();
+                          }
+                        }}
+                        placeholder="短码 如 A3B7K9M2"
+                        maxLength={8}
+                        className="h-9 w-full font-mono text-xs uppercase tracking-wider sm:w-40"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-9 shrink-0 px-3 text-xs"
+                        onClick={loadDeviceAuthInfo}
+                        disabled={deviceAuthBusy}
+                      >
+                        {deviceAuthBusy ? "查询中..." : "查询授权请求"}
+                      </Button>
+                    </div>
+                  </div>
+
+                  {deviceAuthInfo ? (
+                    <div className="mt-2.5 border-l-2 border-sky-500 bg-sky-50/70 px-3.5 py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-sky-900">授权请求信息（短码 {deviceAuthInfo.userCode}）</span>
+                        <span className="text-[11px] tabular-nums text-sky-800/80">
+                          有效期至 {formatDateTime(deviceAuthInfo.expiresAt) || "-"}
+                        </span>
+                      </div>
+                      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-4">
+                        <div className="min-w-0">
+                          <dt className="text-[11px] text-muted-foreground">工具</dt>
+                          <dd className="truncate font-medium text-foreground">{deviceAuthInfo.clientName}</dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] text-muted-foreground">IP</dt>
+                          <dd className="truncate font-mono text-[11px] text-foreground">{deviceAuthInfo.clientIp || "-"}</dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] text-muted-foreground">发起时间</dt>
+                          <dd className="truncate tabular-nums text-foreground">{formatDateTime(deviceAuthInfo.createdAt) || "-"}</dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] text-muted-foreground">过期时间</dt>
+                          <dd className="truncate tabular-nums text-foreground">{formatDateTime(deviceAuthInfo.expiresAt) || "-"}</dd>
+                        </div>
+                      </dl>
+
+                      <div className="mt-2.5 flex flex-col gap-2.5 border-t border-sky-200/70 pt-2.5 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <span className="text-xs font-medium text-slate-700">令牌档位：</span>
+                          {(["readonly", "edit", "full"] as const).map((preset) => (
+                            <label key={preset} className="flex min-h-8 cursor-pointer items-center gap-1.5 text-xs text-slate-800">
+                              <input
+                                type="radio"
+                                name="device-auth-preset"
+                                className="h-3.5 w-3.5 accent-primary"
+                                checked={deviceAuthPreset === preset}
+                                onChange={() => setDeviceAuthPreset(preset)}
+                              />
+                              <span>{API_TOKEN_PRESETS[preset].label}</span>
+                            </label>
+                          ))}
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <Button size="sm" className="h-9 flex-1 sm:flex-none" onClick={() => approveDeviceAuth("approve")} disabled={deviceAuthBusy}>
+                            批准授权
+                          </Button>
+                          <Button size="sm" variant="outline" className="h-9 flex-1 bg-white sm:flex-none" onClick={() => approveDeviceAuth("reject")} disabled={deviceAuthBusy}>
+                            拒绝
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+                </section>
 
                 {/* 区块 A：签发新令牌（扁平紧凑表单 + 分段三档权限条） */}
                 <section className="px-4 py-3.5 sm:px-6">
