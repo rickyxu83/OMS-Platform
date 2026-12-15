@@ -1,14 +1,15 @@
 // OMS 令牌设备码授权流程（OAuth device flow 式，2026-12-14 佬拍板）：
-// AI 工具发起授权请求拿短码 → 用户在 OMS 网页输入短码批准 → AI 工具轮询拿到令牌并写入本地 env。
+// AI 工具发起授权请求拿短码 → 用户点击网页链接（自动预填短码并查询）一键批准 → AI 工具轮询拿到令牌并写入本地 env。
 // 令牌不进聊天，device_code 只存哈希，令牌明文只在轮询成功时返回一次。
 // 短码防爆破：限流 + 过期（10 分钟）+ 一次性（轮询成功即失效）。
 const crypto = require('crypto')
+const env = require('../../config/env')
 const { query, transaction } = require('../../config/db')
 const { badRequest, forbidden, notFound } = require('../../utils/http-error')
 const { createApiToken } = require('../api-tokens/lib/store')
 const { PHASE1_ISSUABLE_SCOPES } = require('../api-tokens/lib/scopes')
 
-const DEVICE_CODE_TTL_MS = 10 * 60 * 1000 // 10 分钟
+const DEVICE_CODE_TTL_SECONDS = 10 * 60 // 10 分钟
 const USER_CODE_LENGTH = 8 // 短码 8 位（大写字母+数字，防爆破易读）
 const MAX_PENDING_PER_IP = 5 // 每 IP 最多 5 个待批准请求（限流防爆破）
 
@@ -29,6 +30,38 @@ function generateUserCode() {
 
 function hashDeviceCode(code) {
   return crypto.createHash('sha256').update(String(code || '')).digest('hex')
+}
+
+function toIsoTimestamp(msValue, fallbackDateString) {
+  const ms = Number(msValue)
+  if (Number.isFinite(ms) && ms > 0) return new Date(ms).toISOString()
+  if (fallbackDateString) {
+    const parsed = new Date(fallbackDateString)
+    if (!Number.isNaN(parsed.getTime())) return parsed.toISOString()
+  }
+  return ''
+}
+
+function buildVerifyLink(req, userCode) {
+  const rawBasePath = req.body?.adminBasePath !== undefined
+    ? String(req.body.adminBasePath || '')
+    : String(env.adminBasePath || '')
+  const normalizedBasePath = rawBasePath.trim().replace(/\/+$/, '')
+  const prefix = normalizedBasePath
+    ? (normalizedBasePath.startsWith('/') ? normalizedBasePath : `/${normalizedBasePath}`)
+    : ''
+  const verifyPath = `${prefix}/?deviceCode=${encodeURIComponent(userCode)}`
+
+  const explicitOrigin = String(req.body?.publicBaseUrl || '').trim().replace(/\/+$/, '')
+  if (explicitOrigin && /^https?:\/\//i.test(explicitOrigin)) {
+    return { verifyPath, verifyUrl: `${explicitOrigin}${verifyPath}` }
+  }
+  const host = String(req.get?.('host') || '').trim()
+  const protocol = req.protocol || 'https'
+  return {
+    verifyPath,
+    verifyUrl: host ? `${protocol}://${host}${verifyPath}` : verifyPath,
+  }
 }
 
 async function ensureDeviceAuthSchema() {
@@ -53,7 +86,7 @@ async function ensureDeviceAuthSchema() {
   )
 }
 
-// 发起授权请求（AI 工具调，无需登录态但限流防爆破）：返回 device_code + user_code 短码 + 过期时间
+// 发起授权请求（AI 工具调，无需登录态但限流防爆破）：返回 device_code + user_code 短码 + 过期时间 + 快捷链接
 async function start(req, res) {
   await ensureDeviceAuthSchema()
   const clientName = String(req.body?.clientName || 'AI 助手').trim().slice(0, 128) || 'AI 助手'
@@ -70,13 +103,24 @@ async function start(req, res) {
   const deviceCode = crypto.randomBytes(32).toString('base64url')
   const deviceCodeHash = hashDeviceCode(deviceCode)
   const userCode = generateUserCode()
-  const expiresAt = new Date(Date.now() + DEVICE_CODE_TTL_MS)
 
-  await query(
+  // 与 api-tokens 保持一致：用 MySQL DATE_ADD(NOW(), INTERVAL ...) 写入，避免 Node UTC 与 MySQL +08:00 时区错位
+  const insertResult = await query(
     `INSERT INTO device_auth_requests (device_code_hash, user_code, client_name, client_ip, status, expires_at)
-     VALUES (:deviceCodeHash, :userCode, :clientName, :clientIp, 'pending', :expiresAt)`,
-    { deviceCodeHash, userCode, clientName, clientIp, expiresAt },
+     VALUES (:deviceCodeHash, :userCode, :clientName, :clientIp, 'pending', DATE_ADD(NOW(), INTERVAL :ttlSeconds SECOND))`,
+    { deviceCodeHash, userCode, clientName, clientIp, ttlSeconds: DEVICE_CODE_TTL_SECONDS },
   )
+  const insertedRows = insertResult?.insertId
+    ? await query(
+      `SELECT expires_at, UNIX_TIMESTAMP(expires_at) * 1000 AS expires_at_ms FROM device_auth_requests WHERE id = :id LIMIT 1`,
+      { id: insertResult.insertId },
+    )
+    : []
+  const expiresAtIso = toIsoTimestamp(
+    insertedRows[0]?.expires_at_ms,
+    insertedRows[0]?.expires_at,
+  ) || new Date(Date.now() + DEVICE_CODE_TTL_SECONDS * 1000).toISOString()
+
   // 审计日志（授权事件）
   await query(
     `INSERT INTO audit_logs (actor_id, target_type, target_id, action, detail_json)
@@ -87,11 +131,15 @@ async function start(req, res) {
     },
   ).catch(() => {})
 
+  const { verifyPath, verifyUrl } = buildVerifyLink(req, userCode)
+
   res.status(201).json({
     deviceCode,
     userCode,
-    expiresAt: expiresAt.toISOString(),
-    expiresIn: Math.round(DEVICE_CODE_TTL_MS / 1000),
+    verifyPath,
+    verifyUrl,
+    expiresAt: expiresAtIso,
+    expiresIn: DEVICE_CODE_TTL_SECONDS,
   })
 }
 
@@ -175,8 +223,10 @@ async function poll(req, res) {
   if (!deviceCode) throw badRequest('请提供 device_code')
   const deviceCodeHash = hashDeviceCode(deviceCode)
 
-  const [rows] = await query(
-    `SELECT * FROM device_auth_requests WHERE device_code_hash = :deviceCodeHash LIMIT 1`,
+  // query() 直接返回 rows 数组（不是 [rows, fields]）
+  const rows = await query(
+    `SELECT *, (expires_at <= NOW()) AS is_expired, UNIX_TIMESTAMP(expires_at) * 1000 AS expires_at_ms
+     FROM device_auth_requests WHERE device_code_hash = :deviceCodeHash LIMIT 1`,
     { deviceCodeHash },
   )
   const request = rows[0]
@@ -188,19 +238,22 @@ async function poll(req, res) {
   if (request.status === 'consumed') {
     throw forbidden('令牌已领取，不可重复获取')
   }
-  if (new Date(request.expires_at) < new Date()) {
+  if (Number(request.is_expired) === 1) {
     throw forbidden('授权请求已过期，请重新发起')
   }
   if (request.status === 'pending') {
-    return res.json({ status: 'pending', expiresAt: new Date(request.expires_at).toISOString() })
+    return res.json({
+      status: 'pending',
+      expiresAt: toIsoTimestamp(request.expires_at_ms, request.expires_at),
+    })
   }
   if (request.status !== 'approved') {
     throw forbidden('授权请求状态异常')
   }
 
-  // 一次性返回令牌并标记 consumed
+  // 一次性返回令牌并标记 consumed（并清空明文）
   await query(
-    `UPDATE device_auth_requests SET status = 'consumed' WHERE id = :id`,
+    `UPDATE device_auth_requests SET status = 'consumed', api_token_plain = NULL WHERE id = :id`,
     { id: request.id },
   )
   await query(
@@ -224,21 +277,28 @@ async function info(req, res) {
   await ensureDeviceAuthSchema()
   const userCode = String(req.query?.userCode || '').trim().toUpperCase()
   if (!userCode) throw badRequest('请提供短码')
-  const [rows] = await query(
-    `SELECT user_code, client_name, client_ip, status, preset, expires_at, created_at
+  // query() 直接返回 rows 数组（不是 [rows, fields]）
+  const rows = await query(
+    `SELECT user_code, client_name, client_ip, status, preset, expires_at, created_at,
+            (expires_at <= NOW()) AS is_expired,
+            UNIX_TIMESTAMP(expires_at) * 1000 AS expires_at_ms,
+            UNIX_TIMESTAMP(created_at) * 1000 AS created_at_ms
      FROM device_auth_requests WHERE user_code = :userCode LIMIT 1`,
     { userCode },
   )
   const request = rows[0]
   if (!request) throw notFound('短码不存在')
+  const effectiveStatus = request.status === 'pending' && Number(request.is_expired) === 1
+    ? 'expired'
+    : request.status
   res.json({
     userCode: request.user_code,
     clientName: request.client_name,
     clientIp: request.client_ip,
-    status: request.status,
+    status: effectiveStatus,
     preset: request.preset,
-    expiresAt: new Date(request.expires_at).toISOString(),
-    createdAt: new Date(request.created_at).toISOString(),
+    expiresAt: toIsoTimestamp(request.expires_at_ms, request.expires_at),
+    createdAt: toIsoTimestamp(request.created_at_ms, request.created_at),
   })
 }
 
