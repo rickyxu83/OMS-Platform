@@ -28,11 +28,18 @@
 import { createRequire } from 'module'
 const require = createRequire(import.meta.url)
 const { checkUpdate: rawCheckUpdate, update, rollback } = require('./lib/skill-update.cjs')
-// 静默防护：自检抛任何异常都吞掉，绝不影响业务命令
+// 静默防护：只吞网络/未知异常；「版本过低」报错穿透（用户必须更新才能用），updateAvailable 提示到 stderr
 const checkUpdate = async () => {
   try {
     await rawCheckUpdate()
-  } catch { /* 自检失败静默放行 */ }
+  } catch (error) {
+    // 网络/未知异常静默放行；「版本过低」报错穿透（用户必须更新）
+    if (error?.message && error.message.includes('版本过低')) {
+      console.error(JSON.stringify({ updateRequired: { current: error.message.match(/当前 ([\d.]+)/)?.[1], minCompatible: error.message.match(/最低兼容 ([\d.]+)/)?.[1], message: error.message } }))
+      throw error
+    }
+    // updateAvailable 已由 rawCheckUpdate 输出到 stderr（结构化提示），此处不重复
+  }
 }
 const baseUrl = String(process.env.OMS_BASE_URL || '').trim().replace(/\/+$/, '')
 const apiToken = String(process.env.OMS_API_TOKEN || '').trim()
