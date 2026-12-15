@@ -1,6 +1,6 @@
 ---
 name: oms-service-order
-version: 1.2.3
+version: 1.2.4
 description: 通过自然口述或上下文排错记录，帮工程师在 OMS（运维智管）自动整理并保存工单草稿（支持全模式现场/远程/内勤、全模块巡检/技术处理/安装/备件更换/方案资料、语音同音字客户识别、四段时间推算、反推简短工单标题、自动带出常用联系人与可复用客户签名，并返回网页一键审单直达链接）。适用于 Muse 及任意支持 Skill / HTTP 调用的 AI Agent。
 ---
 
@@ -17,6 +17,18 @@ description: 通过自然口述或上下文排错记录，帮工程师在 OMS（
 | `OMS_BASE_URL` | 是 | OMS 服务地址（测试服或生产服 HTTPS 根地址，不带末尾 `/`） |
 | `OMS_API_TOKEN` | 是 | 一期草稿令牌（`oms_pat_...`，权限 `orders:read,orders:draft`） |
 | `OMS_ADMIN_BASE_PATH` | 否 | 管理端前端路径前缀（测试服为 `/admin`，生产留空） |
+
+**令牌获取（推荐：设备码授权，令牌不进聊天）**：
+
+```bash
+# 首次使用：设备码授权（AI 工具发起 → 用户在 OMS 网页批准 → AI 轮询拿令牌写本地 env 600）
+OMS_BASE_URL=https://oms.example.com node scripts/oms-draft.mjs setup
+# 输出短码后，用户在 OMS「我的设置 → 设备授权」输入短码并选择档位批准
+# 批准后本命令自动轮询拿到令牌并写入 ~/.oms-skill.env（权限 600）
+# 之后 source ~/.oms-skill.env 或让 AI 自动读取即可
+```
+
+**备选：手动填令牌**（在「我的设置 → API 令牌」勾选签发后，把令牌填进 env 文件；**不要发到聊天/群/公开渠道**）。
 
 同目录附带零依赖辅助脚本 `scripts/oms-draft.mjs`（Node 18+ 原生 `fetch`），也可以直接用 `curl` 或 HTTP 工具调用相同端点。
 
