@@ -3,7 +3,7 @@
  * OMS 假勤（请假/加班）助手（零第三方依赖，Node 18+）
  *
  * 环境变量：
- *   OMS_BASE_URL         必填，如 https://oms.example.com
+ *   OMS_BASE_URL         可选，默认正式服 https://oms.starkgrp.com
  *   OMS_API_TOKEN        必填，oms_pat_...（权限 attendance:create）
  *   OMS_ADMIN_BASE_PATH  可选，如测试服 /admin，生产留空
  *
@@ -41,7 +41,8 @@ const checkUpdate = async () => {
     // updateAvailable 已由 rawCheckUpdate 输出到 stderr（结构化提示），此处不重复
   }
 }
-const baseUrl = String(process.env.OMS_BASE_URL || '').trim().replace(/\/+$/, '')
+const DEFAULT_BASE_URL = 'https://oms.starkgrp.com'
+const baseUrl = String(process.env.OMS_BASE_URL || DEFAULT_BASE_URL).trim().replace(/\/+$/, '')
 const apiToken = String(process.env.OMS_API_TOKEN || '').trim()
 // 默认代理人（jian 2026-12-07 定）：吴佳；id 需预先配置（GET /attendance/delegates 对令牌 403 无法运行时解析）
 const defaultDelegateName = String(process.env.OMS_DEFAULT_DELEGATE_NAME || '吴佳').trim()

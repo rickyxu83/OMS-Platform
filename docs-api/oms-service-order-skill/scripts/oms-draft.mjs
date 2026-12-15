@@ -3,8 +3,8 @@
  * 通用 OMS 工单草稿助手（零第三方依赖，Node 18+）
  *
  * 环境变量：
- *   OMS_BASE_URL         必填，如 https://oms.example.com
- *   OMS_API_TOKEN        必填，oms_pat_...
+ *   OMS_BASE_URL         可选，默认正式服 https://oms.starkgrp.com（测试服可显式覆盖）
+ *   OMS_API_TOKEN        业务命令必填，oms_pat_...（首次运行 setup 无需填写）
  *   OMS_ADMIN_BASE_PATH  可选，如测试服 /admin，生产留空
  *
  * 用法：
@@ -31,7 +31,8 @@ const checkUpdate = async () => {
     // updateAvailable 已由 rawCheckUpdate 输出到 stderr（结构化提示），此处不重复
   }
 }
-const baseUrl = String(process.env.OMS_BASE_URL || '').trim().replace(/\/+$/, '')
+const DEFAULT_BASE_URL = 'https://oms.starkgrp.com'
+const baseUrl = String(process.env.OMS_BASE_URL || DEFAULT_BASE_URL).trim().replace(/\/+$/, '')
 const apiToken = String(process.env.OMS_API_TOKEN || '').trim()
 const adminBasePath = process.env.OMS_ADMIN_BASE_PATH !== undefined
   ? String(process.env.OMS_ADMIN_BASE_PATH || '').trim()
