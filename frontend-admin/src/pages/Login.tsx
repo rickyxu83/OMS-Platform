@@ -19,6 +19,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { api, releaseInteractionLocks } from "@/services/api";
 import { preloadAdminCore } from "@/lib/preload-admin";
 import { cancelLoginTransition, finishLoginTransition, startLoginTransition } from "@/lib/login-transition";
+import { normalizeDeviceCode, peekPendingDeviceCode, savePendingDeviceCode } from "@/lib/device-auth-link";
 
 const LOGIN_BACKGROUND_BLOBS = [
   { left: "50%", top: "44%", sizeClass: "h-[580px] w-[580px]", moveX: -170, moveY: 120, scale: 1.04, scaleMove: 0.04, duration: "22s", delay: "-3s" },
@@ -418,6 +419,12 @@ export function Login() {
   }, []);
 
   const [exitTransition, setExitTransition] = useState(false);
+  const urlDeviceCode = normalizeDeviceCode(searchParams.get("deviceCode") || searchParams.get("userCode"));
+  const pendingDeviceCode = urlDeviceCode || peekPendingDeviceCode();
+
+  useEffect(() => {
+    if (urlDeviceCode) savePendingDeviceCode(urlDeviceCode);
+  }, [urlDeviceCode]);
 
   const enterWorkspace = (workspaceKey: string, home = "") => {
     const localTarget = goToWorkspace(workspaceKey, home);
@@ -698,6 +705,11 @@ export function Login() {
                 <h1 className="mb-1.5 text-2xl font-bold text-primary">
                   {t.title}
                 </h1>
+                {pendingDeviceCode ? (
+                  <div className="mt-3 rounded-xl border border-sky-200/90 bg-sky-50/90 px-3 py-2 text-xs text-sky-900">
+                    已识别设备授权请求（短码 <span className="font-mono font-semibold">{pendingDeviceCode}</span>），登录后将自动打开审批弹窗
+                  </div>
+                ) : null}
                 <p className="text-sm text-gray-500">{t.subtitle}</p>
                 <p className="mt-1 text-xs text-gray-400">{t.pleaseLogin}</p>
               </div>

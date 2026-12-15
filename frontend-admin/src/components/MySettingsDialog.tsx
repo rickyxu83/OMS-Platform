@@ -76,10 +76,18 @@ function passwordComplex(value: string) {
   return passwordRules.every((rule) => rule.test(value));
 }
 
-export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
+export function MySettingsDialog({
+  open,
+  onOpenChange,
+  roleLabel,
+  initialDeviceCode = "",
+  onDeviceCodeHandled,
+}: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   roleLabel: string;
+  initialDeviceCode?: string;
+  onDeviceCodeHandled?: () => void;
 }) {
   const { user, logout, refreshUser } = useAuth();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -144,8 +152,8 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
   const [deviceAuthPreset, setDeviceAuthPreset] = useState<'readonly' | 'edit' | 'full'>('edit');
   const [deviceAuthBusy, setDeviceAuthBusy] = useState(false);
 
-  async function loadDeviceAuthInfo() {
-    const code = deviceAuthCode.trim().toUpperCase();
+  async function loadDeviceAuthInfo(codeOverride?: string) {
+    const code = String(codeOverride ?? deviceAuthCode).trim().toUpperCase();
     if (!code) { toast.error("请输入短码"); return; }
     setDeviceAuthBusy(true);
     try {
@@ -160,18 +168,34 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
   }
 
   async function approveDeviceAuth(action: 'approve' | 'reject') {
+    const code = String(deviceAuthInfo?.userCode || deviceAuthCode).trim().toUpperCase();
+    if (!code) { toast.error("请输入短码"); return; }
     setDeviceAuthBusy(true);
     try {
-      await api.post("/device-auth/approve", { userCode: deviceAuthCode.trim().toUpperCase(), action, preset: deviceAuthPreset });
-      toast.success(action === 'approve' ? "已批准" : "已拒绝");
+      await api.post("/device-auth/approve", { userCode: code, action, preset: deviceAuthPreset });
+      toast.success(action === 'approve' ? "已批准授权，AI 工具即将自动完成配置" : "已拒绝授权请求");
       setDeviceAuthInfo(null);
       setDeviceAuthCode("");
+      if (action === "approve") {
+        await reloadApiTokens();
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "操作失败");
     } finally {
       setDeviceAuthBusy(false);
     }
   }
+
+  // 从带 ?deviceCode=XXXX 的直达链接打开时：自动切到「API 令牌」分区、预填短码并触发查询
+  useEffect(() => {
+    const code = initialDeviceCode.trim().toUpperCase();
+    if (!open || !code) return;
+    setActiveTab("tokens");
+    setDeviceAuthCode(code);
+    void loadDeviceAuthInfo(code);
+    onDeviceCodeHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialDeviceCode]);
 
   const API_TOKEN_PRESETS = {
     readonly: {
@@ -1117,7 +1141,7 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
                   <div className="flex min-w-0 items-center gap-2 text-xs">
                     <Package className="h-4 w-4 shrink-0 text-sky-700" />
                     <span className="font-semibold text-sky-950">配套 AI 技能包</span>
-                    <span className="hidden text-sky-800/80 sm:inline">（填工单 / 一句话请假，配好下方令牌交给 AI 自动配置）</span>
+                    <span className="hidden text-sky-800/80 sm:inline">（推荐用设备码授权：运行 setup 点链接一键批准，无需在聊天里贴令牌明文）</span>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <Button asChild size="sm" variant="outline" className="h-8 gap-1 border-sky-300 bg-white px-2.5 text-xs text-sky-800 hover:bg-sky-100 hover:text-sky-950">
@@ -1197,7 +1221,7 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
                         variant="outline"
                         size="sm"
                         className="h-9 shrink-0 px-3 text-xs"
-                        onClick={loadDeviceAuthInfo}
+                        onClick={() => void loadDeviceAuthInfo()}
                         disabled={deviceAuthBusy}
                       >
                         {deviceAuthBusy ? "查询中..." : "查询授权请求"}
@@ -1208,7 +1232,24 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
                   {deviceAuthInfo ? (
                     <div className="mt-2.5 border-l-2 border-sky-500 bg-sky-50/70 px-3.5 py-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-sky-900">授权请求信息（短码 {deviceAuthInfo.userCode}）</span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold text-sky-900">授权请求信息（短码 {deviceAuthInfo.userCode}）</span>
+                          <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                            deviceAuthInfo.status === "pending"
+                              ? "bg-amber-100 text-amber-800"
+                              : deviceAuthInfo.status === "approved" || deviceAuthInfo.status === "consumed"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-slate-200 text-slate-700"
+                          }`}>
+                            {deviceAuthInfo.status === "pending"
+                              ? "待批准"
+                              : deviceAuthInfo.status === "approved" || deviceAuthInfo.status === "consumed"
+                                ? "已批准"
+                                : deviceAuthInfo.status === "rejected"
+                                  ? "已拒绝"
+                                  : "已过期"}
+                          </span>
+                        </div>
                         <span className="text-[11px] tabular-nums text-sky-800/80">
                           有效期至 {formatDateTime(deviceAuthInfo.expiresAt) || "-"}
                         </span>
@@ -1232,31 +1273,37 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
                         </div>
                       </dl>
 
-                      <div className="mt-2.5 flex flex-col gap-2.5 border-t border-sky-200/70 pt-2.5 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex flex-wrap items-center gap-3">
-                          <span className="text-xs font-medium text-slate-700">令牌档位：</span>
-                          {(["readonly", "edit", "full"] as const).map((preset) => (
-                            <label key={preset} className="flex min-h-8 cursor-pointer items-center gap-1.5 text-xs text-slate-800">
-                              <input
-                                type="radio"
-                                name="device-auth-preset"
-                                className="h-3.5 w-3.5 accent-primary"
-                                checked={deviceAuthPreset === preset}
-                                onChange={() => setDeviceAuthPreset(preset)}
-                              />
-                              <span>{API_TOKEN_PRESETS[preset].label}</span>
-                            </label>
-                          ))}
+                      {deviceAuthInfo.status === "pending" ? (
+                        <div className="mt-2.5 flex flex-col gap-2.5 border-t border-sky-200/70 pt-2.5 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex flex-wrap items-center gap-3">
+                            <span className="text-xs font-medium text-slate-700">令牌档位：</span>
+                            {(["readonly", "edit", "full"] as const).map((preset) => (
+                              <label key={preset} className="flex min-h-8 cursor-pointer items-center gap-1.5 text-xs text-slate-800">
+                                <input
+                                  type="radio"
+                                  name="device-auth-preset"
+                                  className="h-3.5 w-3.5 accent-primary"
+                                  checked={deviceAuthPreset === preset}
+                                  onChange={() => setDeviceAuthPreset(preset)}
+                                />
+                                <span>{API_TOKEN_PRESETS[preset].label}</span>
+                              </label>
+                            ))}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <Button size="sm" className="h-9 flex-1 sm:flex-none" onClick={() => approveDeviceAuth("approve")} disabled={deviceAuthBusy}>
+                              批准授权
+                            </Button>
+                            <Button size="sm" variant="outline" className="h-9 flex-1 bg-white sm:flex-none" onClick={() => approveDeviceAuth("reject")} disabled={deviceAuthBusy}>
+                              拒绝
+                            </Button>
+                          </div>
                         </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <Button size="sm" className="h-9 flex-1 sm:flex-none" onClick={() => approveDeviceAuth("approve")} disabled={deviceAuthBusy}>
-                            批准授权
-                          </Button>
-                          <Button size="sm" variant="outline" className="h-9 flex-1 bg-white sm:flex-none" onClick={() => approveDeviceAuth("reject")} disabled={deviceAuthBusy}>
-                            拒绝
-                          </Button>
-                        </div>
-                      </div>
+                      ) : (
+                        <p className="mt-2 border-t border-sky-200/70 pt-2 text-xs text-muted-foreground">
+                          该授权请求当前状态为「{deviceAuthInfo.status === "approved" || deviceAuthInfo.status === "consumed" ? "已批准" : deviceAuthInfo.status === "rejected" ? "已拒绝" : "已过期"}」，如需重新授权请在 AI 工具重新运行 setup。
+                        </p>
+                      )}
                     </div>
                   ) : null}
                 </section>
@@ -1593,7 +1640,7 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
                       <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">官方配套</span>
                     </div>
                     <p className="mt-1 text-xs leading-5 text-slate-600">
-                      给 Muse 等 AI 助手装上技能包后，口述即可查客户/设备、填工单草稿、提交或撤回假勤申请。
+                      给 WorkBuddy / Muse 等 AI 助手装上技能包后，口述即可查客户/设备、填工单草稿、提交或撤回假勤申请。推荐使用「设备码授权」一键配置，不把令牌明文发进聊天。
                     </p>
                   </div>
                   <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex">
@@ -1610,21 +1657,21 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
                       onClick={() => switchTab("tokens")}
                     >
                       <KeyRound className="h-4 w-4" />
-                      去签发令牌
+                      去设备授权 / 令牌
                     </Button>
                   </div>
                 </section>
 
                 <div className="divide-y divide-slate-200/80 lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:divide-x lg:divide-y-0">
                   <section className="px-4 py-4 sm:px-6">
-                    <h4 className="text-sm font-semibold text-foreground">5 步快速上手</h4>
+                    <h4 className="text-sm font-semibold text-foreground">快速安装（推荐设备码授权）</h4>
                     <ol className="mt-2.5 divide-y divide-slate-100 border-y border-slate-200/80">
                       {[
-                        "点击上方「下载技能包」并解压到本地；",
-                        "切到「API 令牌」分区生成一枚「编辑（推荐）」档位令牌并复制；",
-                        "把技能包和这枚令牌一起交给你的 AI，说一句「按包里的说明装一下」；",
-                        "AI 会自动完成配置与连通性自检，之后填工单、请假、录设备一句话即可；",
-                        "后续技能包有新版本时 AI 会自动提醒你升级，点一下更新即可。",
+                        "点击上方「下载技能包」保存 zip（使用 WorkBuddy 请务必在桌面端「本地模式」导入）；",
+                        "上传/导入技能包时若触发平台安全检查，核对为本站下载的官方包后手动点确认放行；",
+                        "对 AI 说「按包里的说明装一下」，AI 会运行 setup 并打印一条带短码的直达授权链接；",
+                        "点开链接（未登录会先跳登录），网页自动预填并查出授权请求，选好档位一键批准即可（全程不贴令牌明文）；",
+                        "批准后 AI 自动取回令牌写入本机 ~/.oms-skill.env（权限 600）并完成自检；后续有新版会自动提醒升级。",
                       ].map((step, index) => (
                         <li key={step} className="flex items-start gap-2.5 py-2.5 text-xs leading-5 text-slate-700">
                           <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
@@ -1639,24 +1686,30 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
                   <section className="px-4 py-4 sm:px-6">
                     <div className="flex items-center gap-1.5">
                       <ShieldCheck className="h-4 w-4 text-amber-700" />
-                      <h4 className="text-sm font-semibold text-foreground">安全与权限边界</h4>
+                      <h4 className="text-sm font-semibold text-foreground">使用口径与安全边界</h4>
                     </div>
                     <dl className="mt-2.5 divide-y divide-slate-100 border-y border-slate-200/80 text-xs">
-                      <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-2 py-2">
-                        <dt className="font-medium text-slate-500">令牌明文</dt>
-                        <dd className="text-slate-700">仅在生成时展示一次，切勿发到微信群或公开渠道。</dd>
+                      <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2 py-2">
+                        <dt className="font-medium text-slate-500">WorkBuddy</dt>
+                        <dd className="text-slate-700">
+                          <span className="font-medium text-slate-900">桌面本地模式安装配置</span>；手机端只用来远程派活，勿在云端沙箱配置（沙箱重置后令牌不持久）。
+                        </dd>
                       </div>
-                      <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-2 py-2">
-                        <dt className="font-medium text-slate-500">权限上限</dt>
-                        <dd className="text-slate-700">严格受限于你本人账号角色与所选权限档位。</dd>
+                      <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2 py-2">
+                        <dt className="font-medium text-slate-500">安全检查</dt>
+                        <dd className="text-slate-700">上传技能包 zip 若遇安全扫描提示，确认来源为本系统下载后手动确认放行即可。</dd>
                       </div>
-                      <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-2 py-2">
-                        <dt className="font-medium text-slate-500">红线禁止</dt>
-                        <dd className="text-amber-800">永远不支持直接提交正式工单、审批假勤或删除客户/设备。</dd>
+                      <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2 py-2">
+                        <dt className="font-medium text-slate-500">授权方式</dt>
+                        <dd className="text-slate-700">首选设备码链接一键批准（明文不进聊天）；手动签发令牌仅作备选，切勿发到群聊。</dd>
                       </div>
-                      <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-2 py-2">
-                        <dt className="font-medium text-slate-500">泄露处置</dt>
-                        <dd className="text-slate-700">随时可在「API 令牌」列表中一键吊销，立即生效。</dd>
+                      <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2 py-2">
+                        <dt className="font-medium text-slate-500">权限红线</dt>
+                        <dd className="text-amber-800">受限于本人角色与所选档位，永远不支持直接提交正式工单、审批假勤或删除客户/设备。</dd>
+                      </div>
+                      <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2 py-2">
+                        <dt className="font-medium text-slate-500">随时吊销</dt>
+                        <dd className="text-slate-700">可在「API 令牌」列表中一键吊销任意令牌，立即生效。</dd>
                       </div>
                     </dl>
                   </section>
