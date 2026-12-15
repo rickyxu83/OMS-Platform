@@ -106,6 +106,47 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
   const [createdTokenPlain, setCreatedTokenPlain] = useState("");
   const [confirmRevokeTokenId, setConfirmRevokeTokenId] = useState<number | null>(null);
   const [showInactiveTokens, setShowInactiveTokens] = useState(false);
+  const [deviceAuthCode, setDeviceAuthCode] = useState("");
+  const [deviceAuthInfo, setDeviceAuthInfo] = useState<{
+    userCode: string;
+    clientName: string;
+    clientIp: string | null;
+    status: string;
+    preset: string | null;
+    expiresAt: string;
+    createdAt: string;
+  } | null>(null);
+  const [deviceAuthPreset, setDeviceAuthPreset] = useState<'readonly' | 'edit' | 'full'>('edit');
+  const [deviceAuthBusy, setDeviceAuthBusy] = useState(false);
+
+  async function loadDeviceAuthInfo() {
+    const code = deviceAuthCode.trim().toUpperCase();
+    if (!code) { toast.error("请输入短码"); return; }
+    setDeviceAuthBusy(true);
+    try {
+      const data = await api.get(`/device-auth/info?userCode=${encodeURIComponent(code)}`);
+      setDeviceAuthInfo(data);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "查询失败");
+      setDeviceAuthInfo(null);
+    } finally {
+      setDeviceAuthBusy(false);
+    }
+  }
+
+  async function approveDeviceAuth(action: 'approve' | 'reject') {
+    setDeviceAuthBusy(true);
+    try {
+      await api.post("/device-auth/approve", { userCode: deviceAuthCode.trim().toUpperCase(), action, preset: deviceAuthPreset });
+      toast.success(action === 'approve' ? "已批准" : "已拒绝");
+      setDeviceAuthInfo(null);
+      setDeviceAuthCode("");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "操作失败");
+    } finally {
+      setDeviceAuthBusy(false);
+    }
+  }
 
   const API_TOKEN_PRESETS = {
     readonly: {
@@ -747,6 +788,58 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
                 <Separator className="my-5" />
               </>
             ) : null}
+
+            <section className="space-y-4">
+              <div>
+                <h3 className="text-sm font-semibold">设备授权（推荐）</h3>
+                <p className="text-xs text-muted-foreground">AI 工具发起授权请求后，在这里输入短码批准。令牌不会发到聊天里，比直接贴令牌更安全。</p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+                <div className="space-y-1.5">
+                  <Label>短码</Label>
+                  <Input value={deviceAuthCode} onChange={(event) => setDeviceAuthCode(event.target.value.toUpperCase())} placeholder="例如：A3B7K9M2" maxLength={8} />
+                </div>
+                <Button variant="outline" onClick={loadDeviceAuthInfo} disabled={deviceAuthBusy}>
+                  {deviceAuthBusy ? "查询中..." : "查询授权请求"}
+                </Button>
+              </div>
+              {deviceAuthInfo ? (
+                <div className="space-y-2 rounded-lg border border-sky-200 bg-sky-50/60 px-3 py-2.5">
+                  <p className="text-xs font-medium text-sky-800">授权请求信息</p>
+                  <div className="text-xs text-muted-foreground space-y-0.5">
+                    <div>工具：{deviceAuthInfo.clientName}</div>
+                    <div>IP：{deviceAuthInfo.clientIp || "-"}</div>
+                    <div>发起时间：{formatDateTime(deviceAuthInfo.createdAt) || "-"}</div>
+                    <div>过期时间：{formatDateTime(deviceAuthInfo.expiresAt) || "-"}</div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>令牌档位</Label>
+                    <div className="flex gap-3">
+                      {(['readonly', 'edit', 'full'] as const).map((preset) => (
+                        <label key={preset} className="flex cursor-pointer items-center gap-1.5 text-xs">
+                          <input
+                            type="radio"
+                            name="device-auth-preset"
+                            checked={deviceAuthPreset === preset}
+                            onChange={() => setDeviceAuthPreset(preset)}
+                          />
+                          {API_TOKEN_PRESETS[preset].label}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" onClick={() => approveDeviceAuth('approve')} disabled={deviceAuthBusy}>
+                      批准授权
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => approveDeviceAuth('reject')} disabled={deviceAuthBusy}>
+                      拒绝
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+              <p className="text-xs text-muted-foreground">提醒：令牌只显示这一次、不要发到群里或公开渠道。</p>
+            </section>
 
             <section className="space-y-4">
               <div>

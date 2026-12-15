@@ -1,0 +1,252 @@
+// OMS 令牌设备码授权流程（OAuth device flow 式，2026-12-14 佬拍板）：
+// AI 工具发起授权请求拿短码 → 用户在 OMS 网页输入短码批准 → AI 工具轮询拿到令牌并写入本地 env。
+// 令牌不进聊天，device_code 只存哈希，令牌明文只在轮询成功时返回一次。
+// 短码防爆破：限流 + 过期（10 分钟）+ 一次性（轮询成功即失效）。
+const crypto = require('crypto')
+const { query, transaction } = require('../../config/db')
+const { badRequest, forbidden, notFound } = require('../../utils/http-error')
+const { createApiToken } = require('../api-tokens/lib/store')
+const { PHASE1_ISSUABLE_SCOPES } = require('../api-tokens/lib/scopes')
+
+const DEVICE_CODE_TTL_MS = 10 * 60 * 1000 // 10 分钟
+const USER_CODE_LENGTH = 8 // 短码 8 位（大写字母+数字，防爆破易读）
+const MAX_PENDING_PER_IP = 5 // 每 IP 最多 5 个待批准请求（限流防爆破）
+
+// 档位映射（与前端三档预设一致）：只读 / 编辑（推荐）/ 完全
+const PRESET_SCOPES = {
+  readonly: ['orders:read-submitted', 'attendance:read'],
+  edit: ['orders:read-submitted', 'attendance:read', 'orders:draft', 'attendance:create', 'attendance:withdraw', 'devices:create', 'devices:update'],
+  full: ['orders:read', 'orders:draft', 'orders:delete-draft', 'orders:read-submitted', 'attendance:create', 'attendance:read', 'attendance:withdraw', 'devices:create', 'devices:update'],
+}
+
+function generateUserCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // 去掉易混淆字符（0/O/1/I）
+  let code = ''
+  const bytes = crypto.randomBytes(USER_CODE_LENGTH)
+  for (const byte of bytes) code += chars[byte % chars.length]
+  return code
+}
+
+function hashDeviceCode(code) {
+  return crypto.createHash('sha256').update(String(code || '')).digest('hex')
+}
+
+async function ensureDeviceAuthSchema() {
+  await query(
+    `CREATE TABLE IF NOT EXISTS device_auth_requests (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      device_code_hash VARCHAR(64) NOT NULL UNIQUE KEY,
+      user_code VARCHAR(16) NOT NULL UNIQUE KEY,
+      client_name VARCHAR(128) NOT NULL,
+      client_ip VARCHAR(64) NULL,
+      status VARCHAR(16) NOT NULL DEFAULT 'pending',
+      preset VARCHAR(16) NULL,
+      approved_by BIGINT UNSIGNED NULL,
+      approved_at DATETIME NULL,
+      api_token_id BIGINT UNSIGNED NULL,
+      api_token_plain TEXT NULL,
+      expires_at DATETIME NOT NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_device_auth_status_expires (status, expires_at),
+      KEY idx_device_auth_client_ip (client_ip)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  )
+}
+
+// 发起授权请求（AI 工具调，无需登录态但限流防爆破）：返回 device_code + user_code 短码 + 过期时间
+async function start(req, res) {
+  await ensureDeviceAuthSchema()
+  const clientName = String(req.body?.clientName || 'AI 助手').trim().slice(0, 128) || 'AI 助手'
+  const clientIp = req.ip || ''
+  // 限流：每 IP 最多 5 个待批准请求
+  const pending = await query(
+    `SELECT COUNT(*) AS n FROM device_auth_requests WHERE client_ip = :clientIp AND status = 'pending' AND expires_at > NOW()`,
+    { clientIp },
+  )
+  if (Number(pending[0]?.n || 0) >= MAX_PENDING_PER_IP) {
+    throw forbidden('授权请求过多，请稍后再试')
+  }
+
+  const deviceCode = crypto.randomBytes(32).toString('base64url')
+  const deviceCodeHash = hashDeviceCode(deviceCode)
+  const userCode = generateUserCode()
+  const expiresAt = new Date(Date.now() + DEVICE_CODE_TTL_MS)
+
+  await query(
+    `INSERT INTO device_auth_requests (device_code_hash, user_code, client_name, client_ip, status, expires_at)
+     VALUES (:deviceCodeHash, :userCode, :clientName, :clientIp, 'pending', :expiresAt)`,
+    { deviceCodeHash, userCode, clientName, clientIp, expiresAt },
+  )
+  // 审计日志（授权事件）
+  await query(
+    `INSERT INTO audit_logs (actor_id, target_type, target_id, action, detail_json)
+     VALUES (0, 'device_auth', :requestId, 'create', :detailJson)`,
+    {
+      requestId: deviceCodeHash.slice(0, 16),
+      detailJson: JSON.stringify({ event: 'device_auth_start', clientName, clientIp, userCode }),
+    },
+  ).catch(() => {})
+
+  res.status(201).json({
+    deviceCode,
+    userCode,
+    expiresAt: expiresAt.toISOString(),
+    expiresIn: Math.round(DEVICE_CODE_TTL_MS / 1000),
+  })
+}
+
+// 用户批准/拒绝（网页登录态，批准时选令牌档位）
+async function approve(req, res) {
+  await ensureDeviceAuthSchema()
+  const userCode = String(req.body?.userCode || '').trim().toUpperCase()
+  const action = String(req.body?.action || '').trim() // approve / reject
+  const preset = String(req.body?.preset || 'edit').trim()
+  if (!userCode) throw badRequest('请输入短码')
+  if (!['approve', 'reject'].includes(action)) throw badRequest('操作不正确')
+  if (!PRESET_SCOPES[preset]) throw badRequest('档位不正确')
+
+  await transaction(async (connection) => {
+    const [rows] = await connection.execute(
+      `SELECT * FROM device_auth_requests WHERE user_code = :userCode AND status = 'pending' AND expires_at > NOW() FOR UPDATE`,
+      { userCode },
+    )
+    const request = rows[0]
+    if (!request) throw notFound('短码不存在、已过期或已处理')
+
+    if (action === 'reject') {
+      await connection.execute(
+        `UPDATE device_auth_requests SET status = 'rejected', approved_by = :userId, approved_at = NOW() WHERE id = :id`,
+        { userId: req.user.id, id: request.id },
+      )
+      await query(
+        `INSERT INTO audit_logs (actor_id, target_type, target_id, action, detail_json)
+         VALUES (:actorId, 'device_auth', :requestId, 'update', :detailJson)`,
+        {
+          actorId: req.user.id,
+          requestId: request.device_code_hash.slice(0, 16),
+          detailJson: JSON.stringify({ event: 'device_auth_reject', userCode, preset }),
+        },
+      ).catch(() => {})
+      res.json({ ok: true, status: 'rejected' })
+      return
+    }
+
+    // 批准：创建令牌（档位 scopes 过滤 PHASE1 可签发）
+    const scopes = PRESET_SCOPES[preset].filter((scope) => PHASE1_ISSUABLE_SCOPES.includes(scope))
+    const token = await createApiToken({
+      userId: req.user.id,
+      name: `设备授权-${request.client_name}`,
+      scopes,
+      ttlDays: 90,
+      createdBy: req.user.id,
+      allowSubmit: false,
+    })
+    await connection.execute(
+      `UPDATE device_auth_requests
+       SET status = 'approved', preset = :preset, approved_by = :userId, approved_at = NOW(),
+           api_token_id = :tokenId, api_token_plain = :tokenPlain
+       WHERE id = :id`,
+      {
+        preset,
+        userId: req.user.id,
+        tokenId: token.id,
+        tokenPlain: token.plainToken,
+        id: request.id,
+      },
+    )
+    await query(
+      `INSERT INTO audit_logs (actor_id, target_type, target_id, action, detail_json)
+       VALUES (:actorId, 'device_auth', :requestId, 'update', :detailJson)`,
+      {
+        actorId: req.user.id,
+        requestId: request.device_code_hash.slice(0, 16),
+        detailJson: JSON.stringify({ event: 'device_auth_approve', userCode, preset, tokenId: token.id }),
+      },
+    ).catch(() => {})
+
+    res.json({ ok: true, status: 'approved', preset })
+  })
+}
+
+// 轮询（AI 工具调，一次性返回令牌后失效；未批准返回 pending；过期/拒绝返回明确错误）
+async function poll(req, res) {
+  await ensureDeviceAuthSchema()
+  const deviceCode = String(req.body?.deviceCode || req.query?.deviceCode || '').trim()
+  if (!deviceCode) throw badRequest('请提供 device_code')
+  const deviceCodeHash = hashDeviceCode(deviceCode)
+
+  const [rows] = await query(
+    `SELECT * FROM device_auth_requests WHERE device_code_hash = :deviceCodeHash LIMIT 1`,
+    { deviceCodeHash },
+  )
+  const request = rows[0]
+  if (!request) throw notFound('授权请求不存在')
+
+  if (request.status === 'rejected') {
+    throw forbidden('用户已拒绝授权')
+  }
+  if (request.status === 'consumed') {
+    throw forbidden('令牌已领取，不可重复获取')
+  }
+  if (new Date(request.expires_at) < new Date()) {
+    throw forbidden('授权请求已过期，请重新发起')
+  }
+  if (request.status === 'pending') {
+    return res.json({ status: 'pending', expiresAt: new Date(request.expires_at).toISOString() })
+  }
+  if (request.status !== 'approved') {
+    throw forbidden('授权请求状态异常')
+  }
+
+  // 一次性返回令牌并标记 consumed
+  await query(
+    `UPDATE device_auth_requests SET status = 'consumed' WHERE id = :id`,
+    { id: request.id },
+  )
+  await query(
+    `INSERT INTO audit_logs (actor_id, target_type, target_id, action, detail_json)
+     VALUES (0, 'device_auth', :requestId, 'read', :detailJson)`,
+    {
+      requestId: deviceCodeHash.slice(0, 16),
+      detailJson: JSON.stringify({ event: 'device_auth_poll', userCode: request.user_code, tokenId: request.api_token_id }),
+    },
+  ).catch(() => {})
+
+  res.json({
+    status: 'approved',
+    token: request.api_token_plain,
+    preset: request.preset,
+  })
+}
+
+// 网页登录态查授权请求信息（显示工具名/时间给用户确认）
+async function info(req, res) {
+  await ensureDeviceAuthSchema()
+  const userCode = String(req.query?.userCode || '').trim().toUpperCase()
+  if (!userCode) throw badRequest('请提供短码')
+  const [rows] = await query(
+    `SELECT user_code, client_name, client_ip, status, preset, expires_at, created_at
+     FROM device_auth_requests WHERE user_code = :userCode LIMIT 1`,
+    { userCode },
+  )
+  const request = rows[0]
+  if (!request) throw notFound('短码不存在')
+  res.json({
+    userCode: request.user_code,
+    clientName: request.client_name,
+    clientIp: request.client_ip,
+    status: request.status,
+    preset: request.preset,
+    expiresAt: new Date(request.expires_at).toISOString(),
+    createdAt: new Date(request.created_at).toISOString(),
+  })
+}
+
+module.exports = {
+  ensureDeviceAuthSchema,
+  start,
+  approve,
+  poll,
+  info,
+  PRESET_SCOPES,
+}
