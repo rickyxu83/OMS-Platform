@@ -1640,7 +1640,7 @@ export function MySettingsDialog({
                       <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">官方配套</span>
                     </div>
                     <p className="mt-1 text-xs leading-5 text-slate-600">
-                      给 WorkBuddy / Muse 等 AI 助手装上技能包后，口述即可查客户/设备、填工单草稿、提交或撤回假勤申请。推荐使用「设备码授权」一键配置，不把令牌明文发进聊天。
+                      适用于 Muse、WorkBuddy 等能运行脚本的 AI Agent。装上技能包后，口述即可查客户/设备、填工单草稿、提交或撤回假勤申请；推荐用「设备码授权」一键配置，不把令牌明文发进聊天。
                     </p>
                   </div>
                   <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex">
@@ -1667,11 +1667,11 @@ export function MySettingsDialog({
                     <h4 className="text-sm font-semibold text-foreground">快速安装（推荐设备码授权）</h4>
                     <ol className="mt-2.5 divide-y divide-slate-100 border-y border-slate-200/80">
                       {[
-                        "点击上方「下载技能包」保存 zip（使用 WorkBuddy 请务必在桌面端「本地模式」导入）；",
-                        "上传/导入技能包时若触发平台安全检查，核对为本站下载的官方包后手动点确认放行；",
-                        "对 AI 说「按包里的说明装一下」，AI 会直接运行 setup（默认已内置正式服地址 https://oms.starkgrp.com，无需手动填地址）并打印带短码的直达授权链接；",
-                        "点开链接（未登录会先跳登录），网页自动预填并查出授权请求，选好档位一键批准即可（全程不贴令牌明文）；",
-                        "批准后 AI 自动取回令牌写入本机 ~/.oms-skill.env（权限 600）并完成自检；后续有新版会自动提醒升级。",
+                        "点击上方「下载技能包」保存 zip，直接把 zip 丢给你的 AI Agent（如 Muse、WorkBuddy 等能跑脚本的 Agent）；",
+                        "上传或导入技能包时若触发平台安全检查，核对为本站下载的官方包后手动点确认放行；",
+                        "让 AI 解压安装并运行 setup（默认已内置正式服地址 https://oms.starkgrp.com，无需手动填地址），AI 会打印带短码的直达授权链接；",
+                        "点开批准链接（未登录会先跳登录），网页自动预填并查出授权请求，选好档位一键批准即可（全程不贴令牌明文）；",
+                        "批准后 AI 自动取回令牌写入 ~/.oms-skill.env（权限 600）并完成自检；后续有新版会自动提醒升级。",
                       ].map((step, index) => (
                         <li key={step} className="flex items-start gap-2.5 py-2.5 text-xs leading-5 text-slate-700">
                           <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
@@ -1686,13 +1686,13 @@ export function MySettingsDialog({
                   <section className="px-4 py-4 sm:px-6">
                     <div className="flex items-center gap-1.5">
                       <ShieldCheck className="h-4 w-4 text-amber-700" />
-                      <h4 className="text-sm font-semibold text-foreground">使用口径与安全边界</h4>
+                      <h4 className="text-sm font-semibold text-foreground">适用范围与安全边界</h4>
                     </div>
                     <dl className="mt-2.5 divide-y divide-slate-100 border-y border-slate-200/80 text-xs">
                       <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2 py-2">
-                        <dt className="font-medium text-slate-500">WorkBuddy</dt>
+                        <dt className="font-medium text-slate-500">适用 Agent</dt>
                         <dd className="text-slate-700">
-                          <span className="font-medium text-slate-900">桌面本地模式安装配置</span>；手机端只用来远程派活，勿在云端沙箱配置（沙箱重置后令牌不持久）。
+                          适用于 Muse、WorkBuddy 等支持解压与执行脚本的 AI Agent，把 zip 交给它按包内说明安装即可。
                         </dd>
                       </div>
                       <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2 py-2">
