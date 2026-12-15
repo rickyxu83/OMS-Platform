@@ -1,6 +1,6 @@
 ---
 name: oms-service-order
-version: 1.2.4
+version: 1.2.6
 description: 通过自然口述或上下文排错记录，帮工程师在 OMS（运维智管）自动整理并保存工单草稿（支持全模式现场/远程/内勤、全模块巡检/技术处理/安装/备件更换/方案资料、语音同音字客户识别、四段时间推算、反推简短工单标题、自动带出常用联系人与可复用客户签名，并返回网页一键审单直达链接）。适用于 Muse 及任意支持 Skill / HTTP 调用的 AI Agent。
 ---
 
@@ -14,16 +14,17 @@ description: 通过自然口述或上下文排错记录，帮工程师在 OMS（
 
 | 环境变量 | 必填 | 说明 |
 |---|---|---|
-| `OMS_BASE_URL` | 是 | OMS 服务地址（测试服或生产服 HTTPS 根地址，不带末尾 `/`） |
-| `OMS_API_TOKEN` | 是 | 一期草稿令牌（`oms_pat_...`，权限 `orders:read,orders:draft`） |
-| `OMS_ADMIN_BASE_PATH` | 否 | 管理端前端路径前缀（测试服为 `/admin`，生产留空） |
+| `OMS_BASE_URL` | 否 | OMS 服务地址，默认正式服 `https://oms.starkgrp.com`（不带末尾 `/`；测试服可按需覆盖） |
+| `OMS_API_TOKEN` | 业务命令必填 | API 令牌（`oms_pat_...`；首次运行 `setup` 设备码授权无需填写） |
+| `OMS_ADMIN_BASE_PATH` | 否 | 管理端前端路径前缀（生产留空，测试服自动探测 `/admin`） |
 
 **令牌获取（推荐：设备码授权，令牌不进聊天）**：
 
 ```bash
-# 首次使用：设备码授权（AI 工具发起 → 用户在 OMS 网页批准 → AI 轮询拿令牌写本地 env 600）
-OMS_BASE_URL=https://oms.example.com node scripts/oms-draft.mjs setup
-# 输出短码后，用户在 OMS「我的设置 → 设备授权」输入短码并选择档位批准
+# 首次使用：设备码授权（默认连接正式服 https://oms.starkgrp.com，无需任何环境变量即可全自动发起）
+node scripts/oms-draft.mjs setup
+# 点击输出中的 authorizeUrl（形如 https://oms.starkgrp.com/?deviceCode=XXXX）
+# 网页端自动打开「我的设置 → API 令牌」、预填短码并查询请求信息，选档位一键批准即可
 # 批准后本命令自动轮询拿到令牌并写入 ~/.oms-skill.env（权限 600）
 # 之后 source ~/.oms-skill.env 或让 AI 自动读取即可
 ```

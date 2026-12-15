@@ -4,6 +4,7 @@ import { useAuth } from "@/contexts/AuthContext"
 import { Login } from "@/pages/Login"
 import { useLanguage } from "@/contexts/LanguageContext"
 import { useAdminDomTextI18n } from "@/lib/use-admin-dom-text-i18n"
+import { readDeviceCodeFromSearch, savePendingDeviceCode } from "@/lib/device-auth-link"
 import { Component, lazy, Suspense, type ErrorInfo, type ReactNode } from "react"
 
 const AdminLayout = lazy(() => import("@/components/AdminLayout").then((module) => ({ default: module.AdminLayout })))
@@ -136,7 +137,9 @@ function ProtectedRoute({ children, allowPermissions }: { children: ReactNode; a
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace state={{ from: location }} />
+    const deviceCode = readDeviceCodeFromSearch(location.search)
+    if (deviceCode) savePendingDeviceCode(deviceCode)
+    return <Navigate to={deviceCode ? `/login?deviceCode=${encodeURIComponent(deviceCode)}` : "/login"} replace state={{ from: location }} />
   }
 
   if (user?.mustChangePassword && location.pathname !== "/change-password") {
@@ -144,6 +147,8 @@ function ProtectedRoute({ children, allowPermissions }: { children: ReactNode; a
   }
 
   if (allowPermissions && user && !hasPermission(...allowPermissions)) {
+    const deviceCode = readDeviceCodeFromSearch(location.search)
+    if (deviceCode) savePendingDeviceCode(deviceCode)
     return <Navigate to={firstAccessibleAdminPath(hasPermission)} replace />
   }
 
@@ -173,9 +178,10 @@ function ProtectedAdminPage({ children, allowPermissions }: { children: ReactNod
 
 function ProtectedAdminDefaultRedirect() {
   const { user, hasPermission } = useAuth()
+  const location = useLocation()
   return (
     <ProtectedRoute>
-      <Navigate to={defaultAdminPath(user, hasPermission)} replace />
+      <Navigate to={{ pathname: defaultAdminPath(user, hasPermission), search: location.search }} replace />
     </ProtectedRoute>
   )
 }

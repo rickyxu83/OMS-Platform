@@ -1,5 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Camera, Check, CheckCircle2, Copy, Download, Fingerprint, KeyRound, Link2, Loader2, LogOut, Pencil, QrCode, Save, Settings, Trash2, X } from "lucide-react";
+import {
+  Camera,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Download,
+  Fingerprint,
+  KeyRound,
+  Link2,
+  Loader2,
+  LogOut,
+  Package,
+  Pencil,
+  QrCode,
+  Save,
+  Settings,
+  ShieldCheck,
+  Trash2,
+  UserRound,
+  X,
+} from "lucide-react";
 import QRCode from "qrcode";
 import { startRegistration } from "@simplewebauthn/browser";
 import { Button } from "@/components/ui/button";
@@ -7,15 +29,15 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import { SignatureCapture } from "@/components/SignatureCapture";
 import { useAuth } from "@/contexts/AuthContext";
 import { api } from "@/services/api";
 import { getPreferredWorkspace, setPreferredWorkspace, workspaceLabel } from "@/config/app";
 import { formatDateTime } from "@/lib/format";
 import { toast } from "sonner";
+
+type SettingsTab = "account" | "tokens" | "skill";
 
 const passwordRules = [
   { label: "至少 8 位", test: (value: string) => value.length >= 8 },
@@ -54,13 +76,23 @@ function passwordComplex(value: string) {
   return passwordRules.every((rule) => rule.test(value));
 }
 
-export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
+export function MySettingsDialog({
+  open,
+  onOpenChange,
+  roleLabel,
+  initialDeviceCode = "",
+  onDeviceCodeHandled,
+}: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   roleLabel: string;
+  initialDeviceCode?: string;
+  onDeviceCodeHandled?: () => void;
 }) {
   const { user, logout, refreshUser } = useAuth();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const contentScrollRef = useRef<HTMLDivElement | null>(null);
+  const [activeTab, setActiveTab] = useState<SettingsTab>("account");
   const [loginAlias, setLoginAlias] = useState("");
   const [preferredWorkspace, setPreferredWorkspaceState] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
@@ -85,6 +117,7 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
   const [renamingPasskeyId, setRenamingPasskeyId] = useState<number | null>(null);
   const [passkeyRenameValue, setPasskeyRenameValue] = useState("");
   const [confirmDeletePasskeyId, setConfirmDeletePasskeyId] = useState<number | null>(null);
+  const [showPasskeyGuide, setShowPasskeyGuide] = useState(false);
   // API 令牌（022-api-token-self-service）：自助生成/吊销给 AI 用的令牌
   type ApiTokenItem = {
     id: number;
@@ -100,7 +133,7 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
   const [apiTokenBusy, setApiTokenBusy] = useState(false);
   const [newTokenName, setNewTokenName] = useState("");
   const [newTokenScopes, setNewTokenScopes] = useState<string[]>(["orders:read-submitted", "attendance:read", "orders:draft", "attendance:create", "attendance:withdraw", "devices:create", "devices:update"]);
-  const [newTokenPreset, setNewTokenPreset] = useState<'readonly' | 'edit' | 'full' | 'custom'>('edit');
+  const [newTokenPreset, setNewTokenPreset] = useState<"readonly" | "edit" | "full" | "custom">("edit");
   const [showAdvancedScopes, setShowAdvancedScopes] = useState(false);
   const [newTokenTtlDays, setNewTokenTtlDays] = useState("90");
   const [createdTokenPlain, setCreatedTokenPlain] = useState("");
@@ -119,8 +152,8 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
   const [deviceAuthPreset, setDeviceAuthPreset] = useState<'readonly' | 'edit' | 'full'>('edit');
   const [deviceAuthBusy, setDeviceAuthBusy] = useState(false);
 
-  async function loadDeviceAuthInfo() {
-    const code = deviceAuthCode.trim().toUpperCase();
+  async function loadDeviceAuthInfo(codeOverride?: string) {
+    const code = String(codeOverride ?? deviceAuthCode).trim().toUpperCase();
     if (!code) { toast.error("请输入短码"); return; }
     setDeviceAuthBusy(true);
     try {
@@ -135,12 +168,17 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
   }
 
   async function approveDeviceAuth(action: 'approve' | 'reject') {
+    const code = String(deviceAuthInfo?.userCode || deviceAuthCode).trim().toUpperCase();
+    if (!code) { toast.error("请输入短码"); return; }
     setDeviceAuthBusy(true);
     try {
-      await api.post("/device-auth/approve", { userCode: deviceAuthCode.trim().toUpperCase(), action, preset: deviceAuthPreset });
-      toast.success(action === 'approve' ? "已批准" : "已拒绝");
+      await api.post("/device-auth/approve", { userCode: code, action, preset: deviceAuthPreset });
+      toast.success(action === 'approve' ? "已批准授权，AI 工具即将自动完成配置" : "已拒绝授权请求");
       setDeviceAuthInfo(null);
       setDeviceAuthCode("");
+      if (action === "approve") {
+        await reloadApiTokens();
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "操作失败");
     } finally {
@@ -148,38 +186,58 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
     }
   }
 
+  // 从带 ?deviceCode=XXXX 的直达链接打开时：自动切到「API 令牌」分区、预填短码并触发查询
+  useEffect(() => {
+    const code = initialDeviceCode.trim().toUpperCase();
+    if (!open || !code) return;
+    setActiveTab("tokens");
+    setDeviceAuthCode(code);
+    void loadDeviceAuthInfo(code);
+    onDeviceCodeHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialDeviceCode]);
+
   const API_TOKEN_PRESETS = {
     readonly: {
       label: "只读",
+      shortLabel: "只读",
+      recommended: false,
       scopes: ["orders:read-submitted", "attendance:read"],
-      description: "查已提交工单、查假勤申请",
+      description: "查已提交工单、查本人假勤申请",
+      caution: "",
     },
     edit: {
       label: "编辑（推荐）",
+      shortLabel: "编辑",
+      recommended: true,
       scopes: ["orders:read-submitted", "attendance:read", "orders:draft", "attendance:create", "attendance:withdraw", "devices:create", "devices:update"],
-      description: "只读 + 保存草稿 + 假勤申请 + 撤回未审批假勤 + 新增/编辑设备",
+      description: "只读 + 存工单草稿 + 假勤申请/撤回 + 新增/编辑设备",
+      caution: "",
     },
     full: {
       label: "完全",
+      shortLabel: "完全",
+      recommended: false,
       scopes: ["orders:read", "orders:draft", "orders:delete-draft", "orders:read-submitted", "attendance:create", "attendance:read", "attendance:withdraw", "devices:create", "devices:update"],
-      description: "编辑 + 删自己草稿（及其余现有细 scope 全开）；仍不含提交工单、审批假勤、删除设备/客户——这些永远不给令牌",
+      description: "编辑 + 删自己草稿及全部现有细权限",
+      caution: "仍不含提交工单、审批假勤、删除设备/客户",
     },
   } as const;
 
-  function presetToScopes(preset: 'readonly' | 'edit' | 'full'): string[] {
+  function presetToScopes(preset: "readonly" | "edit" | "full"): string[] {
     return [...API_TOKEN_PRESETS[preset].scopes];
   }
 
-  function scopesToPreset(scopes: string[]): 'readonly' | 'edit' | 'full' | 'custom' {
-    const sorted = [...scopes].sort().join(',');
-    for (const preset of ['readonly', 'edit', 'full'] as const) {
-      if ([...API_TOKEN_PRESETS[preset].scopes].sort().join(',') === sorted) return preset;
+  function scopesToPreset(scopes: string[]): "readonly" | "edit" | "full" | "custom" {
+    const sorted = [...scopes].sort().join(",");
+    for (const preset of ["readonly", "edit", "full"] as const) {
+      if ([...API_TOKEN_PRESETS[preset].scopes].sort().join(",") === sorted) return preset;
     }
-    return 'custom';
+    return "custom";
   }
 
-  function presetLabel(preset: 'readonly' | 'edit' | 'full' | 'custom') {
-    return preset === 'custom' ? '自定义' : API_TOKEN_PRESETS[preset].label;
+  function presetLabel(preset: "readonly" | "edit" | "full" | "custom") {
+    return preset === "custom" ? "自定义" : API_TOKEN_PRESETS[preset].shortLabel;
   }
 
   const API_TOKEN_SCOPE_LABELS: Record<string, string> = {
@@ -209,6 +267,22 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
   const canMaintainEngineerSignature = Boolean(user);
   const canSetAssistant = ["sales", "sales_supervisor"].includes(String(user?.role || ""));
   const passwordRuleState = passwordRules.map((rule) => ({ ...rule, passed: rule.test(newPassword) }));
+  const activeTokenCount = useMemo(
+    () => apiTokens.filter((item) => item.status === "active").length,
+    [apiTokens],
+  );
+  const inactiveTokenCount = apiTokens.length - activeTokenCount;
+  const visibleTokens = useMemo(
+    () => (showInactiveTokens ? apiTokens : apiTokens.filter((item) => item.status === "active")),
+    [apiTokens, showInactiveTokens],
+  );
+
+  function switchTab(nextTab: SettingsTab) {
+    setActiveTab(nextTab);
+    if (contentScrollRef.current) {
+      contentScrollRef.current.scrollTo({ top: 0, behavior: "auto" });
+    }
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -347,6 +421,9 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
       setNewTokenName("");
       toast.success("令牌已生成，请立即复制保存");
       await reloadApiTokens();
+      if (contentScrollRef.current) {
+        contentScrollRef.current.scrollTo({ top: 0, behavior: "smooth" });
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "生成失败");
     } finally {
@@ -518,506 +595,1127 @@ export function MySettingsDialog({ open, onOpenChange, roleLabel }: {
     }
   }
 
+  function handleLogout() {
+    logout();
+    window.location.replace(`${import.meta.env.BASE_URL}login`);
+  }
+
+  const navItems: Array<{
+    id: SettingsTab;
+    label: string;
+    mobileLabel: string;
+    description: string;
+    icon: typeof UserRound;
+    badge?: string;
+  }> = [
+    {
+      id: "account",
+      label: "账号信息",
+      mobileLabel: "账号信息",
+      description: "资料、签名与安全",
+      icon: UserRound,
+    },
+    {
+      id: "tokens",
+      label: "API 令牌",
+      mobileLabel: "API 令牌",
+      description: "签发与管理 AI 令牌",
+      icon: KeyRound,
+      badge: activeTokenCount ? String(activeTokenCount) : undefined,
+    },
+    {
+      id: "skill",
+      label: "AI 技能包",
+      mobileLabel: "技能包",
+      description: "下载与配置助手",
+      icon: Package,
+    },
+  ];
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="p-0 sm:max-w-[760px]">
-        <DialogHeader className="border-b px-5 py-4 pr-12">
-          <DialogTitle className="flex items-center gap-2">
-            <Settings className="h-5 w-5 text-primary" />
-            我的设置
+      <DialogContent className="flex h-[min(94vh,860px)] max-h-[94vh] w-[calc(100vw-0.75rem)] max-w-[calc(100vw-0.75rem)] flex-col gap-0 overflow-hidden rounded-xl bg-white p-0 sm:h-[min(90vh,960px)] sm:max-h-[90vh] sm:w-[calc(100vw-2rem)] sm:max-w-[calc(100vw-2rem)] sm:p-0 supports-[height:100dvh]:h-[min(94dvh,860px)] supports-[height:100dvh]:max-h-[94dvh] sm:supports-[height:100dvh]:h-[min(90dvh,960px)] sm:supports-[height:100dvh]:max-h-[90dvh] lg:h-[min(88vh,820px)] lg:max-w-[1120px] lg:supports-[height:100dvh]:h-[min(88dvh,820px)]">
+        {/* 隐藏文件选择器（三端共用） */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          className="hidden"
+          onChange={(event) => uploadAvatar(event.target.files?.[0])}
+        />
+
+        {/* 顶部固定标题栏：紧凑对齐内置关闭按钮 */}
+        <DialogHeader className="shrink-0 border-b bg-white px-4 py-3 pr-12 sm:px-5 sm:py-3">
+          <DialogTitle className="flex items-center gap-2 text-sm font-semibold sm:text-base">
+            <Settings className="h-4 w-4 text-primary" />
+            <span>我的设置</span>
+            <span className="hidden text-xs font-normal text-muted-foreground sm:inline">
+              · {displayName(user)}（{roleLabel || user?.role || "-"}）
+            </span>
           </DialogTitle>
+          <DialogDescription className="sr-only">管理个人账号信息、API 令牌及 AI 技能包</DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-0 md:grid-cols-[240px_minmax(0,1fr)]">
-          <aside className="border-b bg-slate-50/70 p-5 md:border-b-0 md:border-r">
-            <div className="flex items-center gap-3 md:block md:text-center">
-              <UserAvatar user={user} className="h-16 w-16" textClassName="text-2xl" />
-              <div className="min-w-0 md:mt-3">
-                <div title={displayName(user)} className="truncate text-base font-semibold">{displayName(user)}</div>
-                <div className="mt-1 text-sm text-muted-foreground">{roleLabel || user?.role || "-"}</div>
-                <div className="mt-2 flex flex-wrap gap-1 md:justify-center">
-                  <Badge variant={user?.status === "active" ? "success" : "outline"}>
+        {/* 手机/平板（< lg）顶部紧凑身份条 + 下划线分区 Tab，释放全部横向宽度给表格与双列布局 */}
+        <div className="shrink-0 border-b bg-slate-50/70 lg:hidden">
+          <div className="flex items-center justify-between gap-2.5 px-4 py-2.5 sm:px-5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <UserAvatar user={user} className="h-9 w-9" textClassName="text-sm" />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span title={displayName(user)} className="truncate text-sm font-semibold text-foreground">
+                    {displayName(user)}
+                  </span>
+                  <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                    user?.status === "active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"
+                  }`}>
+                    <span className={`h-1.5 w-1.5 rounded-full ${user?.status === "active" ? "bg-emerald-500" : "bg-slate-400"}`} />
                     {user?.status === "active" ? "启用" : user?.status || "未知"}
-                  </Badge>
-                  {user?.loginAlias ? <Badge variant="outline">别名登录</Badge> : null}
+                  </span>
+                  {user?.loginAlias ? (
+                    <span className="hidden rounded bg-slate-200/70 px-1.5 py-0.5 text-[10px] text-slate-700 sm:inline">
+                      别名登录
+                    </span>
+                  ) : null}
+                </div>
+                <div className="truncate text-xs text-muted-foreground">
+                  {roleLabel || user?.role || "-"}
+                  {user?.email || user?.username ? ` · ${String(user?.email || user?.username)}` : ""}
                 </div>
               </div>
             </div>
 
-            <div className="mt-5 grid gap-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="hidden"
-                onChange={(event) => uploadAvatar(event.target.files?.[0])}
-              />
-              <Button variant="outline" className="justify-center gap-2" onClick={() => fileInputRef.current?.click()} disabled={savingAvatar}>
-                <Camera className="h-4 w-4" />
-                {savingAvatar ? "处理中..." : "上传头像"}
+            <div className="flex shrink-0 items-center gap-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 gap-1 bg-white px-2.5 text-xs"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={savingAvatar}
+              >
+                <Camera className="h-3.5 w-3.5" />
+                <span>{savingAvatar ? "处理中" : "头像"}</span>
               </Button>
               {user?.hasAvatar ? (
-                <Button variant="ghost" className="justify-center gap-2 text-destructive hover:text-destructive" onClick={removeAvatar} disabled={savingAvatar}>
-                  <Trash2 className="h-4 w-4" />
-                  删除头像
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-9 w-9 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  title="删除头像"
+                  aria-label="删除头像"
+                  onClick={removeAvatar}
+                  disabled={savingAvatar}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               ) : null}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-9 gap-1 px-2 text-xs text-slate-600 hover:bg-destructive/10 hover:text-destructive"
+                onClick={handleLogout}
+                title="退出登录"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">退出登录</span>
+              </Button>
+            </div>
+          </div>
+
+          <div role="tablist" aria-label="设置分区" className="grid grid-cols-3 border-t bg-white sm:flex sm:gap-1 sm:px-5">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => switchTab(item.id)}
+                  className={`relative flex h-11 items-center justify-center gap-1.5 px-3 text-xs font-medium transition-colors sm:px-4 sm:text-sm ${
+                    active
+                      ? "text-primary"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{item.mobileLabel}</span>
+                  {item.badge ? (
+                    <span className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold ${
+                      active ? "bg-primary/10 text-primary" : "bg-slate-200 text-slate-700"
+                    }`}>
+                      {item.badge}
+                    </span>
+                  ) : null}
+                  {active ? <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-primary sm:inset-x-2" /> : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 主体区域：桌面端左侧紧凑导航栏 + 右侧高密度平铺工作区；手机/平板全宽滚动 */}
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          {/* 桌面端（lg+）左侧纤细导航栏 */}
+          <aside className="hidden w-[196px] shrink-0 flex-col border-r bg-slate-50/70 lg:flex">
+            <div className="border-b px-3.5 py-3.5">
+              <div className="flex items-center gap-2.5">
+                <UserAvatar user={user} className="h-10 w-10" textClassName="text-base" />
+                <div className="min-w-0 flex-1">
+                  <div title={displayName(user)} className="truncate text-sm font-semibold text-foreground">
+                    {displayName(user)}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <span className="truncate">{roleLabel || user?.role || "-"}</span>
+                    <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${user?.status === "active" ? "bg-emerald-500" : "bg-slate-400"}`} title={user?.status === "active" ? "启用" : String(user?.status || "")} />
+                  </div>
+                </div>
+              </div>
+              <div className="mt-2.5 flex items-center gap-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 flex-1 gap-1 bg-white px-2 text-xs"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={savingAvatar}
+                >
+                  <Camera className="h-3 w-3" />
+                  {savingAvatar ? "处理中..." : "更换头像"}
+                </Button>
+                {user?.hasAvatar ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    title="删除头像"
+                    aria-label="删除头像"
+                    onClick={removeAvatar}
+                    disabled={savingAvatar}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+
+            <nav role="tablist" aria-label="设置分区" className="flex-1 space-y-0.5 p-2">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => switchTab(item.id)}
+                    className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors ${
+                      active
+                        ? "bg-primary/10 font-semibold text-primary"
+                        : "font-medium text-slate-600 hover:bg-slate-200/50 hover:text-slate-900"
+                    }`}
+                  >
+                    <Icon className={`h-4 w-4 shrink-0 ${active ? "text-primary" : "text-slate-500"}`} />
+                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                    {item.badge ? (
+                      <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold ${
+                        active ? "bg-primary text-primary-foreground" : "bg-slate-200 text-slate-700"
+                      }`}>
+                        {item.badge}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="border-t p-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-9 w-full justify-start gap-2 px-2.5 text-slate-600 hover:bg-destructive/10 hover:text-destructive"
+                onClick={handleLogout}
+              >
+                <LogOut className="h-4 w-4" />
+                退出登录
+              </Button>
             </div>
           </aside>
 
-          <div className="max-h-[calc(100vh-9rem)] supports-[height:100dvh]:max-h-[calc(100dvh-9rem)] overflow-y-auto p-5">
-            <section className="space-y-4">
-              <div>
-                <h3 className="text-sm font-semibold">个人资料</h3>
-                <p className="text-xs text-muted-foreground">姓名和角色由管理员维护。</p>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label>姓名</Label>
-                  <Input value={displayName(user)} disabled />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>邮箱账号</Label>
-                  <Input value={String(user?.email || user?.username || "")} disabled />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>手机号</Label>
-                  <Input value={String(user?.phone || "")} disabled />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>最近登录</Label>
-                  <Input value={String(user?.lastLoginAt || "-")} disabled />
-                </div>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label>登录别名</Label>
-                  <Input
-                    value={loginAlias}
-                    onChange={(event) => setLoginAlias(event.target.value)}
-                    placeholder="2-32 位字母/数字/._-"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>默认工作区</Label>
-                  <Select value={preferredWorkspace} onValueChange={setPreferredWorkspaceState} disabled={workspaces.length <= 1}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="选择默认入口" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {workspaces.map((workspace: { key: string; label?: string }) => (
-                        <SelectItem key={workspace.key} value={workspace.key}>
-                          {workspaceLabel(workspace.key, workspace.label || "")}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              {canSetAssistant ? (
-                <div className="space-y-1.5 rounded-lg border bg-amber-50/60 p-3">
-                  <Label>MR 对应助理</Label>
-                  <Select value={assistantUserId} onValueChange={setAssistantUserId}>
-                    <SelectTrigger><SelectValue placeholder="请选择负责你的 MR 助理" /></SelectTrigger>
-                    <SelectContent>
-                      {assistants.map((assistant) => (
-                        <SelectItem key={assistant.id} value={String(assistant.id)}>
-                          {assistant.realName || assistant.username} · {assistant.email || "未配置邮箱"}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <p className="text-xs text-muted-foreground">更换后，尚未完成助理会签的 MR 会立即转给新助理并重新发送邮件。</p>
-                </div>
-              ) : null}
-              <div className="flex justify-end">
-                <Button onClick={saveProfile} disabled={savingProfile}>
-                  <Save className="h-4 w-4" />
-                  {savingProfile ? "保存中..." : "保存资料"}
-                </Button>
-              </div>
-            </section>
+          {/* 右侧主内容滚动容器：扁平无卡片堆叠，细分割线分区，最大化信息密度 */}
+          <div
+            ref={contentScrollRef}
+            className="min-w-0 flex-1 overflow-y-auto overscroll-contain bg-white"
+          >
+            {/* ==================== 分区 1：账号信息 ==================== */}
+            {activeTab === "account" ? (
+              <div className="divide-y divide-slate-200/80">
+                {/* 区块 1：个人资料与偏好（紧凑只读键值条 + 内联可编辑项） */}
+                <section className="px-4 py-4 sm:px-6">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-foreground">个人资料与偏好</h3>
+                    <span className="text-xs text-muted-foreground">
+                      角色：{roleLabel || user?.role || "-"} · 权限由管理员在「成员与角色」中维护
+                    </span>
+                  </div>
 
-            {canMaintainEngineerSignature ? (
-              <>
-                <Separator className="my-5" />
-                <section className="space-y-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <h3 className="text-sm font-semibold">手写签名</h3>
-                      <p className="text-xs text-muted-foreground">用于系统中需要本人签署的记录，可在此手写、更新或清除。</p>
+                  {/* 只读元数据键值条：手机 2 列、平板/桌面 4 列，无需厚重禁用输入框 */}
+                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-y border-slate-100 bg-slate-50/60 px-3 py-2.5 text-xs sm:grid-cols-4">
+                    <div className="min-w-0">
+                      <dt className="text-[11px] text-muted-foreground">姓名</dt>
+                      <dd title={displayName(user)} className="mt-0.5 truncate font-medium text-foreground">
+                        {displayName(user)}
+                      </dd>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {engineerSignature ? (
-                        <Badge variant="success"><CheckCircle2 className="h-3 w-3" />已填写</Badge>
-                      ) : (
-                        <Badge variant="warning">未维护</Badge>
-                      )}
-                      <Button variant="outline" size="sm" className="gap-1.5" onClick={generateSignatureLink} disabled={generatingLink}>
-                        <QrCode className="h-4 w-4" />
-                        {generatingLink ? "生成中..." : "手机签名"}
+                    <div className="min-w-0">
+                      <dt className="text-[11px] text-muted-foreground">邮箱账号</dt>
+                      <dd title={String(user?.email || user?.username || "")} className="mt-0.5 truncate font-medium text-foreground">
+                        {String(user?.email || user?.username || "-")}
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-[11px] text-muted-foreground">手机号</dt>
+                      <dd className="mt-0.5 truncate font-medium tabular-nums text-foreground">
+                        {String(user?.phone || "-")}
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-[11px] text-muted-foreground">最近登录</dt>
+                      <dd className="mt-0.5 truncate font-medium tabular-nums text-foreground">
+                        {String(user?.lastLoginAt || "-")}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {/* 可编辑表单行：手机单列、平板双列、桌面三列带保存按钮 */}
+                  <div className={`mt-3 grid gap-3 sm:grid-cols-2 ${canSetAssistant ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]" : "lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"} lg:items-end`}>
+                    <div className="space-y-1">
+                      <Label htmlFor="settings-login-alias" className="text-xs">登录别名</Label>
+                      <Input
+                        id="settings-login-alias"
+                        value={loginAlias}
+                        onChange={(event) => setLoginAlias(event.target.value)}
+                        placeholder="2-32 位字母/数字/._-"
+                        className="h-10"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="settings-workspace" className="text-xs">默认工作区</Label>
+                      <Select value={preferredWorkspace} onValueChange={setPreferredWorkspaceState} disabled={workspaces.length <= 1}>
+                        <SelectTrigger id="settings-workspace" className="h-10">
+                          <SelectValue placeholder="选择默认入口" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {workspaces.map((workspace: { key: string; label?: string }) => (
+                            <SelectItem key={workspace.key} value={workspace.key}>
+                              {workspaceLabel(workspace.key, workspace.label || "")}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {canSetAssistant ? (
+                      <div className="space-y-1 sm:col-span-2 lg:col-span-1">
+                        <Label className="text-xs">MR 对应助理</Label>
+                        <Select value={assistantUserId} onValueChange={setAssistantUserId}>
+                          <SelectTrigger className="h-10">
+                            <SelectValue placeholder="请选择负责你的 MR 助理" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {assistants.map((assistant) => (
+                              <SelectItem key={assistant.id} value={String(assistant.id)}>
+                                {assistant.realName || assistant.username} · {assistant.email || "未配置邮箱"}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ) : null}
+                    <div className="sm:col-span-2 sm:flex sm:justify-end lg:col-span-1">
+                      <Button onClick={saveProfile} disabled={savingProfile} className="h-10 w-full gap-1.5 sm:w-auto">
+                        <Save className="h-4 w-4" />
+                        {savingProfile ? "保存中..." : "保存资料"}
                       </Button>
                     </div>
                   </div>
-                  <SignatureCapture value={engineerSignature} onChange={setEngineerSignature} />
-                  <div className="flex justify-end">
-                    <Button onClick={saveEngineerSignature} disabled={savingSignature}>
-                      <Save className="h-4 w-4" />
-                      {savingSignature ? "保存中..." : "保存签名"}
-                    </Button>
-                  </div>
-                </section>
-              </>
-            ) : null}
-
-            <Separator className="my-5" />
-
-            <section className="space-y-4">
-              <div>
-                <h3 className="text-sm font-semibold">修改密码</h3>
-                <p className="text-xs text-muted-foreground">修改成功后需要重新登录。</p>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5">
-                  <Label>当前密码</Label>
-                  <Input type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>新密码</Label>
-                  <Input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>确认新密码</Label>
-                  <Input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} />
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {passwordRuleState.map((rule) => (
-                  <Badge key={rule.label} variant={rule.passed ? "success" : "outline"}>
-                    {rule.label}
-                  </Badge>
-                ))}
-              </div>
-              <div className="flex justify-end">
-                <Button variant="outline" onClick={savePassword} disabled={savingPassword}>
-                  <KeyRound className="h-4 w-4" />
-                  {savingPassword ? "修改中..." : "修改密码"}
-                </Button>
-              </div>
-            </section>
-
-            <Separator className="my-5" />
-
-            {passkeySupported ? (
-              <>
-                <section className="space-y-4">
-                  <div>
-                    <h3 className="text-sm font-semibold">通行密钥</h3>
-                    <p className="text-xs text-muted-foreground">登记本设备后，登录页可直接使用 Face ID / Touch ID / 指纹 / 人脸验证，无需输密码。</p>
-                  </div>
-                  <div className="rounded-lg border bg-slate-50/60 px-3 py-2.5 text-xs leading-5 text-muted-foreground">
-                    <p><span className="font-medium text-foreground">使用说明</span></p>
-                    <p>① 登记：在每台常用设备上点下方「登记本设备」，按提示完成验证各一次（手机、笔记本、台式机都可以）。</p>
-                    <p>② 本机登录：输入邮箱点「继续」，已登记设备会直接弹出指纹/人脸/PIN 验证。</p>
-                    <p>③ 未登记的电脑：屏幕出现二维码，用已登记的手机扫码、刷脸即可（需打开手机和电脑的蓝牙）。</p>
-                    <p>支持方式：iPhone/iPad 的 Face ID、Mac 的 Touch ID 或开机密码、Windows 的 Hello（人脸/指纹/PIN 码）、安卓的指纹或人脸。</p>
-                  </div>
-                  {passkeys.length ? (
-                    <div className="space-y-2">
-                      {passkeys.map((item) => (
-                        <div key={item.id} className="flex items-center gap-2 rounded-lg border bg-slate-50/60 px-3 py-2">
-                          <Fingerprint className="h-4 w-4 shrink-0 text-primary" />
-                          {renamingPasskeyId === item.id ? (
-                            <>
-                              <Input
-                                value={passkeyRenameValue}
-                                onChange={(event) => setPasskeyRenameValue(event.target.value)}
-                                className="h-8 flex-1"
-                                maxLength={64}
-                                autoFocus
-                              />
-                              <Button size="sm" variant="outline" className="h-8 gap-1" disabled={passkeyBusy} onClick={() => savePasskeyRename(item.id)}>
-                                <Check className="h-3.5 w-3.5" /> 保存
-                              </Button>
-                              <Button size="sm" variant="ghost" className="h-8" disabled={passkeyBusy} onClick={() => setRenamingPasskeyId(null)}>
-                                <X className="h-3.5 w-3.5" />
-                              </Button>
-                            </>
-                          ) : (
-                            <>
-                              <div className="min-w-0 flex-1">
-                                <div title={item.deviceName} className="truncate text-sm font-medium">{item.deviceName}</div>
-                                <div className="text-xs text-muted-foreground">
-                                  登记于 {formatDateTime(item.createdAt) || "-"}
-                                  {item.lastUsedAt ? ` · 最近登录 ${formatDateTime(item.lastUsedAt)}` : ""}
-                                </div>
-                              </div>
-                              <Button size="sm" variant="ghost" className="h-8 gap-1" disabled={passkeyBusy} onClick={() => { setRenamingPasskeyId(item.id); setPasskeyRenameValue(item.deviceName); }}>
-                                <Pencil className="h-3.5 w-3.5" /> 改名
-                              </Button>
-                              {confirmDeletePasskeyId === item.id ? (
-                                <>
-                                  <Button size="sm" variant="destructive" className="h-8 gap-1" disabled={passkeyBusy} onClick={() => deletePasskey(item.id)}>
-                                    确认删除
-                                  </Button>
-                                  <Button size="sm" variant="ghost" className="h-8" disabled={passkeyBusy} onClick={() => setConfirmDeletePasskeyId(null)}>
-                                    取消
-                                  </Button>
-                                </>
-                              ) : (
-                                <Button size="sm" variant="ghost" className="h-8 gap-1 text-destructive hover:text-destructive" disabled={passkeyBusy} onClick={() => setConfirmDeletePasskeyId(item.id)}>
-                                  <Trash2 className="h-3.5 w-3.5" /> 删除
-                                </Button>
-                              )}
-                            </>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">尚未登记任何设备。</p>
-                  )}
-                  <div className="flex justify-end">
-                    <Button variant="outline" onClick={registerThisDevice} disabled={passkeyBusy}>
-                      {passkeyBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Fingerprint className="h-4 w-4" />}
-                      {passkeyBusy ? "登记中..." : "登记本设备"}
-                    </Button>
-                  </div>
+                  {canSetAssistant ? (
+                    <p className="mt-2 text-xs text-amber-700">
+                      更换 MR 助理后，尚未完成助理会签的 MR 会立即转给新助理并重新发送邮件。
+                    </p>
+                  ) : null}
                 </section>
 
-                <Separator className="my-5" />
-              </>
-            ) : null}
-
-            <section className="space-y-4">
-              <div>
-                <h3 className="text-sm font-semibold">设备授权（推荐）</h3>
-                <p className="text-xs text-muted-foreground">AI 工具发起授权请求后，在这里输入短码批准。令牌不会发到聊天里，比直接贴令牌更安全。</p>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-                <div className="space-y-1.5">
-                  <Label>短码</Label>
-                  <Input value={deviceAuthCode} onChange={(event) => setDeviceAuthCode(event.target.value.toUpperCase())} placeholder="例如：A3B7K9M2" maxLength={8} />
-                </div>
-                <Button variant="outline" onClick={loadDeviceAuthInfo} disabled={deviceAuthBusy}>
-                  {deviceAuthBusy ? "查询中..." : "查询授权请求"}
-                </Button>
-              </div>
-              {deviceAuthInfo ? (
-                <div className="space-y-2 rounded-lg border border-sky-200 bg-sky-50/60 px-3 py-2.5">
-                  <p className="text-xs font-medium text-sky-800">授权请求信息</p>
-                  <div className="text-xs text-muted-foreground space-y-0.5">
-                    <div>工具：{deviceAuthInfo.clientName}</div>
-                    <div>IP：{deviceAuthInfo.clientIp || "-"}</div>
-                    <div>发起时间：{formatDateTime(deviceAuthInfo.createdAt) || "-"}</div>
-                    <div>过期时间：{formatDateTime(deviceAuthInfo.expiresAt) || "-"}</div>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>令牌档位</Label>
-                    <div className="flex gap-3">
-                      {(['readonly', 'edit', 'full'] as const).map((preset) => (
-                        <label key={preset} className="flex cursor-pointer items-center gap-1.5 text-xs">
-                          <input
-                            type="radio"
-                            name="device-auth-preset"
-                            checked={deviceAuthPreset === preset}
-                            onChange={() => setDeviceAuthPreset(preset)}
-                          />
-                          {API_TOKEN_PRESETS[preset].label}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button size="sm" onClick={() => approveDeviceAuth('approve')} disabled={deviceAuthBusy}>
-                      批准授权
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => approveDeviceAuth('reject')} disabled={deviceAuthBusy}>
-                      拒绝
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
-              <p className="text-xs text-muted-foreground">提醒：令牌只显示这一次、不要发到群里或公开渠道。</p>
-            </section>
-
-            <section className="space-y-4">
-              <div>
-                <h3 className="text-sm font-semibold">API 令牌</h3>
-                <p className="text-xs text-muted-foreground">生成给 AI 助手（如 Muse）代你查数据、存草稿用的令牌。令牌权限不超过你本人的权限，可随时吊销。</p>
-              </div>
-              {apiTokens.length ? (
-                <div className="space-y-2">
-                  {(showInactiveTokens ? apiTokens : apiTokens.filter((item) => item.status === "active")).map((item) => (
-                    <div key={item.id} className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${item.status === "active" ? "bg-slate-50/60" : "bg-slate-50/30 opacity-60"}`}>
-                      <KeyRound className="h-4 w-4 shrink-0 text-primary" />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span title={item.name} className="truncate text-sm font-medium">{item.name}</span>
-                          <Badge variant={item.status === "active" ? "success" : "outline"}>
-                            {item.status === "active" ? "正常" : item.status === "expired" ? "已过期" : "已吊销"}
-                          </Badge>
+                {/* 区块 2：桌面端双列分栏（左：修改密码 + 通行密钥；右：手写签名），手机/平板自然纵向分割 */}
+                <div className={`divide-y divide-slate-200/80 ${canMaintainEngineerSignature ? "lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:divide-x lg:divide-y-0" : ""}`}>
+                  {/* 左侧（或全宽）：安全设置（修改密码 + 通行密钥） */}
+                  <div className="divide-y divide-slate-200/80">
+                    {/* 修改密码 */}
+                    <section className="px-4 py-4 sm:px-6">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-baseline gap-2">
+                          <h3 className="text-sm font-semibold text-foreground">修改密码</h3>
+                          <span className="text-xs text-muted-foreground">修改成功后需重新登录</span>
                         </div>
-                        <div className="text-xs text-muted-foreground">
-                          {item.tokenPrefix}… · {presetLabel(scopesToPreset(item.scopes))} · {item.scopes.map((scope) => API_TOKEN_SCOPE_LABELS[scope] || scope).join("、")}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          创建于 {formatDateTime(item.createdAt) || "-"} · 到期 {apiTokenExpiryLabel(item.expiresAt)}
-                          {item.lastUsedAt ? ` · 最近使用 ${formatDateTime(item.lastUsedAt)}` : ""}
+                        <div className="flex flex-wrap gap-1">
+                          {passwordRuleState.map((rule) => (
+                            <span
+                              key={rule.label}
+                              className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                                rule.passed
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : "bg-slate-100 text-slate-500"
+                              }`}
+                            >
+                              {rule.passed ? "✓ " : ""}{rule.label}
+                            </span>
+                          ))}
                         </div>
                       </div>
-                      {item.status === "active" ? (
-                        confirmRevokeTokenId === item.id ? (
-                          <>
-                            <Button size="sm" variant="destructive" className="h-8 gap-1" disabled={apiTokenBusy} onClick={() => revokeApiToken(item.id)}>
-                              确认吊销
-                            </Button>
-                            <Button size="sm" variant="ghost" className="h-8" disabled={apiTokenBusy} onClick={() => setConfirmRevokeTokenId(null)}>
-                              取消
-                            </Button>
-                          </>
-                        ) : (
-                          <Button size="sm" variant="ghost" className="h-8 gap-1 text-destructive hover:text-destructive" disabled={apiTokenBusy} onClick={() => setConfirmRevokeTokenId(item.id)}>
-                            <Trash2 className="h-3.5 w-3.5" /> 吊销
+
+                      <div className={`mt-3 grid gap-2.5 sm:grid-cols-3 ${canMaintainEngineerSignature ? "" : "lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end"}`}>
+                        <div className="space-y-1">
+                          <Label className="text-xs">当前密码</Label>
+                          <Input type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} className="h-10" />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs">新密码</Label>
+                          <Input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} className="h-10" />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs">确认新密码</Label>
+                          <Input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="h-10" />
+                        </div>
+                        <div className={`sm:col-span-3 sm:flex sm:justify-end ${canMaintainEngineerSignature ? "" : "lg:col-span-1"}`}>
+                          <Button variant="outline" onClick={savePassword} disabled={savingPassword} className="h-10 w-full gap-1.5 sm:w-auto">
+                            <KeyRound className="h-4 w-4" />
+                            {savingPassword ? "修改中..." : "修改密码"}
                           </Button>
-                        )
-                      ) : null}
-                    </div>
-                  ))}
-                  {apiTokens.some((item) => item.status !== "active") ? (
-                    <Button variant="ghost" size="sm" className="h-7 w-full text-xs text-muted-foreground" onClick={() => setShowInactiveTokens((prev) => !prev)}>
-                      {showInactiveTokens
-                        ? "收起已失效令牌"
-                        : `展开已失效令牌（${apiTokens.filter((item) => item.status !== "active").length}）`}
-                    </Button>
+                        </div>
+                      </div>
+                    </section>
+
+                    {/* 通行密钥：表格式分组列表 */}
+                    {passkeySupported ? (
+                      <section className="px-4 py-4 sm:px-6">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h3 className="text-sm font-semibold text-foreground">通行密钥</h3>
+                              <span className="text-xs text-muted-foreground">已登记 {passkeys.length} 台</span>
+                              <button
+                                type="button"
+                                className="inline-flex items-center gap-0.5 text-xs text-primary hover:underline"
+                                onClick={() => setShowPasskeyGuide((prev) => !prev)}
+                              >
+                                {showPasskeyGuide ? "收起说明" : "使用说明"}
+                                {showPasskeyGuide ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                              </button>
+                            </div>
+                            <p className="mt-0.5 text-xs text-muted-foreground">支持 Face ID / Touch ID / 指纹 / PIN 免密码登录。</p>
+                          </div>
+                          <Button variant="outline" size="sm" onClick={registerThisDevice} disabled={passkeyBusy} className="h-9 w-full gap-1.5 sm:w-auto">
+                            {passkeyBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Fingerprint className="h-3.5 w-3.5" />}
+                            {passkeyBusy ? "登记中..." : "登记本设备"}
+                          </Button>
+                        </div>
+
+                        {showPasskeyGuide ? (
+                          <div className="mt-2.5 border-l-2 border-primary/40 bg-slate-50/80 px-3 py-2 text-xs leading-5 text-muted-foreground">
+                            <p>① 登记：在常用设备上点「登记本设备」，按系统提示完成验证。</p>
+                            <p>② 本机登录：登录页输入邮箱点「继续」，直接唤起指纹/人脸/PIN 验证。</p>
+                            <p>③ 未登记电脑：扫码刷脸即可登录（需开启蓝牙）。</p>
+                          </div>
+                        ) : null}
+
+                        {passkeys.length ? (
+                          <div className="mt-3 divide-y border-y">
+                            {passkeys.map((item) => (
+                              <div key={item.id} className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                                {renamingPasskeyId === item.id ? (
+                                  <div className="flex w-full items-center gap-1.5">
+                                    <Fingerprint className="h-4 w-4 shrink-0 text-primary" />
+                                    <Input
+                                      value={passkeyRenameValue}
+                                      onChange={(event) => setPasskeyRenameValue(event.target.value)}
+                                      className="h-9 flex-1"
+                                      maxLength={64}
+                                      autoFocus
+                                    />
+                                    <Button size="sm" variant="outline" className="h-9 gap-1" disabled={passkeyBusy} onClick={() => savePasskeyRename(item.id)}>
+                                      <Check className="h-3.5 w-3.5" /> 保存
+                                    </Button>
+                                    <Button size="sm" variant="ghost" className="h-9 px-2" disabled={passkeyBusy} onClick={() => setRenamingPasskeyId(null)}>
+                                      <X className="h-3.5 w-3.5" />
+                                    </Button>
+                                  </div>
+                                ) : (
+                                  <>
+                                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                                      <Fingerprint className="h-4 w-4 shrink-0 text-primary" />
+                                      <div className="min-w-0 flex-1">
+                                        <div title={item.deviceName} className="truncate text-sm font-medium text-foreground">
+                                          {item.deviceName}
+                                        </div>
+                                        <div className="text-[11px] tabular-nums text-muted-foreground">
+                                          登记 {formatDateTime(item.createdAt) || "-"}
+                                          {item.lastUsedAt ? ` · 最近 ${formatDateTime(item.lastUsedAt)}` : ""}
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <div className="flex shrink-0 items-center justify-end gap-1">
+                                      <Button size="sm" variant="ghost" className="h-8 gap-1 px-2 text-xs" disabled={passkeyBusy} onClick={() => { setRenamingPasskeyId(item.id); setPasskeyRenameValue(item.deviceName); }}>
+                                        <Pencil className="h-3.5 w-3.5" /> 改名
+                                      </Button>
+                                      {confirmDeletePasskeyId === item.id ? (
+                                        <>
+                                          <Button size="sm" variant="destructive" className="h-8 px-2.5 text-xs" disabled={passkeyBusy} onClick={() => deletePasskey(item.id)}>
+                                            确认删除
+                                          </Button>
+                                          <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" disabled={passkeyBusy} onClick={() => setConfirmDeletePasskeyId(null)}>
+                                            取消
+                                          </Button>
+                                        </>
+                                      ) : (
+                                        <Button size="sm" variant="ghost" className="h-8 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={passkeyBusy} onClick={() => setConfirmDeletePasskeyId(item.id)}>
+                                          <Trash2 className="h-3.5 w-3.5" /> 删除
+                                        </Button>
+                                      )}
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="mt-2.5 border-y py-3 text-xs text-muted-foreground">尚未登记任何设备。</div>
+                        )}
+                      </section>
+                    ) : null}
+                  </div>
+
+                  {/* 右侧（桌面端与密码/密钥并排）：手写签名 */}
+                  {canMaintainEngineerSignature ? (
+                    <section className="px-4 py-4 sm:px-6">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-sm font-semibold text-foreground">手写签名</h3>
+                          {engineerSignature ? (
+                            <Badge variant="success" className="h-5 gap-1 px-1.5 text-[10px]"><CheckCircle2 className="h-3 w-3" />已填写</Badge>
+                          ) : (
+                            <Badge variant="warning" className="h-5 px-1.5 text-[10px]">未维护</Badge>
+                          )}
+                        </div>
+                        <div className="flex w-full items-center gap-2 sm:w-auto">
+                          <Button variant="outline" size="sm" className="h-9 flex-1 gap-1.5 sm:flex-none" onClick={generateSignatureLink} disabled={generatingLink}>
+                            <QrCode className="h-3.5 w-3.5" />
+                            {generatingLink ? "生成中..." : "扫码签名"}
+                          </Button>
+                          <Button size="sm" className="h-9 flex-1 gap-1.5 sm:flex-none" onClick={saveEngineerSignature} disabled={savingSignature}>
+                            <Save className="h-3.5 w-3.5" />
+                            {savingSignature ? "保存中..." : "保存签名"}
+                          </Button>
+                        </div>
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">用于需要本人签署的业务记录，可直接手写或用手机扫码签写。</p>
+                      <div className="mt-2.5">
+                        <SignatureCapture value={engineerSignature} onChange={setEngineerSignature} />
+                      </div>
+                    </section>
                   ) : null}
                 </div>
-              ) : (
-                <p className="text-xs text-muted-foreground">还没有生成过令牌。</p>
-              )}
-              {createdTokenPlain ? (
-                <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50/60 px-3 py-2.5">
-                  <p className="text-xs font-medium text-amber-700">新令牌只显示这一次，请立即复制保存；关闭或刷新后无法再查看。</p>
-                  <div className="flex items-center gap-2">
-                    <Input value={createdTokenPlain} readOnly className="bg-white text-xs" />
-                    <Button variant="outline" className="shrink-0 gap-1.5" onClick={copyCreatedToken}>
-                      <Copy className="h-4 w-4" />
-                      复制
+              </div>
+            ) : null}
+
+            {/* ==================== 分区 2：API 令牌（高密度单屏：表单 + 表格/分组列表） ==================== */}
+            {activeTab === "tokens" ? (
+              <div className="divide-y divide-slate-200/80">
+                {/* 精简配套 AI 技能包顶条 */}
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-sky-50/60 px-4 py-2.5 sm:px-6">
+                  <div className="flex min-w-0 items-center gap-2 text-xs">
+                    <Package className="h-4 w-4 shrink-0 text-sky-700" />
+                    <span className="font-semibold text-sky-950">配套 AI 技能包</span>
+                    <span className="hidden text-sky-800/80 sm:inline">（推荐用设备码授权：运行 setup 点链接一键批准，无需在聊天里贴令牌明文）</span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button asChild size="sm" variant="outline" className="h-8 gap-1 border-sky-300 bg-white px-2.5 text-xs text-sky-800 hover:bg-sky-100 hover:text-sky-950">
+                      <a href="/api/v1/skill/download" download>
+                        <Download className="h-3.5 w-3.5" />
+                        下载技能包
+                      </a>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 px-2 text-xs text-sky-800 hover:bg-sky-100/80 hover:text-sky-950"
+                      onClick={() => switchTab("skill")}
+                    >
+                      安装说明
                     </Button>
                   </div>
                 </div>
-              ) : null}
-              {/* 技能包下载入口 + 使用提示（jian 2026-12-10 追加）：新人签发令牌时一并拿包 */}
-              <div className="space-y-2 rounded-lg border border-sky-200 bg-sky-50/60 px-3 py-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-medium text-sky-800">技能包（给 AI 用的填单/请假助手）
-                    <a href="/api/v1/skill/download" download className="ml-2 inline-flex items-center gap-1 text-xs font-semibold text-sky-700 underline underline-offset-2 hover:text-sky-900">
-                      <Download className="h-3.5 w-3.5" /> 下载最新技能包
-                    </a>
-                  </p>
-                </div>
-                <ol className="list-decimal space-y-0.5 pl-4 text-xs text-muted-foreground">
-                  <li>下载技能包并解压；</li>
-                  <li>把技能包和这枚令牌一起交给你的 AI，说一句「按包里的说明装一下」；</li>
-                  <li>AI 会自动完成配置和自检，之后填工单、请假一句话即可；</li>
-                  <li>提醒：令牌只显示这一次、不要发到群里或公开渠道；</li>
-                  <li>后续技能包有新版时 AI 会提醒你升级，点一下即可。</li>
-                </ol>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
-                <div className="space-y-1.5">
-                  <Label>名称</Label>
-                  <Input value={newTokenName} onChange={(event) => setNewTokenName(event.target.value)} placeholder="例如：Muse 填单" maxLength={128} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>权限范围</Label>
-                  {/* 三档预设单选（jian 2026-12-14 拍板）：默认编辑；高级选项展开才逐项勾选细 scope */}
-                  <div className="flex h-9 flex-col justify-center gap-1.5 sm:h-auto">
-                    <div className="flex flex-col gap-1.5">
-                      {(Object.entries(API_TOKEN_PRESETS) as Array<['readonly' | 'edit' | 'full', typeof API_TOKEN_PRESETS.readonly]>).map(([preset, config]) => (
-                        <label key={preset} className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs">
-                          <input
-                            type="radio"
-                            name="token-preset"
-                            checked={newTokenPreset === preset}
-                            onChange={() => {
+
+                {/* 新生成令牌一次性明文提示条 */}
+                {createdTokenPlain ? (
+                  <div className="bg-amber-50/90 px-4 py-3 sm:px-6">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-amber-900">新令牌仅显示这一次，请立即复制保存（关闭或刷新后不可再看）</p>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 text-amber-800 hover:bg-amber-200/50"
+                        onClick={() => setCreatedTokenPlain("")}
+                        aria-label="收起明文令牌"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                    <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                      <Input value={createdTokenPlain} readOnly className="h-9 bg-white font-mono text-xs" />
+                      <Button size="sm" className="h-9 shrink-0 gap-1.5 sm:w-auto" onClick={copyCreatedToken}>
+                        <Copy className="h-3.5 w-3.5" />
+                        复制令牌
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* 区块 0：设备授权（推荐，PR #268 OAuth device-flow 批准入口，高密度单行） */}
+                <section className="px-4 py-3 sm:px-6">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <h3 className="text-sm font-semibold text-foreground">设备授权</h3>
+                        <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">推荐</span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        AI 工具发起授权请求后输入短码批准，令牌不经过聊天窗口，比手动复制更安全。
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Input
+                        id="device-auth-code"
+                        aria-label="设备授权短码"
+                        value={deviceAuthCode}
+                        onChange={(event) => setDeviceAuthCode(event.target.value.toUpperCase())}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" && !deviceAuthBusy) {
+                            event.preventDefault();
+                            loadDeviceAuthInfo();
+                          }
+                        }}
+                        placeholder="短码 如 A3B7K9M2"
+                        maxLength={8}
+                        className="h-9 w-full font-mono text-xs uppercase tracking-wider sm:w-40"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-9 shrink-0 px-3 text-xs"
+                        onClick={() => void loadDeviceAuthInfo()}
+                        disabled={deviceAuthBusy}
+                      >
+                        {deviceAuthBusy ? "查询中..." : "查询授权请求"}
+                      </Button>
+                    </div>
+                  </div>
+
+                  {deviceAuthInfo ? (
+                    <div className="mt-2.5 border-l-2 border-sky-500 bg-sky-50/70 px-3.5 py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold text-sky-900">授权请求信息（短码 {deviceAuthInfo.userCode}）</span>
+                          <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                            deviceAuthInfo.status === "pending"
+                              ? "bg-amber-100 text-amber-800"
+                              : deviceAuthInfo.status === "approved" || deviceAuthInfo.status === "consumed"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-slate-200 text-slate-700"
+                          }`}>
+                            {deviceAuthInfo.status === "pending"
+                              ? "待批准"
+                              : deviceAuthInfo.status === "approved" || deviceAuthInfo.status === "consumed"
+                                ? "已批准"
+                                : deviceAuthInfo.status === "rejected"
+                                  ? "已拒绝"
+                                  : "已过期"}
+                          </span>
+                        </div>
+                        <span className="text-[11px] tabular-nums text-sky-800/80">
+                          有效期至 {formatDateTime(deviceAuthInfo.expiresAt) || "-"}
+                        </span>
+                      </div>
+                      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-4">
+                        <div className="min-w-0">
+                          <dt className="text-[11px] text-muted-foreground">工具</dt>
+                          <dd className="truncate font-medium text-foreground">{deviceAuthInfo.clientName}</dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] text-muted-foreground">IP</dt>
+                          <dd className="truncate font-mono text-[11px] text-foreground">{deviceAuthInfo.clientIp || "-"}</dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] text-muted-foreground">发起时间</dt>
+                          <dd className="truncate tabular-nums text-foreground">{formatDateTime(deviceAuthInfo.createdAt) || "-"}</dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] text-muted-foreground">过期时间</dt>
+                          <dd className="truncate tabular-nums text-foreground">{formatDateTime(deviceAuthInfo.expiresAt) || "-"}</dd>
+                        </div>
+                      </dl>
+
+                      {deviceAuthInfo.status === "pending" ? (
+                        <div className="mt-2.5 flex flex-col gap-2.5 border-t border-sky-200/70 pt-2.5 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex flex-wrap items-center gap-3">
+                            <span className="text-xs font-medium text-slate-700">令牌档位：</span>
+                            {(["readonly", "edit", "full"] as const).map((preset) => (
+                              <label key={preset} className="flex min-h-8 cursor-pointer items-center gap-1.5 text-xs text-slate-800">
+                                <input
+                                  type="radio"
+                                  name="device-auth-preset"
+                                  className="h-3.5 w-3.5 accent-primary"
+                                  checked={deviceAuthPreset === preset}
+                                  onChange={() => setDeviceAuthPreset(preset)}
+                                />
+                                <span>{API_TOKEN_PRESETS[preset].label}</span>
+                              </label>
+                            ))}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <Button size="sm" className="h-9 flex-1 sm:flex-none" onClick={() => approveDeviceAuth("approve")} disabled={deviceAuthBusy}>
+                              批准授权
+                            </Button>
+                            <Button size="sm" variant="outline" className="h-9 flex-1 bg-white sm:flex-none" onClick={() => approveDeviceAuth("reject")} disabled={deviceAuthBusy}>
+                              拒绝
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="mt-2 border-t border-sky-200/70 pt-2 text-xs text-muted-foreground">
+                          该授权请求当前状态为「{deviceAuthInfo.status === "approved" || deviceAuthInfo.status === "consumed" ? "已批准" : deviceAuthInfo.status === "rejected" ? "已拒绝" : "已过期"}」，如需重新授权请在 AI 工具重新运行 setup。
+                        </p>
+                      )}
+                    </div>
+                  ) : null}
+                </section>
+
+                {/* 区块 A：签发新令牌（扁平紧凑表单 + 分段三档权限条） */}
+                <section className="px-4 py-3.5 sm:px-6">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-foreground">签发新令牌</h3>
+                    <span className="text-xs text-muted-foreground">给 AI 助手代查数据、存草稿、请假使用；权限不超过本人，可随时吊销</span>
+                  </div>
+
+                  {/* 第一行：名称 + 有效期 */}
+                  <div className="mt-2.5 grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_164px]">
+                    <div className="space-y-1">
+                      <Label htmlFor="api-token-name" className="text-xs">令牌名称</Label>
+                      <Input
+                        id="api-token-name"
+                        value={newTokenName}
+                        onChange={(event) => setNewTokenName(event.target.value)}
+                        placeholder="例如：Muse 助手、手机工作台"
+                        maxLength={128}
+                        className="h-10"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="api-token-ttl" className="text-xs">有效期</Label>
+                      <Select value={newTokenTtlDays} onValueChange={setNewTokenTtlDays}>
+                        <SelectTrigger id="api-token-ttl" className="h-10 w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="30">30 天</SelectItem>
+                          <SelectItem value="90">90 天（推荐）</SelectItem>
+                          <SelectItem value="180">180 天</SelectItem>
+                          <SelectItem value="365">365 天</SelectItem>
+                          <SelectItem value="never">永不过期</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  {/* 第二行：扁平三档权限分段条（非卡片堆叠，一屏尽览） */}
+                  <div className="mt-2.5">
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <Label className="text-xs">权限档位</Label>
+                      {newTokenPreset === "custom" ? (
+                        <span className="text-[11px] font-medium text-primary">当前：自定义（已选 {newTokenScopes.length} 项）</span>
+                      ) : null}
+                    </div>
+                    <div
+                      role="radiogroup"
+                      aria-label="API 令牌权限档位"
+                      className="grid grid-cols-1 divide-y overflow-hidden rounded-lg border border-slate-200 bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+                    >
+                      {(Object.entries(API_TOKEN_PRESETS) as Array<["readonly" | "edit" | "full", typeof API_TOKEN_PRESETS.readonly]>).map(([preset, config]) => {
+                        const selected = newTokenPreset === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            onClick={() => {
                               setNewTokenPreset(preset);
                               setNewTokenScopes(presetToScopes(preset));
                             }}
-                          />
-                          {config.label}
-                          {preset === 'full' ? (
-                            <span className="text-[11px] text-muted-foreground">（仍不含提交工单、审批假勤、删除设备/客户）</span>
-                          ) : null}
-                        </label>
-                      ))}
+                            className={`flex min-h-[52px] flex-col justify-start px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50 ${
+                              selected
+                                ? "bg-primary/[0.06]"
+                                : "bg-white hover:bg-slate-50"
+                            }`}
+                          >
+                            <div className="flex w-full items-center justify-between gap-1.5">
+                              <span className="flex items-center gap-2">
+                                <span className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border ${
+                                  selected ? "border-primary bg-primary" : "border-slate-300 bg-white"
+                                }`}>
+                                  {selected ? <span className="h-1.5 w-1.5 rounded-full bg-white" /> : null}
+                                </span>
+                                <span className={`text-xs font-semibold sm:text-sm ${selected ? "text-primary" : "text-foreground"}`}>
+                                  {config.shortLabel}
+                                </span>
+                              </span>
+                              {config.recommended ? (
+                                <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">推荐</span>
+                              ) : null}
+                            </div>
+                            <p className="mt-1 pl-5.5 text-[11px] leading-4 text-muted-foreground">
+                              {config.description}
+                              {config.caution ? <span className="text-amber-700">（{config.caution}）</span> : null}
+                            </p>
+                          </button>
+                        );
+                      })}
                     </div>
-                    <button
-                      type="button"
-                      className="mt-1 text-left text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground"
-                      onClick={() => setShowAdvancedScopes((prev) => !prev)}
-                    >
-                      {showAdvancedScopes ? '收起高级选项' : '高级选项（逐项勾选细 scope）'}
-                    </button>
-                    {showAdvancedScopes ? (
-                      <div className="flex flex-col gap-1.5 border-t border-border/60 pt-1.5">
-                        {Object.entries(API_TOKEN_SCOPE_LABELS).map(([scope, label]) => (
-                          <label key={scope} className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs">
+                  </div>
+
+                  {/* 第三行：高级细权限展开 + 安全提示 + 生成按钮（同行对齐，省去冗余空白） */}
+                  <div className="mt-2.5 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <button
+                        type="button"
+                        className="inline-flex h-8 items-center gap-1 text-xs font-medium text-slate-600 transition-colors hover:text-foreground"
+                        onClick={() => setShowAdvancedScopes((prev) => !prev)}
+                      >
+                        {showAdvancedScopes ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                        {showAdvancedScopes ? "收起细权限" : `高级选项：逐项勾选细权限（已选 ${newTokenScopes.length} 项）`}
+                      </button>
+                      <span className="text-[11px] text-muted-foreground">建议选有限期，勿选「永不过期」</span>
+                    </div>
+                    <Button onClick={createApiToken} disabled={apiTokenBusy} className="h-10 w-full shrink-0 gap-1.5 px-5 sm:w-auto">
+                      {apiTokenBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+                      {apiTokenBusy ? "生成中..." : "生成令牌"}
+                    </Button>
+                  </div>
+
+                  {/* 折叠的细权限勾选清单：高密度 2/3 列平铺 */}
+                  {showAdvancedScopes ? (
+                    <div className="mt-2.5 grid grid-cols-1 gap-x-4 gap-y-1 border-t border-slate-200/80 pt-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                      {Object.entries(API_TOKEN_SCOPE_LABELS).map(([scope, label]) => {
+                        const checked = newTokenScopes.includes(scope);
+                        return (
+                          <label
+                            key={scope}
+                            className="flex min-h-8 cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs text-slate-700 hover:bg-slate-50"
+                          >
                             <input
                               type="checkbox"
-                              checked={newTokenScopes.includes(scope)}
+                              className="h-4 w-4 shrink-0 rounded border-slate-300 accent-primary"
+                              checked={checked}
                               onChange={(event) => {
-                                setNewTokenPreset('custom');
-                                setNewTokenScopes((prev) => event.target.checked
-                                  ? [...prev, scope]
-                                  : prev.filter((item) => item !== scope));
+                                const next = event.target.checked
+                                  ? [...newTokenScopes, scope]
+                                  : newTokenScopes.filter((item) => item !== scope);
+                                setNewTokenScopes(next);
+                                setNewTokenPreset(scopesToPreset(next));
                               }}
                             />
-                            {label}
+                            <span className="leading-4 break-words">{label}</span>
                           </label>
-                        ))}
-                      </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </section>
+
+                {/* 区块 B：已签发令牌（平板/桌面用高密度表格，手机用扁平分割行列表） */}
+                <section className="px-4 py-3.5 sm:px-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-semibold text-foreground">已签发令牌</h3>
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">有效 {activeTokenCount}</span>
+                    </div>
+                    {inactiveTokenCount > 0 ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 px-2 text-xs text-muted-foreground"
+                        onClick={() => setShowInactiveTokens((prev) => !prev)}
+                      >
+                        {showInactiveTokens ? "隐藏已失效" : `查看已失效（${inactiveTokenCount}）`}
+                      </Button>
                     ) : null}
                   </div>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>有效期</Label>
-                  <Select value={newTokenTtlDays} onValueChange={setNewTokenTtlDays}>
-                    <SelectTrigger className="h-9 w-28"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="30">30 天</SelectItem>
-                      <SelectItem value="90">90 天</SelectItem>
-                      <SelectItem value="180">180 天</SelectItem>
-                      <SelectItem value="365">365 天</SelectItem>
-                      <SelectItem value="never">永不过期</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <p className="text-xs text-muted-foreground">「永不过期」请谨慎使用：令牌泄露后长期有效，建议优先选择有限期并定期更换。</p>
-              <div className="flex justify-end">
-                <Button variant="outline" onClick={createApiToken} disabled={apiTokenBusy}>
-                  {apiTokenBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
-                  {apiTokenBusy ? "生成中..." : "生成令牌"}
-                </Button>
-              </div>
-            </section>
 
-            <Separator className="my-5" />
+                  {visibleTokens.length ? (
+                    <>
+                      {/* 平板/桌面端：紧凑数据表格，一屏可看多行 */}
+                      <div className="hidden overflow-x-auto border-y border-slate-200 sm:block">
+                        <table className="w-full border-collapse text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-medium text-muted-foreground">
+                              <th className="py-2 pl-2.5 pr-3 font-medium">名称 / 前缀</th>
+                              <th className="px-3 py-2 font-medium">档位与权限</th>
+                              <th className="hidden px-3 py-2 font-medium lg:table-cell">状态</th>
+                              <th className="px-3 py-2 font-medium">有效期 / 创建</th>
+                              <th className="py-2 pl-3 pr-2.5 text-right font-medium">操作</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {visibleTokens.map((item) => {
+                              const isActive = item.status === "active";
+                              const itemPreset = scopesToPreset(item.scopes);
+                              const scopeText = item.scopes.map((scope) => API_TOKEN_SCOPE_LABELS[scope] || scope).join(" · ");
+                              return (
+                                <tr
+                                  key={item.id}
+                                  className={`transition-colors hover:bg-slate-50/70 ${isActive ? "" : "opacity-60"}`}
+                                >
+                                  <td className="max-w-[200px] py-2.5 pl-2.5 pr-3 align-top">
+                                    <div className="flex items-center gap-1.5">
+                                      <span title={item.name} className="truncate font-semibold text-foreground">
+                                        {item.name}
+                                      </span>
+                                      <span className={`inline-flex shrink-0 items-center gap-1 text-[10px] font-medium lg:hidden ${
+                                        isActive ? "text-emerald-700" : "text-slate-500"
+                                      }`}>
+                                        <span className={`h-1.5 w-1.5 rounded-full ${isActive ? "bg-emerald-500" : "bg-slate-400"}`} />
+                                        {isActive ? "正常" : item.status === "expired" ? "已过期" : "已吊销"}
+                                      </span>
+                                    </div>
+                                    <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                                      {item.tokenPrefix}…
+                                    </div>
+                                  </td>
+                                  <td className="px-3 py-2.5 align-top">
+                                    <div className="flex flex-wrap items-baseline gap-1.5">
+                                      <span className="inline-flex shrink-0 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">
+                                        {presetLabel(itemPreset)}
+                                      </span>
+                                      <span className="text-[11px] leading-4 text-slate-600">{scopeText}</span>
+                                    </div>
+                                  </td>
+                                  <td className="hidden whitespace-nowrap px-3 py-2.5 align-top lg:table-cell">
+                                    <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+                                      isActive ? "text-emerald-700" : "text-slate-500"
+                                    }`}>
+                                      <span className={`h-1.5 w-1.5 rounded-full ${isActive ? "bg-emerald-500" : "bg-slate-400"}`} />
+                                      {isActive ? "正常" : item.status === "expired" ? "已过期" : "已吊销"}
+                                    </span>
+                                  </td>
+                                  <td className="whitespace-nowrap px-3 py-2.5 align-top text-[11px] tabular-nums text-muted-foreground">
+                                    <div className="text-slate-700">到期：{apiTokenExpiryLabel(item.expiresAt)}</div>
+                                    <div className="mt-0.5">
+                                      创建：{formatDateTime(item.createdAt) || "-"}
+                                      {item.lastUsedAt ? ` · 用过 ${formatDateTime(item.lastUsedAt)}` : ""}
+                                    </div>
+                                  </td>
+                                  <td className="whitespace-nowrap py-2.5 pl-3 pr-2.5 text-right align-top">
+                                    {isActive ? (
+                                      confirmRevokeTokenId === item.id ? (
+                                        <div className="inline-flex items-center gap-1">
+                                          <Button size="sm" variant="destructive" className="h-7 px-2 text-xs" disabled={apiTokenBusy} onClick={() => revokeApiToken(item.id)}>
+                                            确认吊销
+                                          </Button>
+                                          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={apiTokenBusy} onClick={() => setConfirmRevokeTokenId(null)}>
+                                            取消
+                                          </Button>
+                                        </div>
+                                      ) : (
+                                        <Button size="sm" variant="ghost" className="h-8 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={apiTokenBusy} onClick={() => setConfirmRevokeTokenId(item.id)}>
+                                          <Trash2 className="h-3.5 w-3.5" /> 吊销
+                                        </Button>
+                                      )
+                                    ) : (
+                                      <span className="text-[11px] text-slate-400">—</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
 
-            <section className="space-y-2">
-              <h3 className="text-sm font-semibold">账号备注</h3>
-              <Textarea value={`角色：${roleLabel || user?.role || "-"}\n权限由管理员在“成员与角色”中维护。`} readOnly className="min-h-[76px] bg-slate-50 text-sm" />
-              <div className="flex justify-end">
-                <Button variant="ghost" onClick={() => {
-                  logout();
-                  window.location.replace(`${import.meta.env.BASE_URL}login`);
-                }}>
-                  <LogOut className="h-4 w-4" />
-                  退出登录
-                </Button>
+                      {/* 手机端（< sm）：高密度扁平分割列表，绝无卡片框体与横向溢出 */}
+                      <div className="divide-y divide-slate-200/80 border-y border-slate-200 sm:hidden">
+                        {visibleTokens.map((item) => {
+                          const isActive = item.status === "active";
+                          const itemPreset = scopesToPreset(item.scopes);
+                          const scopeText = item.scopes.map((scope) => API_TOKEN_SCOPE_LABELS[scope] || scope).join(" · ");
+                          return (
+                            <div key={item.id} className={`py-2.5 ${isActive ? "" : "opacity-60"}`}>
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex min-w-0 items-center gap-1.5">
+                                  <span className={`h-2 w-2 shrink-0 rounded-full ${isActive ? "bg-emerald-500" : "bg-slate-400"}`} />
+                                  <span title={item.name} className="truncate text-sm font-semibold text-foreground">
+                                    {item.name}
+                                  </span>
+                                  <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">
+                                    {presetLabel(itemPreset)}
+                                  </span>
+                                </div>
+                                {isActive ? (
+                                  confirmRevokeTokenId === item.id ? (
+                                    <div className="flex shrink-0 items-center gap-1">
+                                      <Button size="sm" variant="destructive" className="h-8 px-2 text-xs" disabled={apiTokenBusy} onClick={() => revokeApiToken(item.id)}>
+                                        确认
+                                      </Button>
+                                      <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" disabled={apiTokenBusy} onClick={() => setConfirmRevokeTokenId(null)}>
+                                        取消
+                                      </Button>
+                                    </div>
+                                  ) : (
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-9 shrink-0 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                      disabled={apiTokenBusy}
+                                      onClick={() => setConfirmRevokeTokenId(item.id)}
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                      吊销
+                                    </Button>
+                                  )
+                                ) : (
+                                  <span className="shrink-0 text-[11px] text-slate-500">
+                                    {item.status === "expired" ? "已过期" : "已吊销"}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] tabular-nums text-muted-foreground">
+                                <span className="font-mono">{item.tokenPrefix}…</span>
+                                <span>·</span>
+                                <span>到期 {apiTokenExpiryLabel(item.expiresAt)}</span>
+                                <span>·</span>
+                                <span>创建 {formatDateTime(item.createdAt) || "-"}</span>
+                              </div>
+                              <p className="mt-1 text-xs leading-4 text-slate-600 break-words">
+                                {scopeText}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="border-y py-5 text-center text-xs text-muted-foreground">
+                      {apiTokens.length ? "当前没有有效令牌，可点击右上角查看已失效令牌或上方签发新令牌。" : "还没有生成过 API 令牌。"}
+                    </div>
+                  )}
+                </section>
               </div>
-            </section>
+            ) : null}
+
+            {/* ==================== 分区 3：AI 技能包（扁平双列：步骤列表 + 安全规范表） ==================== */}
+            {activeTab === "skill" ? (
+              <div className="divide-y divide-slate-200/80">
+                <section className="flex flex-col gap-3 bg-sky-50/50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-base font-semibold text-slate-900">OMS AI 技能包</h3>
+                      <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">官方配套</span>
+                    </div>
+                    <p className="mt-1 text-xs leading-5 text-slate-600">
+                      给 WorkBuddy / Muse 等 AI 助手装上技能包后，口述即可查客户/设备、填工单草稿、提交或撤回假勤申请。推荐使用「设备码授权」一键配置，不把令牌明文发进聊天。
+                    </p>
+                  </div>
+                  <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex">
+                    <Button asChild className="h-10 gap-1.5 px-4">
+                      <a href="/api/v1/skill/download" download>
+                        <Download className="h-4 w-4" />
+                        下载技能包
+                      </a>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-10 gap-1.5 bg-white px-3.5"
+                      onClick={() => switchTab("tokens")}
+                    >
+                      <KeyRound className="h-4 w-4" />
+                      去设备授权 / 令牌
+                    </Button>
+                  </div>
+                </section>
+
+                <div className="divide-y divide-slate-200/80 lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:divide-x lg:divide-y-0">
+                  <section className="px-4 py-4 sm:px-6">
+                    <h4 className="text-sm font-semibold text-foreground">快速安装（推荐设备码授权）</h4>
+                    <ol className="mt-2.5 divide-y divide-slate-100 border-y border-slate-200/80">
+                      {[
+                        "点击上方「下载技能包」保存 zip（使用 WorkBuddy 请务必在桌面端「本地模式」导入）；",
+                        "上传/导入技能包时若触发平台安全检查，核对为本站下载的官方包后手动点确认放行；",
+                        "对 AI 说「按包里的说明装一下」，AI 会直接运行 setup（默认已内置正式服地址 https://oms.starkgrp.com，无需手动填地址）并打印带短码的直达授权链接；",
+                        "点开链接（未登录会先跳登录），网页自动预填并查出授权请求，选好档位一键批准即可（全程不贴令牌明文）；",
+                        "批准后 AI 自动取回令牌写入本机 ~/.oms-skill.env（权限 600）并完成自检；后续有新版会自动提醒升级。",
+                      ].map((step, index) => (
+                        <li key={step} className="flex items-start gap-2.5 py-2.5 text-xs leading-5 text-slate-700">
+                          <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
+                            {index + 1}
+                          </span>
+                          <span>{step}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+
+                  <section className="px-4 py-4 sm:px-6">
+                    <div className="flex items-center gap-1.5">
+                      <ShieldCheck className="h-4 w-4 text-amber-700" />
+                      <h4 className="text-sm font-semibold text-foreground">使用口径与安全边界</h4>
+                    </div>
+                    <dl className="mt-2.5 divide-y divide-slate-100 border-y border-slate-200/80 text-xs">
+                      <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2 py-2">
+                        <dt className="font-medium text-slate-500">WorkBuddy</dt>
+                        <dd className="text-slate-700">
+                          <span className="font-medium text-slate-900">桌面本地模式安装配置</span>；手机端只用来远程派活，勿在云端沙箱配置（沙箱重置后令牌不持久）。
+                        </dd>
+                      </div>
+                      <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2 py-2">
+                        <dt className="font-medium text-slate-500">安全检查</dt>
+                        <dd className="text-slate-700">上传技能包 zip 若遇安全扫描提示，确认来源为本系统下载后手动确认放行即可。</dd>
+                      </div>
+                      <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2 py-2">
+                        <dt className="font-medium text-slate-500">授权方式</dt>
+                        <dd className="text-slate-700">首选设备码链接一键批准（明文不进聊天）；手动签发令牌仅作备选，切勿发到群聊。</dd>
+                      </div>
+                      <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2 py-2">
+                        <dt className="font-medium text-slate-500">权限红线</dt>
+                        <dd className="text-amber-800">受限于本人角色与所选档位，永远不支持直接提交正式工单、审批假勤或删除客户/设备。</dd>
+                      </div>
+                      <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2 py-2">
+                        <dt className="font-medium text-slate-500">随时吊销</dt>
+                        <dd className="text-slate-700">可在「API 令牌」列表中一键吊销任意令牌，立即生效。</dd>
+                      </div>
+                    </dl>
+                  </section>
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
 

@@ -16,7 +16,8 @@ const BACKUPS_DIR = path.join(SKILL_DIR, '..', `${path.basename(SKILL_DIR)}-back
 const CHECK_STAMP_PATH = path.join(SKILL_DIR, '.last-update-check')
 const PARENT_DIR = path.dirname(SKILL_DIR)
 
-const baseUrl = String(process.env.OMS_BASE_URL || '').trim().replace(/\/+$/, '')
+const DEFAULT_BASE_URL = 'https://oms.starkgrp.com'
+const baseUrl = String(process.env.OMS_BASE_URL || DEFAULT_BASE_URL).trim().replace(/\/+$/, '')
 const apiToken = String(process.env.OMS_API_TOKEN || '').trim()
 
 function sha256(filePath) {

@@ -46,6 +46,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useLanguage, type AppLang } from "@/contexts/LanguageContext";
 import { MarkdownContent } from "@/lib/markdown";
 import { api } from "@/services/api";
+import { consumePendingDeviceCode, readDeviceCodeFromSearch, stripDeviceCodeFromSearch } from "@/lib/device-auth-link";
 import { MySettingsDialog, UserAvatar } from "./MySettingsDialog";
 
 interface NavItem {
@@ -381,6 +382,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const [announcementSubmitting, setAnnouncementSubmitting] = useState(false);
   const [mobileNavVisible, setMobileNavVisible] = useState(true);
   const [mySettingsOpen, setMySettingsOpen] = useState(false);
+  const [pendingDeviceCode, setPendingDeviceCode] = useState("");
   const [pendingTaskCount, setPendingTaskCount] = useState(0);
   const [mrPendingCount, setMrPendingCount] = useState(0);
   const strings = STRINGS[lang];
@@ -479,6 +481,20 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     media.addEventListener("change", syncSidebar);
     return () => media.removeEventListener("change", syncSidebar);
   }, []);
+
+  // 监听 URL ?deviceCode=XXXX 或登录前暂存的短码：自动打开「我的设置 → API 令牌」并预填查询
+  useEffect(() => {
+    const urlCode = readDeviceCodeFromSearch(location.search);
+    const storedCode = consumePendingDeviceCode();
+    const code = urlCode || storedCode;
+    if (!code) return;
+    setPendingDeviceCode(code);
+    setMySettingsOpen(true);
+    if (urlCode) {
+      const nextSearch = stripDeviceCodeFromSearch(location.search);
+      navigate({ pathname: location.pathname, search: nextSearch }, { replace: true });
+    }
+  }, [location.pathname, location.search, navigate]);
 
   useEffect(() => {
     let cancelled = false;
@@ -934,6 +950,8 @@ export function AdminLayout({ children }: AdminLayoutProps) {
         open={mySettingsOpen}
         onOpenChange={setMySettingsOpen}
         roleLabel={currentRoleLabel}
+        initialDeviceCode={pendingDeviceCode}
+        onDeviceCodeHandled={() => setPendingDeviceCode("")}
       />
     </div>
   );
