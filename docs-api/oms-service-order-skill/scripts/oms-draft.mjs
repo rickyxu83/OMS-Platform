@@ -37,8 +37,12 @@ const adminBasePath = process.env.OMS_ADMIN_BASE_PATH !== undefined
   ? String(process.env.OMS_ADMIN_BASE_PATH || '').trim()
   : undefined
 
-function requireEnv() {
+function requireBaseUrl() {
   if (!baseUrl) throw new Error('缺少环境变量 OMS_BASE_URL')
+}
+
+function requireEnv() {
+  requireBaseUrl()
   if (!apiToken) throw new Error('缺少环境变量 OMS_API_TOKEN')
 }
 
@@ -48,10 +52,12 @@ async function readStdin() {
   return Buffer.concat(chunks).toString('utf8').trim()
 }
 
-async function apiRequest(method, path, body = undefined) {
-  requireEnv()
-  const headers = {
-    Authorization: `Bearer ${apiToken}`,
+async function rawRequest(method, path, body = undefined, { requireToken = true } = {}) {
+  if (requireToken) requireEnv()
+  else requireBaseUrl()
+  const headers = {}
+  if (requireToken) {
+    headers.Authorization = `Bearer ${apiToken}`
   }
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
@@ -76,6 +82,37 @@ async function apiRequest(method, path, body = undefined) {
     throw error
   }
   return parsed
+}
+
+async function apiRequest(method, path, body = undefined) {
+  return rawRequest(method, path, body, { requireToken: true })
+}
+
+async function publicApiRequest(method, path, body = undefined) {
+  return rawRequest(method, path, body, { requireToken: false })
+}
+
+// 自动探测前端路径前缀（显式设了 OMS_ADMIN_BASE_PATH 直接采用；未设时探测根路径是否 30x 跳转到 /admin/）
+async function resolveAdminBasePath() {
+  if (adminBasePath !== undefined) {
+    const cleaned = adminBasePath.replace(/\/+$/, '')
+    return cleaned ? (cleaned.startsWith('/') ? cleaned : `/${cleaned}`) : ''
+  }
+  try {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 3000)
+    try {
+      const resp = await fetch(`${baseUrl}/`, { method: 'HEAD', redirect: 'manual', signal: controller.signal })
+      if (resp.status >= 300 && resp.status < 400) {
+        const loc = String(resp.headers.get('location') || '').trim()
+        const match = loc.match(/^(\/admin)(?:\/|$)/i)
+        if (match) return match[1]
+      }
+    } finally {
+      clearTimeout(timer)
+    }
+  } catch { /* 探测失败默认空前缀 */ }
+  return ''
 }
 
 async function main() {
@@ -108,13 +145,22 @@ async function main() {
   }
 
   if (cmd === 'setup') {
-    // 设备码授权完整流程：发起 → 显示短码给用户 → 轮询 → 写本地 env 600
+    // 设备码授权完整流程（无需已有 OMS_API_TOKEN）：发起 → 打印可点击直达链接与短码 → 轮询 → 写本地 env 600
+    requireBaseUrl()
     const clientName = rest[0] || 'oms-skill'
-    const startData = await apiRequest('POST', '/api/v1/device-auth/start', { clientName })
+    const effectiveAdminBasePath = await resolveAdminBasePath()
+    const startData = await publicApiRequest('POST', '/api/v1/device-auth/start', {
+      clientName,
+      adminBasePath: effectiveAdminBasePath,
+      publicBaseUrl: baseUrl,
+    })
+    const authorizeUrl = startData.verifyUrl
+      || `${baseUrl}${effectiveAdminBasePath}/?deviceCode=${encodeURIComponent(startData.userCode)}`
     console.log(JSON.stringify({
       step: 'authorize',
       userCode: startData.userCode,
-      message: `请在 OMS「我的设置 → 设备授权」输入短码 ${startData.userCode} 并选择档位批准。批准前本命令会等待轮询。`,
+      authorizeUrl,
+      message: `请点击打开授权链接（登录后将自动预填短码并查询，一键批准即可）：\n${authorizeUrl}\n备用手动输入：OMS「我的设置 → API 令牌 → 设备授权」输入短码 ${startData.userCode}。批准前本命令会自动等待轮询。`,
       expiresAt: startData.expiresAt,
     }, null, 2))
     // 轮询（每 2 秒一次，最多 10 分钟）
@@ -122,14 +168,18 @@ async function main() {
     while (Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 2000))
       try {
-        const pollData = await apiRequest('POST', '/api/v1/device-auth/poll', { deviceCode: startData.deviceCode })
+        const pollData = await publicApiRequest('POST', '/api/v1/device-auth/poll', { deviceCode: startData.deviceCode })
         if (pollData.status === 'approved' && pollData.token) {
           // 写本地 env 600
           const fs = require('fs')
           const path = require('path')
           const envPath = path.join(process.env.HOME || '', '.oms-skill.env')
-          const content = `OMS_BASE_URL=${baseUrl}\nOMS_API_TOKEN=${pollData.token}\n`
-          fs.writeFileSync(envPath, content, { mode: 0o600 })
+          const lines = [
+            `OMS_BASE_URL=${baseUrl}`,
+            `OMS_API_TOKEN=${pollData.token}`,
+          ]
+          if (effectiveAdminBasePath) lines.push(`OMS_ADMIN_BASE_PATH=${effectiveAdminBasePath}`)
+          fs.writeFileSync(envPath, `${lines.join('\n')}\n`, { mode: 0o600 })
           console.log(JSON.stringify({
             step: 'done',
             message: `授权成功，令牌已写入 ${envPath}（权限 600）。请重新运行本脚本或 source 该文件后使用。`,

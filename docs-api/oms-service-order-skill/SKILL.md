@@ -1,6 +1,6 @@
 ---
 name: oms-service-order
-version: 1.2.4
+version: 1.2.5
 description: 通过自然口述或上下文排错记录，帮工程师在 OMS（运维智管）自动整理并保存工单草稿（支持全模式现场/远程/内勤、全模块巡检/技术处理/安装/备件更换/方案资料、语音同音字客户识别、四段时间推算、反推简短工单标题、自动带出常用联系人与可复用客户签名，并返回网页一键审单直达链接）。适用于 Muse 及任意支持 Skill / HTTP 调用的 AI Agent。
 ---
 
@@ -21,9 +21,10 @@ description: 通过自然口述或上下文排错记录，帮工程师在 OMS（
 **令牌获取（推荐：设备码授权，令牌不进聊天）**：
 
 ```bash
-# 首次使用：设备码授权（AI 工具发起 → 用户在 OMS 网页批准 → AI 轮询拿令牌写本地 env 600）
+# 首次使用：设备码授权（无需先配 OMS_API_TOKEN；打印可点击直达链接，用户点开登录后一键批准）
 OMS_BASE_URL=https://oms.example.com node scripts/oms-draft.mjs setup
-# 输出短码后，用户在 OMS「我的设置 → 设备授权」输入短码并选择档位批准
+# 点击输出中的 authorizeUrl（形如 https://oms.example.com/?deviceCode=XXXX，测试服自动带 /admin 前缀）
+# 网页端自动打开「我的设置 → API 令牌」、预填短码并查询请求信息，选档位一键批准即可
 # 批准后本命令自动轮询拿到令牌并写入 ~/.oms-skill.env（权限 600）
 # 之后 source ~/.oms-skill.env 或让 AI 自动读取即可
 ```
