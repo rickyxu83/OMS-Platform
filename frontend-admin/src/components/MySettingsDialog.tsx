@@ -675,7 +675,7 @@ export function MySettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[min(94vh,860px)] max-h-[94vh] w-[calc(100vw-0.75rem)] max-w-[calc(100vw-0.75rem)] flex-col gap-0 overflow-hidden rounded-xl bg-white p-0 sm:h-[min(90vh,960px)] sm:max-h-[90vh] sm:w-[calc(100vw-2rem)] sm:max-w-[calc(100vw-2rem)] sm:p-0 supports-[height:100dvh]:h-[min(94dvh,860px)] supports-[height:100dvh]:max-h-[94dvh] sm:supports-[height:100dvh]:h-[min(90dvh,960px)] sm:supports-[height:100dvh]:max-h-[90dvh] lg:h-[min(88vh,820px)] lg:max-w-[1120px] lg:supports-[height:100dvh]:h-[min(88dvh,820px)]">
+      <DialogContent className="flex h-[min(94vh,860px)] max-h-[94vh] w-[calc(100vw-0.75rem)] max-w-[calc(100vw-0.75rem)] flex-col gap-0 overflow-hidden rounded-xl bg-card p-0 sm:h-[min(90vh,960px)] sm:max-h-[90vh] sm:w-[calc(100vw-2rem)] sm:max-w-[calc(100vw-2rem)] sm:p-0 supports-[height:100dvh]:h-[min(94dvh,860px)] supports-[height:100dvh]:max-h-[94dvh] sm:supports-[height:100dvh]:h-[min(90dvh,960px)] sm:supports-[height:100dvh]:max-h-[90dvh] lg:h-[min(88vh,820px)] lg:max-w-[1120px] lg:supports-[height:100dvh]:h-[min(88dvh,820px)]">
         {/* 隐藏文件选择器（三端共用） */}
         <input
           ref={fileInputRef}
@@ -686,7 +686,7 @@ export function MySettingsDialog({
         />
 
         {/* 顶部固定标题栏：紧凑对齐内置关闭按钮 */}
-        <DialogHeader className="shrink-0 border-b bg-white px-4 py-3 pr-12 sm:px-5 sm:py-3">
+        <DialogHeader className="shrink-0 border-b bg-card px-4 py-3 pr-12 sm:px-5 sm:py-3">
           <DialogTitle className="flex items-center gap-2 text-sm font-semibold sm:text-base">
             <Settings className="h-4 w-4 text-primary" />
             <span>我的设置</span>
@@ -698,7 +698,7 @@ export function MySettingsDialog({
         </DialogHeader>
 
         {/* 手机/平板（< lg）顶部紧凑身份条 + 下划线分区 Tab，释放全部横向宽度给表格与双列布局 */}
-        <div className="shrink-0 border-b bg-slate-50/70 lg:hidden">
+        <div className="shrink-0 border-b bg-muted/40 lg:hidden">
           <div className="flex items-center justify-between gap-2.5 px-4 py-2.5 sm:px-5">
             <div className="flex min-w-0 items-center gap-2.5">
               <UserAvatar user={user} className="h-9 w-9" textClassName="text-sm" />
@@ -708,13 +708,13 @@ export function MySettingsDialog({
                     {displayName(user)}
                   </span>
                   <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                    user?.status === "active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"
+                    user?.status === "active" ? "bg-success-soft text-success-text" : "bg-muted text-muted-foreground"
                   }`}>
-                    <span className={`h-1.5 w-1.5 rounded-full ${user?.status === "active" ? "bg-emerald-500" : "bg-slate-400"}`} />
+                    <span className={`h-1.5 w-1.5 rounded-full ${user?.status === "active" ? "bg-success" : "bg-muted-foreground"}`} />
                     {user?.status === "active" ? "启用" : user?.status || "未知"}
                   </span>
                   {user?.loginAlias ? (
-                    <span className="hidden rounded bg-slate-200/70 px-1.5 py-0.5 text-[10px] text-slate-700 sm:inline">
+                    <span className="hidden rounded bg-muted px-1.5 py-0.5 text-[10px] text-foreground/80 sm:inline">
                       别名登录
                     </span>
                   ) : null}
@@ -731,7 +731,7 @@ export function MySettingsDialog({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-9 gap-1 bg-white px-2.5 text-xs"
+                className="h-9 gap-1 bg-card px-2.5 text-xs"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={savingAvatar}
               >
@@ -766,7 +766,7 @@ export function MySettingsDialog({
             </div>
           </div>
 
-          <div role="tablist" aria-label="设置分区" className="grid grid-cols-3 border-t bg-white sm:flex sm:gap-1 sm:px-5">
+          <div role="tablist" aria-label="设置分区" className="grid grid-cols-3 border-t bg-card sm:flex sm:gap-1 sm:px-5">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -780,14 +780,14 @@ export function MySettingsDialog({
                   className={`relative flex h-11 items-center justify-center gap-1.5 px-3 text-xs font-medium transition-colors sm:px-4 sm:text-sm ${
                     active
                       ? "text-primary"
-                      : "text-slate-600 hover:text-slate-900"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{item.mobileLabel}</span>
                   {item.badge ? (
                     <span className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold ${
-                      active ? "bg-primary/10 text-primary" : "bg-slate-200 text-slate-700"
+                      active ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"
                     }`}>
                       {item.badge}
                     </span>
@@ -802,7 +802,7 @@ export function MySettingsDialog({
         {/* 主体区域：桌面端左侧紧凑导航栏 + 右侧高密度平铺工作区；手机/平板全宽滚动 */}
         <div className="flex min-h-0 flex-1 overflow-hidden">
           {/* 桌面端（lg+）左侧纤细导航栏 */}
-          <aside className="hidden w-[196px] shrink-0 flex-col border-r bg-slate-50/70 lg:flex">
+          <aside className="hidden w-[196px] shrink-0 flex-col border-r bg-muted/40 lg:flex">
             <div className="border-b px-3.5 py-3.5">
               <div className="flex items-center gap-2.5">
                 <UserAvatar user={user} className="h-10 w-10" textClassName="text-base" />
@@ -812,7 +812,7 @@ export function MySettingsDialog({
                   </div>
                   <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
                     <span className="truncate">{roleLabel || user?.role || "-"}</span>
-                    <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${user?.status === "active" ? "bg-emerald-500" : "bg-slate-400"}`} title={user?.status === "active" ? "启用" : String(user?.status || "")} />
+                    <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${user?.status === "active" ? "bg-success" : "bg-muted-foreground"}`} title={user?.status === "active" ? "启用" : String(user?.status || "")} />
                   </div>
                 </div>
               </div>
@@ -821,7 +821,7 @@ export function MySettingsDialog({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-7 flex-1 gap-1 bg-white px-2 text-xs"
+                  className="h-7 flex-1 gap-1 bg-card px-2 text-xs"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={savingAvatar}
                 >
@@ -859,14 +859,14 @@ export function MySettingsDialog({
                     className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors ${
                       active
                         ? "bg-primary/10 font-semibold text-primary"
-                        : "font-medium text-slate-600 hover:bg-slate-200/50 hover:text-slate-900"
+                        : "font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground"
                     }`}
                   >
-                    <Icon className={`h-4 w-4 shrink-0 ${active ? "text-primary" : "text-slate-500"}`} />
+                    <Icon className={`h-4 w-4 shrink-0 ${active ? "text-primary" : "text-muted-foreground"}`} />
                     <span className="min-w-0 flex-1 truncate">{item.label}</span>
                     {item.badge ? (
                       <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold ${
-                        active ? "bg-primary text-primary-foreground" : "bg-slate-200 text-slate-700"
+                        active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
                       }`}>
                         {item.badge}
                       </span>
@@ -893,11 +893,11 @@ export function MySettingsDialog({
           {/* 右侧主内容滚动容器：扁平无卡片堆叠，细分割线分区，最大化信息密度 */}
           <div
             ref={contentScrollRef}
-            className="min-w-0 flex-1 overflow-y-auto overscroll-contain bg-white"
+            className="min-w-0 flex-1 overflow-y-auto overscroll-contain bg-card"
           >
             {/* ==================== 分区 1：账号信息 ==================== */}
             {activeTab === "account" ? (
-              <div className="divide-y divide-slate-200/80">
+              <div className="divide-y divide-border/80">
                 {/* 区块 1：个人资料与偏好（紧凑只读键值条 + 内联可编辑项） */}
                 <section className="px-4 py-4 sm:px-6">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -908,7 +908,7 @@ export function MySettingsDialog({
                   </div>
 
                   {/* 只读元数据键值条：手机 2 列、平板/桌面 4 列，无需厚重禁用输入框 */}
-                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-y border-slate-100 bg-slate-50/60 px-3 py-2.5 text-xs sm:grid-cols-4">
+                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-y border-border/60 bg-muted/40 px-3 py-2.5 text-xs sm:grid-cols-4">
                     <div className="min-w-0">
                       <dt className="text-[11px] text-muted-foreground">姓名</dt>
                       <dd title={displayName(user)} className="mt-0.5 truncate font-medium text-foreground">
@@ -987,16 +987,16 @@ export function MySettingsDialog({
                     </div>
                   </div>
                   {canSetAssistant ? (
-                    <p className="mt-2 text-xs text-amber-700">
+                    <p className="mt-2 text-xs text-warning-text">
                       更换 MR 助理后，尚未完成助理会签的 MR 会立即转给新助理并重新发送邮件。
                     </p>
                   ) : null}
                 </section>
 
                 {/* 区块 2：桌面端双列分栏（左：修改密码 + 通行密钥；右：手写签名），手机/平板自然纵向分割 */}
-                <div className={`divide-y divide-slate-200/80 ${canMaintainEngineerSignature ? "lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:divide-x lg:divide-y-0" : ""}`}>
+                <div className={`divide-y divide-border/80 ${canMaintainEngineerSignature ? "lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:divide-x lg:divide-y-0" : ""}`}>
                   {/* 左侧（或全宽）：安全设置（修改密码 + 通行密钥） */}
-                  <div className="divide-y divide-slate-200/80">
+                  <div className="divide-y divide-border/80">
                     {/* 修改密码 */}
                     <section className="px-4 py-4 sm:px-6">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1010,8 +1010,8 @@ export function MySettingsDialog({
                               key={rule.label}
                               className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium ${
                                 rule.passed
-                                  ? "bg-emerald-50 text-emerald-700"
-                                  : "bg-slate-100 text-slate-500"
+                                  ? "bg-success-soft text-success-text"
+                                  : "bg-muted text-muted-foreground"
                               }`}
                             >
                               {rule.passed ? "✓ " : ""}{rule.label}
@@ -1068,7 +1068,7 @@ export function MySettingsDialog({
                         </div>
 
                         {showPasskeyGuide ? (
-                          <div className="mt-2.5 border-l-2 border-primary/40 bg-slate-50/80 px-3 py-2 text-xs leading-5 text-muted-foreground">
+                          <div className="mt-2.5 border-l-2 border-primary/40 bg-muted/40 px-3 py-2 text-xs leading-5 text-muted-foreground">
                             <p>① 登记：在常用设备上点「登记本设备」，按系统提示完成验证。</p>
                             <p>② 本机登录：登录页输入邮箱点「继续」，直接唤起指纹/人脸/PIN 验证。</p>
                             <p>③ 未登记电脑：扫码刷脸即可登录（需开启蓝牙）。</p>
@@ -1185,7 +1185,7 @@ export function MySettingsDialog({
                     <span className="hidden text-sky-800/80 sm:inline">（推荐用设备码授权：运行 setup 点链接一键批准，无需在聊天里贴令牌明文）</span>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
-                    <Button asChild size="sm" variant="outline" className="h-8 gap-1 border-sky-300 bg-white px-2.5 text-xs text-sky-800 hover:bg-sky-100 hover:text-sky-950">
+                    <Button asChild size="sm" variant="outline" className="h-8 gap-1 border-info-border bg-card px-2.5 text-xs text-info-text hover:bg-info-soft">
                       <a href="/api/v1/skill/download" download>
                         <Download className="h-3.5 w-3.5" />
                         下载技能包
@@ -1220,7 +1220,7 @@ export function MySettingsDialog({
                       </Button>
                     </div>
                     <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-                      <Input value={createdTokenPlain} readOnly className="h-9 bg-white font-mono text-xs" />
+                      <Input value={createdTokenPlain} readOnly className="h-9 bg-card font-mono text-xs" />
                       <Button size="sm" className="h-9 shrink-0 gap-1.5 sm:w-auto" onClick={copyCreatedToken}>
                         <Copy className="h-3.5 w-3.5" />
                         复制令牌
@@ -1280,7 +1280,7 @@ export function MySettingsDialog({
                               ? "bg-amber-100 text-amber-800"
                               : deviceAuthInfo.status === "approved" || deviceAuthInfo.status === "consumed"
                                 ? "bg-emerald-100 text-emerald-800"
-                                : "bg-slate-200 text-slate-700"
+                                : "bg-muted text-muted-foreground"
                           }`}>
                             {deviceAuthInfo.status === "pending"
                               ? "待批准"
@@ -1319,9 +1319,9 @@ export function MySettingsDialog({
                           <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                               <div className="flex flex-wrap items-center gap-2.5">
-                                <span className="text-xs font-medium text-slate-700">令牌档位：</span>
+                                <span className="text-xs font-medium text-foreground/85">令牌档位：</span>
                                 {(["readonly", "edit", "full"] as const).map((preset) => (
-                                  <label key={preset} className="flex min-h-8 cursor-pointer items-center gap-1.5 text-xs text-slate-800">
+                                  <label key={preset} className="flex min-h-8 cursor-pointer items-center gap-1.5 text-xs text-foreground">
                                     <input
                                       type="radio"
                                       name="device-auth-preset"
@@ -1334,9 +1334,9 @@ export function MySettingsDialog({
                                 ))}
                               </div>
                               <div className="flex items-center gap-2">
-                                <Label htmlFor="device-auth-ttl" className="shrink-0 text-xs font-medium text-slate-700">有效期：</Label>
+                                <Label htmlFor="device-auth-ttl" className="shrink-0 text-xs font-medium text-foreground/85">有效期：</Label>
                                 <Select value={deviceAuthTtlDays} onValueChange={setDeviceAuthTtlDays}>
-                                  <SelectTrigger id="device-auth-ttl" className="h-8 w-[140px] bg-white text-xs">
+                                  <SelectTrigger id="device-auth-ttl" className="h-8 w-[140px] bg-card text-xs">
                                     <SelectValue />
                                   </SelectTrigger>
                                   <SelectContent>
@@ -1352,7 +1352,7 @@ export function MySettingsDialog({
                               <Button size="sm" className="h-9 flex-1 sm:flex-none" onClick={() => approveDeviceAuth("approve")} disabled={deviceAuthBusy}>
                                 批准授权
                               </Button>
-                              <Button size="sm" variant="outline" className="h-9 flex-1 bg-white sm:flex-none" onClick={() => approveDeviceAuth("reject")} disabled={deviceAuthBusy}>
+                              <Button size="sm" variant="outline" className="h-9 flex-1 bg-card sm:flex-none" onClick={() => approveDeviceAuth("reject")} disabled={deviceAuthBusy}>
                                 拒绝
                               </Button>
                             </div>
@@ -1420,7 +1420,7 @@ export function MySettingsDialog({
                     <div
                       role="radiogroup"
                       aria-label="API 令牌权限档位"
-                      className="grid grid-cols-1 divide-y overflow-hidden rounded-lg border border-slate-200 bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+                      className="grid grid-cols-1 divide-y divide-border overflow-hidden rounded-lg border border-border bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0"
                     >
                       {(Object.entries(API_TOKEN_PRESETS) as Array<["readonly" | "edit" | "full", typeof API_TOKEN_PRESETS.readonly]>).map(([preset, config]) => {
                         const selected = newTokenPreset === preset;
@@ -1437,15 +1437,15 @@ export function MySettingsDialog({
                             className={`flex min-h-[52px] flex-col justify-start px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50 ${
                               selected
                                 ? "bg-primary/[0.06]"
-                                : "bg-white hover:bg-slate-50"
+                                : "bg-card hover:bg-muted/40"
                             }`}
                           >
                             <div className="flex w-full items-center justify-between gap-1.5">
                               <span className="flex items-center gap-2">
                                 <span className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border ${
-                                  selected ? "border-primary bg-primary" : "border-slate-300 bg-white"
+                                  selected ? "border-primary bg-primary" : "border-border bg-card"
                                 }`}>
-                                  {selected ? <span className="h-1.5 w-1.5 rounded-full bg-white" /> : null}
+                                  {selected ? <span className="h-1.5 w-1.5 rounded-full bg-primary-foreground" /> : null}
                                 </span>
                                 <span className={`text-xs font-semibold sm:text-sm ${selected ? "text-primary" : "text-foreground"}`}>
                                   {config.shortLabel}
@@ -1492,7 +1492,7 @@ export function MySettingsDialog({
                         return (
                           <label
                             key={scope}
-                            className="flex min-h-8 cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs text-slate-700 hover:bg-slate-50"
+                            className="flex min-h-8 cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs text-foreground/85 hover:bg-muted/50"
                           >
                             <input
                               type="checkbox"
@@ -1519,7 +1519,7 @@ export function MySettingsDialog({
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
                     <div className="flex items-center gap-2">
                       <h3 className="text-sm font-semibold text-foreground">已签发令牌</h3>
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">有效 {activeTokenCount}</span>
+                      <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">有效 {activeTokenCount}</span>
                     </div>
                     {inactiveTokenCount > 0 ? (
                       <Button
@@ -1540,7 +1540,7 @@ export function MySettingsDialog({
                       <div className="hidden overflow-x-auto border-y border-slate-200 sm:block">
                         <table className="w-full border-collapse text-left text-xs">
                           <thead>
-                            <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-medium text-muted-foreground">
+                            <tr className="border-b border-border bg-table-header text-[11px] font-medium text-muted-foreground">
                               <th className="py-2 pl-2.5 pr-3 font-medium">名称 / 前缀</th>
                               <th className="px-3 py-2 font-medium">档位与权限</th>
                               <th className="hidden px-3 py-2 font-medium lg:table-cell">状态</th>
@@ -1556,7 +1556,7 @@ export function MySettingsDialog({
                               return (
                                 <tr
                                   key={item.id}
-                                  className={`transition-colors hover:bg-slate-50/70 ${isActive ? "" : "opacity-60"}`}
+                                  className={`transition-colors hover:bg-table-row-hover ${isActive ? "" : "opacity-60"}`}
                                 >
                                   <td className="max-w-[200px] py-2.5 pl-2.5 pr-3 align-top">
                                     <div className="flex items-center gap-1.5">
@@ -1566,7 +1566,7 @@ export function MySettingsDialog({
                                       <span className={`inline-flex shrink-0 items-center gap-1 text-[10px] font-medium lg:hidden ${
                                         isActive ? "text-emerald-700" : "text-slate-500"
                                       }`}>
-                                        <span className={`h-1.5 w-1.5 rounded-full ${isActive ? "bg-emerald-500" : "bg-slate-400"}`} />
+                                        <span className={`h-1.5 w-1.5 rounded-full ${isActive ? "bg-success" : "bg-muted-foreground"}`} />
                                         {isActive ? "正常" : item.status === "expired" ? "已过期" : "已吊销"}
                                       </span>
                                     </div>
@@ -1576,7 +1576,7 @@ export function MySettingsDialog({
                                   </td>
                                   <td className="px-3 py-2.5 align-top">
                                     <div className="flex flex-wrap items-baseline gap-1.5">
-                                      <span className="inline-flex shrink-0 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">
+                                      <span className="inline-flex shrink-0 rounded border border-border bg-muted/50 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
                                         {presetLabel(itemPreset)}
                                       </span>
                                       <span className="text-[11px] leading-4 text-slate-600">{scopeText}</span>
@@ -1586,12 +1586,12 @@ export function MySettingsDialog({
                                     <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${
                                       isActive ? "text-emerald-700" : "text-slate-500"
                                     }`}>
-                                      <span className={`h-1.5 w-1.5 rounded-full ${isActive ? "bg-emerald-500" : "bg-slate-400"}`} />
+                                      <span className={`h-1.5 w-1.5 rounded-full ${isActive ? "bg-success" : "bg-muted-foreground"}`} />
                                       {isActive ? "正常" : item.status === "expired" ? "已过期" : "已吊销"}
                                     </span>
                                   </td>
                                   <td className="whitespace-nowrap px-3 py-2.5 align-top text-[11px] tabular-nums text-muted-foreground">
-                                    <div className="text-slate-700">到期：{apiTokenExpiryLabel(item.expiresAt)}</div>
+                                    <div className="text-foreground/85">到期：{apiTokenExpiryLabel(item.expiresAt)}</div>
                                     <div className="mt-0.5">
                                       创建：{formatDateTime(item.createdAt) || "-"}
                                       {item.lastUsedAt ? ` · 用过 ${formatDateTime(item.lastUsedAt)}` : ""}
@@ -1634,11 +1634,11 @@ export function MySettingsDialog({
                             <div key={item.id} className={`py-2.5 ${isActive ? "" : "opacity-60"}`}>
                               <div className="flex items-center justify-between gap-2">
                                 <div className="flex min-w-0 items-center gap-1.5">
-                                  <span className={`h-2 w-2 shrink-0 rounded-full ${isActive ? "bg-emerald-500" : "bg-slate-400"}`} />
+                                  <span className={`h-2 w-2 shrink-0 rounded-full ${isActive ? "bg-success" : "bg-muted-foreground"}`} />
                                   <span title={item.name} className="truncate text-sm font-semibold text-foreground">
                                     {item.name}
                                   </span>
-                                  <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">
+                                  <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
                                     {presetLabel(itemPreset)}
                                   </span>
                                 </div>
@@ -1700,7 +1700,7 @@ export function MySettingsDialog({
                 <section className="flex flex-col gap-3 bg-sky-50/50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <h3 className="text-base font-semibold text-slate-900">OMS AI 技能包</h3>
+                      <h3 className="text-base font-semibold text-foreground">OMS AI 技能包</h3>
                       <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">官方配套</span>
                     </div>
                     <p className="mt-1 text-xs leading-5 text-slate-600">
@@ -1717,7 +1717,7 @@ export function MySettingsDialog({
                     <Button
                       type="button"
                       variant="outline"
-                      className="h-10 gap-1.5 bg-white px-3.5"
+                      className="h-10 gap-1.5 bg-card px-3.5"
                       onClick={() => switchTab("tokens")}
                     >
                       <KeyRound className="h-4 w-4" />
@@ -1737,7 +1737,7 @@ export function MySettingsDialog({
                         "点开批准链接（未登录会先跳登录），网页自动预填并查出授权请求，选好档位一键批准即可（全程不贴令牌明文）；",
                         "批准后 AI 自动取回令牌写入 ~/.oms-skill.env（权限 600）并完成自检；后续有新版会自动提醒升级。",
                       ].map((step, index) => (
-                        <li key={step} className="flex items-start gap-2.5 py-2.5 text-xs leading-5 text-slate-700">
+                        <li key={step} className="flex items-start gap-2.5 py-2.5 text-xs leading-5 text-foreground/85">
                           <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
                             {index + 1}
                           </span>
@@ -1755,17 +1755,17 @@ export function MySettingsDialog({
                     <dl className="mt-2.5 divide-y divide-slate-100 border-y border-slate-200/80 text-xs">
                       <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2 py-2">
                         <dt className="font-medium text-slate-500">适用 Agent</dt>
-                        <dd className="text-slate-700">
+                        <dd className="text-foreground/85">
                           适用于 Muse、WorkBuddy 等支持解压与执行脚本的 AI Agent，把 zip 交给它按包内说明安装即可。
                         </dd>
                       </div>
                       <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2 py-2">
                         <dt className="font-medium text-slate-500">安全检查</dt>
-                        <dd className="text-slate-700">上传技能包 zip 若遇安全扫描提示，确认来源为本系统下载后手动确认放行即可。</dd>
+                        <dd className="text-foreground/85">上传技能包 zip 若遇安全扫描提示，确认来源为本系统下载后手动确认放行即可。</dd>
                       </div>
                       <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2 py-2">
                         <dt className="font-medium text-slate-500">授权方式</dt>
-                        <dd className="text-slate-700">首选设备码链接一键批准（明文不进聊天）；手动签发令牌仅作备选，切勿发到群聊。</dd>
+                        <dd className="text-foreground/85">首选设备码链接一键批准（明文不进聊天）；手动签发令牌仅作备选，切勿发到群聊。</dd>
                       </div>
                       <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2 py-2">
                         <dt className="font-medium text-slate-500">权限红线</dt>
@@ -1773,7 +1773,7 @@ export function MySettingsDialog({
                       </div>
                       <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2 py-2">
                         <dt className="font-medium text-slate-500">随时吊销</dt>
-                        <dd className="text-slate-700">可在「API 令牌」列表中一键吊销任意令牌，立即生效。</dd>
+                        <dd className="text-foreground/85">可在「API 令牌」列表中一键吊销任意令牌，立即生效。</dd>
                       </div>
                     </dl>
                   </section>
@@ -1795,13 +1795,14 @@ export function MySettingsDialog({
               </DialogDescription>
             </DialogHeader>
             <div className="flex items-center gap-2">
-              <Input value={signatureLink} readOnly className="bg-slate-50 text-xs" />
+              <Input value={signatureLink} readOnly className="bg-muted/50 text-xs" />
               <Button variant="outline" className="shrink-0 gap-1.5" onClick={copySignatureLink}>
                 <Copy className="h-4 w-4" />
                 复制
               </Button>
             </div>
             {qrDataUrl ? (
+              // theme-allow: QR 码需要纯白留白区确保深色模式下扫码可用
               <div className="flex justify-center rounded-lg border bg-white p-3">
                 <img src={qrDataUrl} alt="签名链接二维码" className="h-44 w-44" />
               </div>

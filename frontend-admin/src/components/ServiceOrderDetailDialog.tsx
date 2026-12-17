@@ -25,14 +25,16 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   DetailDrawer,
-  DetailDrawerBody,
+  DetailDrawerAside,
   DetailDrawerContent,
   DetailDrawerDescription,
   DetailDrawerField,
   DetailDrawerFooter,
   DetailDrawerGrid,
   DetailDrawerHeader,
+  DetailDrawerMain,
   DetailDrawerSection,
+  DetailDrawerSplit,
   DetailDrawerTitle,
 } from "@/components/ui/detail-drawer";
 import { MarkdownContent } from "@/lib/markdown";
@@ -324,11 +326,22 @@ export function ServiceOrderDetailDialog({
   );
   const hasTargetDeviceMeta = Boolean(order?.deviceModel || order?.devicePn || order?.deviceSerialNo || order?.deviceRemark);
   const hasReportedTimes = Boolean(order?.reportedDepartureAt || order?.reportedReturnAt);
+  const hasMainContent = Boolean(
+    timelineNodes.length > 0 ||
+    hasReportedTimes ||
+    issueText ||
+    displayWorkContent ||
+    hasTargetDeviceMeta ||
+    (order?.installedDevices?.length ?? 0) > 0 ||
+    serviceParts ||
+    inspectionDocuments.length > 0 ||
+    attachments.length > 0,
+  );
   const summaryText = order ? previewSummary(order) : "";
 
   return (
     <DetailDrawer open={Boolean(order)} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DetailDrawerContent size="md">
+      <DetailDrawerContent size="lg">
         <DetailDrawerHeader>
           <div className="flex flex-wrap items-center gap-2">
             <DetailDrawerTitle className="font-mono tracking-tight">
@@ -372,250 +385,262 @@ export function ServiceOrderDetailDialog({
         </DetailDrawerHeader>
 
         {order ? (
-          <DetailDrawerBody>
-            {(loading || error) ? (
-              <div className="space-y-2 px-4 py-3 md:px-6">
-                {loading ? (
-                  <div role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-border/70 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" /> 正在加载完整工单详情…
-                  </div>
-                ) : null}
-                {error ? (
-                  <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                    {error}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-
-            {/* 区块 1：核心概况（空字段自动隐藏，电话/地址支持一键交互） */}
-            <DetailDrawerSection title="基本信息" tinted>
-              <DetailDrawerGrid cols={2}>
-                <DetailDrawerField
-                  label={detailLabels.customerName || DEFAULT_DETAIL_LABELS.customerName}
-                  value={order.customerName}
-                  fullWidth={!order.contactName && !order.contactPhone}
-                />
-                <DetailDrawerField
-                  label={detailLabels.engineer || DEFAULT_DETAIL_LABELS.engineer}
-                  value={engineerDisplay || (detailLabels.unnamedEngineer !== DEFAULT_DETAIL_LABELS.unnamedEngineer ? detailLabels.unnamedEngineer : "")}
-                />
-                <DetailDrawerField
-                  label={detailLabels.contactName || DEFAULT_DETAIL_LABELS.contactName}
-                  value={order.contactName}
-                />
-                {!isEmptyDetailValue(order.contactPhone) ? (
-                  <DetailDrawerField
-                    label="联系电话"
-                    value={
-                      phoneHref ? (
-                        <a
-                          href={phoneHref}
-                          className="inline-flex min-h-[28px] items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline"
-                        >
-                          <Phone className="h-3.5 w-3.5 shrink-0" />
-                          <span className="tabular-nums">{order.contactPhone}</span>
-                        </a>
-                      ) : (
-                        <span className="tabular-nums">{order.contactPhone}</span>
-                      )
-                    }
-                  />
-                ) : null}
-                <DetailDrawerField label="目标设备" value={order.deviceName} />
-                <DetailDrawerField label="业务人员" value={order.timesheetSalesperson} />
-                <DetailDrawerField label="工时类别" value={order.timesheetCategory} />
-                {!isEmptyDetailValue(order.customerAddress) ? (
-                  <DetailDrawerField
-                    label="客户地址"
-                    fullWidth
-                    value={
-                      mapHref ? (
-                        <a
-                          href={mapHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="group inline-flex items-start gap-1.5 text-foreground transition-colors hover:text-primary"
-                          title="在高德地图中打开导航"
-                        >
-                          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-                          <span className="underline-offset-4 group-hover:underline">{order.customerAddress}</span>
-                          <Navigation className="mt-0.5 h-3 w-3 shrink-0 text-muted-foreground group-hover:text-primary" />
-                        </a>
-                      ) : (
-                        order.customerAddress
-                      )
-                    }
-                  />
-                ) : null}
-              </DetailDrawerGrid>
-            </DetailDrawerSection>
-
-            {/* 区块 2：可视化往返与作业时间线（仅渲染有效节点 + 自动计算耗时） */}
-            {(timelineNodes.length > 0 || hasReportedTimes) ? (
-              <DetailDrawerSection
-                title="往返与作业时间线"
-                extra={
-                  (onsiteDuration || totalDuration) ? (
-                    <span className="inline-flex flex-wrap items-center gap-2">
-                      {onsiteDuration ? (
-                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                          作业 {onsiteDuration}
-                        </span>
-                      ) : null}
-                      {totalDuration && totalDuration !== onsiteDuration ? (
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                          全程 {totalDuration}
-                        </span>
-                      ) : null}
-                    </span>
-                  ) : null
-                }
-              >
-                {timelineNodes.length > 0 ? (
-                  <ol className="relative space-y-3 pl-5 before:absolute before:top-2 before:bottom-2 before:left-[7px] before:w-px before:bg-border sm:grid sm:grid-cols-2 sm:gap-x-4 sm:gap-y-3 sm:space-y-0 sm:pl-0 sm:before:hidden">
-                    {timelineNodes.map((node, index) => (
-                      <li key={node.key} className="relative flex items-baseline justify-between gap-2 sm:flex-col sm:gap-0.5 sm:rounded-lg sm:bg-muted/35 sm:px-3 sm:py-2">
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "absolute top-1.5 -left-5 flex h-3.5 w-3.5 items-center justify-center rounded-full border-2 border-background sm:hidden",
-                            index === timelineNodes.length - 1 ? "bg-primary" : "bg-primary/65",
-                          )}
-                        />
-                        <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                          <span className={cn("hidden h-2 w-2 rounded-full sm:inline-block", index === timelineNodes.length - 1 ? "bg-primary" : "bg-primary/60")} />
-                          {node.label}
-                        </span>
-                        <span className="text-sm font-medium tabular-nums text-foreground">{node.text}</span>
-                      </li>
-                    ))}
-                  </ol>
-                ) : null}
-
-                {hasReportedTimes ? (
-                  <div className={cn("rounded-lg bg-muted/35 px-3 py-2.5", timelineNodes.length > 0 && "mt-3")}>
-                    <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">申请人自报往返</div>
-                    <DetailDrawerGrid cols={2}>
-                      <DetailDrawerField label="自报出发" value={formatDateTime(order.reportedDepartureAt)} tabular />
-                      <DetailDrawerField label="自报返回" value={formatDateTime(order.reportedReturnAt)} tabular />
-                    </DetailDrawerGrid>
-                  </div>
-                ) : null}
-              </DetailDrawerSection>
-            ) : null}
-
-            {/* 区块 3：服务需求与处理记录（去套娃卡片，左紫线轻强调） */}
-            {(issueText || displayWorkContent) ? (
-              <DetailDrawerSection title="服务与处理内容">
-                <div className="space-y-4">
-                  {issueText ? (
-                    <div>
-                      <div className="mb-1.5 text-xs font-medium text-muted-foreground">{issuePreviewLabel(order)}</div>
-                      <div className="border-l-2 border-primary/35 pl-3 text-sm leading-6 text-foreground">
-                        <MarkdownContent content={issueText} />
-                      </div>
+          <DetailDrawerSplit>
+            {/* 左主内容栏：时间轴、服务与处理记录、设备备件、文档附件 */}
+            <DetailDrawerMain>
+              {(loading || error) ? (
+                <div className="space-y-2 px-4 py-3 md:px-6">
+                  {loading ? (
+                    <div role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-border/70 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" /> 正在加载完整工单详情…
                     </div>
                   ) : null}
-                  {displayWorkContent ? (
-                    <div>
-                      <div className="mb-1.5 text-xs font-medium text-muted-foreground">{workContentPreviewLabel(order)}</div>
-                      <div className="border-l-2 border-border pl-3 text-sm leading-6 text-foreground">
-                        <MarkdownContent content={displayWorkContent} />
-                      </div>
+                  {error ? (
+                    <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                      {error}
                     </div>
                   ) : null}
                 </div>
-              </DetailDrawerSection>
-            ) : null}
+              ) : null}
 
-            {/* 区块 4：处理结果与客户确认 */}
-            {hasResultSection ? (
-              <DetailDrawerSection title="处理结果与确认" tinted>
-                <DetailDrawerGrid cols={2}>
-                  <DetailDrawerField label="处理结果" value={resultText} />
-                  <DetailDrawerField label="客户签名" value={customerSignatureText} />
-                  <DetailDrawerField label="客户确认人" value={order.report?.customerConfirmName || order.report?.customerName} />
-                  <DetailDrawerField label="结果说明" value={order.report?.resultDescription} fullWidth />
-                </DetailDrawerGrid>
-              </DetailDrawerSection>
-            ) : null}
+              {/* 区块 1：可视化往返与作业时间线（横向 4 节点卡片 + 自动计算耗时） */}
+              {(timelineNodes.length > 0 || hasReportedTimes) ? (
+                <DetailDrawerSection
+                  title="往返与作业时间线"
+                  extra={
+                    (onsiteDuration || totalDuration) ? (
+                      <span className="inline-flex flex-wrap items-center gap-2">
+                        {onsiteDuration ? (
+                          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                            作业 {onsiteDuration}
+                          </span>
+                        ) : null}
+                        {totalDuration && totalDuration !== onsiteDuration ? (
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                            全程 {totalDuration}
+                          </span>
+                        ) : null}
+                      </span>
+                    ) : null
+                  }
+                >
+                  {timelineNodes.length > 0 ? (
+                    <ol className="relative space-y-3 pl-5 before:absolute before:top-2 before:bottom-2 before:left-[7px] before:w-px before:bg-border sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-2 sm:space-y-0 sm:rounded-xl sm:border sm:border-border/70 sm:bg-table-header/60 sm:p-2.5 sm:pl-2.5 sm:before:hidden">
+                      {timelineNodes.map((node, index) => (
+                        <li key={node.key} className="relative flex items-baseline justify-between gap-2 sm:flex-col sm:gap-1 sm:rounded-lg sm:border sm:border-border/60 sm:bg-popover sm:px-2.5 sm:py-2">
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "absolute top-1.5 -left-5 flex h-3.5 w-3.5 items-center justify-center rounded-full border-2 border-background sm:hidden",
+                              index === timelineNodes.length - 1 ? "bg-primary" : "bg-primary/65",
+                            )}
+                          />
+                          <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                            <span className={cn("hidden h-1.5 w-1.5 rounded-full sm:inline-block", index === timelineNodes.length - 1 ? "bg-primary" : "bg-primary/60")} />
+                            {node.label}
+                          </span>
+                          <span className="text-xs font-semibold tabular-nums leading-snug text-foreground">{node.text}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : null}
 
-            {/* 区块 5：设备与备件 */}
-            {(hasTargetDeviceMeta || (order.installedDevices?.length ?? 0) > 0 || serviceParts) ? (
-              <DetailDrawerSection title="设备与备件">
-                <div className="space-y-4">
-                  {hasTargetDeviceMeta ? (
-                    <div>
-                      <div className="mb-2 text-xs font-medium text-muted-foreground">目标设备参数</div>
-                      <DetailDrawerGrid cols={3}>
-                        <DetailDrawerField label="型号 / 版本" value={order.deviceModel} />
-                        <DetailDrawerField label="料号 / PN" value={order.devicePn} tabular />
-                        <DetailDrawerField label="序列号 / SN" value={order.deviceSerialNo} tabular />
-                        <DetailDrawerField label="设备备注" value={order.deviceRemark} fullWidth />
+                  {hasReportedTimes ? (
+                    <div className={cn("rounded-lg border border-border/60 bg-table-header/60 px-3 py-2.5", timelineNodes.length > 0 && "mt-3")}>
+                      <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">申请人自报往返</div>
+                      <DetailDrawerGrid cols={2}>
+                        <DetailDrawerField label="自报出发" value={formatDateTime(order.reportedDepartureAt)} tabular />
+                        <DetailDrawerField label="自报返回" value={formatDateTime(order.reportedReturnAt)} tabular />
                       </DetailDrawerGrid>
                     </div>
                   ) : null}
+                </DetailDrawerSection>
+              ) : null}
 
-                  {order.installedDevices?.length ? (
-                    <div>
-                      <div className="mb-2 text-xs font-medium text-muted-foreground">
-                        安装设备（{order.installedDevices.length}）
+              {/* 区块 2：服务需求与处理记录（去套娃卡片，左紫线轻强调） */}
+              {(issueText || displayWorkContent) ? (
+                <DetailDrawerSection title="服务与处理内容">
+                  <div className="space-y-4">
+                    {issueText ? (
+                      <div>
+                        <div className="mb-1.5 text-xs font-medium text-muted-foreground">{issuePreviewLabel(order)}</div>
+                        <div className="rounded-lg border border-border/60 border-l-2 border-l-primary/50 bg-table-header/40 px-3.5 py-2.5 text-sm leading-6 text-foreground">
+                          <MarkdownContent content={issueText} />
+                        </div>
                       </div>
-                      <div className="divide-y divide-border/60 rounded-lg border border-border/70">
-                        {order.installedDevices.map((device, index) => (
-                          <div key={`${device.id || "installed"}-${index}`} className="px-3 py-2.5">
-                            <div className="mb-1.5 text-sm font-medium text-foreground">
-                              {compactText(device.name || device.model, `安装设备 ${index + 1}`)}
+                    ) : null}
+                    {displayWorkContent ? (
+                      <div>
+                        <div className="mb-1.5 text-xs font-medium text-muted-foreground">{workContentPreviewLabel(order)}</div>
+                        <div className="rounded-lg border border-border/60 bg-table-header/30 px-3.5 py-2.5 text-sm leading-6 text-foreground">
+                          <MarkdownContent content={displayWorkContent} />
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                </DetailDrawerSection>
+              ) : null}
+
+              {/* 区块 3：设备与备件 */}
+              {(hasTargetDeviceMeta || (order.installedDevices?.length ?? 0) > 0 || serviceParts) ? (
+                <DetailDrawerSection title="设备与备件">
+                  <div className="space-y-4">
+                    {hasTargetDeviceMeta ? (
+                      <div>
+                        <div className="mb-2 text-xs font-medium text-muted-foreground">目标设备参数</div>
+                        <DetailDrawerGrid cols={3}>
+                          <DetailDrawerField label="型号 / 版本" value={order.deviceModel} />
+                          <DetailDrawerField label="料号 / PN" value={order.devicePn} tabular />
+                          <DetailDrawerField label="序列号 / SN" value={order.deviceSerialNo} tabular />
+                          <DetailDrawerField label="设备备注" value={order.deviceRemark} fullWidth />
+                        </DetailDrawerGrid>
+                      </div>
+                    ) : null}
+
+                    {order.installedDevices?.length ? (
+                      <div>
+                        <div className="mb-2 text-xs font-medium text-muted-foreground">
+                          安装设备（{order.installedDevices.length}）
+                        </div>
+                        <div className="divide-y divide-border/60 rounded-lg border border-border/70">
+                          {order.installedDevices.map((device, index) => (
+                            <div key={`${device.id || "installed"}-${index}`} className="px-3 py-2.5">
+                              <div className="mb-1.5 text-sm font-medium text-foreground">
+                                {compactText(device.name || device.model, `安装设备 ${index + 1}`)}
+                              </div>
+                              <DetailDrawerGrid cols={3}>
+                                <DetailDrawerField label="型号 / 版本" value={device.model} />
+                                <DetailDrawerField label="料号 / PN" value={device.pn} tabular />
+                                <DetailDrawerField label="序列号 / SN" value={device.serialNo} tabular />
+                                <DetailDrawerField label="备注" value={device.remark} fullWidth />
+                              </DetailDrawerGrid>
                             </div>
-                            <DetailDrawerGrid cols={3}>
-                              <DetailDrawerField label="型号 / 版本" value={device.model} />
-                              <DetailDrawerField label="料号 / PN" value={device.pn} tabular />
-                              <DetailDrawerField label="序列号 / SN" value={device.serialNo} tabular />
-                              <DetailDrawerField label="备注" value={device.remark} fullWidth />
-                            </DetailDrawerGrid>
-                          </div>
-                        ))}
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  ) : null}
+                    ) : null}
 
-                  {serviceParts ? (
-                    <div>
-                      <div className="mb-1.5 text-xs font-medium text-muted-foreground">备件与硬件部件</div>
-                      <div className="border-l-2 border-border pl-3 text-sm leading-6 text-foreground">
-                        <MarkdownContent content={serviceParts} />
+                    {serviceParts ? (
+                      <div>
+                        <div className="mb-1.5 text-xs font-medium text-muted-foreground">备件与硬件部件</div>
+                        <div className="rounded-lg border border-border/60 bg-table-header/30 px-3.5 py-2.5 text-sm leading-6 text-foreground">
+                          <MarkdownContent content={serviceParts} />
+                        </div>
                       </div>
-                    </div>
-                  ) : null}
-                </div>
-              </DetailDrawerSection>
-            ) : null}
+                    ) : null}
+                  </div>
+                </DetailDrawerSection>
+              ) : null}
 
-            {/* 区块 6：文档与附件 */}
-            <FileList title="巡检文档" files={inspectionDocuments} downloadingFileId={downloadingFileId} onDownloadFile={onDownloadFile} />
-            <FileList title="附件" files={attachments} downloadingFileId={downloadingFileId} onDownloadFile={onDownloadFile} />
+              {/* 区块 4：文档与附件 */}
+              <FileList title="巡检文档" files={inspectionDocuments} downloadingFileId={downloadingFileId} onDownloadFile={onDownloadFile} />
+              <FileList title="附件" files={attachments} downloadingFileId={downloadingFileId} onDownloadFile={onDownloadFile} />
 
-            {/* 区块 7：时间记录与审核信息 */}
-            {(hasAnyTimeMeta || order.reviewedAt || order.reviewComment) ? (
-              <DetailDrawerSection title="记录时间与审核" tinted>
+              {!hasMainContent && !loading && !error ? (
+                <DetailDrawerSection title="服务与处理内容">
+                  <div className="rounded-lg border border-dashed border-border/80 px-4 py-6 text-center text-sm text-muted-foreground">
+                    暂无服务过程与附件记录
+                  </div>
+                </DetailDrawerSection>
+              ) : null}
+            </DetailDrawerMain>
+
+            {/* 右侧属性栏：基本信息、处理结果、时间与审核 */}
+            <DetailDrawerAside>
+              <DetailDrawerSection title="基本信息" className="md:px-5">
                 <DetailDrawerGrid cols={2}>
-                  <DetailDrawerField label="服务时段" value={serviceTimeDisplay} tabular fullWidth />
-                  <DetailDrawerField label="服务日期" value={serviceAtDisplay} tabular />
-                  <DetailDrawerField label="创建时间" value={createdAtDisplay} tabular />
-                  <DetailDrawerField label="结案时间" value={submittedAtDisplay} tabular />
-                  <DetailDrawerField label="更新时间" value={updatedAtDisplay} tabular />
-                  {(order.reviewedAt || order.reviewComment) ? (
+                  <DetailDrawerField
+                    label={detailLabels.customerName || DEFAULT_DETAIL_LABELS.customerName}
+                    value={order.customerName}
+                    fullWidth
+                  />
+                  <DetailDrawerField
+                    label={detailLabels.engineer || DEFAULT_DETAIL_LABELS.engineer}
+                    value={engineerDisplay || (detailLabels.unnamedEngineer !== DEFAULT_DETAIL_LABELS.unnamedEngineer ? detailLabels.unnamedEngineer : "")}
+                  />
+                  <DetailDrawerField
+                    label={detailLabels.contactName || DEFAULT_DETAIL_LABELS.contactName}
+                    value={order.contactName}
+                  />
+                  {!isEmptyDetailValue(order.contactPhone) ? (
                     <DetailDrawerField
-                      label="审核信息"
+                      label="联系电话"
                       fullWidth
-                      value={[formatDateTime(order.reviewedAt), compactText(order.reviewComment)].filter((v) => !isEmptyDetailValue(v)).join(" · ")}
+                      value={
+                        phoneHref ? (
+                          <a
+                            href={phoneHref}
+                            className="inline-flex min-h-[28px] items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline"
+                          >
+                            <Phone className="h-3.5 w-3.5 shrink-0" />
+                            <span className="tabular-nums">{order.contactPhone}</span>
+                          </a>
+                        ) : (
+                          <span className="tabular-nums">{order.contactPhone}</span>
+                        )
+                      }
+                    />
+                  ) : null}
+                  <DetailDrawerField label="目标设备" value={order.deviceName} fullWidth />
+                  <DetailDrawerField label="业务人员" value={order.timesheetSalesperson} />
+                  <DetailDrawerField label="工时类别" value={order.timesheetCategory} />
+                  {!isEmptyDetailValue(order.customerAddress) ? (
+                    <DetailDrawerField
+                      label="客户地址"
+                      fullWidth
+                      value={
+                        mapHref ? (
+                          <a
+                            href={mapHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="group inline-flex items-start gap-1.5 text-foreground transition-colors hover:text-primary"
+                            title="在高德地图中打开导航"
+                          >
+                            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                            <span className="underline-offset-4 group-hover:underline">{order.customerAddress}</span>
+                            <Navigation className="mt-0.5 h-3 w-3 shrink-0 text-muted-foreground group-hover:text-primary" />
+                          </a>
+                        ) : (
+                          order.customerAddress
+                        )
+                      }
                     />
                   ) : null}
                 </DetailDrawerGrid>
               </DetailDrawerSection>
-            ) : null}
-          </DetailDrawerBody>
+
+              {hasResultSection ? (
+                <DetailDrawerSection title="处理结果与确认" className="md:px-5">
+                  <DetailDrawerGrid cols={2}>
+                    <DetailDrawerField label="处理结果" value={resultText} />
+                    <DetailDrawerField label="客户签名" value={customerSignatureText} />
+                    <DetailDrawerField label="客户确认人" value={order.report?.customerConfirmName || order.report?.customerName} fullWidth />
+                    <DetailDrawerField label="结果说明" value={order.report?.resultDescription} fullWidth />
+                  </DetailDrawerGrid>
+                </DetailDrawerSection>
+              ) : null}
+
+              {(hasAnyTimeMeta || order.reviewedAt || order.reviewComment) ? (
+                <DetailDrawerSection title="记录时间与审核" className="md:px-5">
+                  <DetailDrawerGrid cols={2}>
+                    <DetailDrawerField label="服务时段" value={serviceTimeDisplay} tabular fullWidth />
+                    <DetailDrawerField label="服务日期" value={serviceAtDisplay} tabular />
+                    <DetailDrawerField label="创建时间" value={createdAtDisplay} tabular />
+                    <DetailDrawerField label="结案时间" value={submittedAtDisplay} tabular />
+                    <DetailDrawerField label="更新时间" value={updatedAtDisplay} tabular />
+                    {(order.reviewedAt || order.reviewComment) ? (
+                      <DetailDrawerField
+                        label="审核信息"
+                        fullWidth
+                        value={[formatDateTime(order.reviewedAt), compactText(order.reviewComment)].filter((v) => !isEmptyDetailValue(v)).join(" · ")}
+                      />
+                    ) : null}
+                  </DetailDrawerGrid>
+                </DetailDrawerSection>
+              ) : null}
+            </DetailDrawerAside>
+          </DetailDrawerSplit>
         ) : null}
 
         <DetailDrawerFooter>

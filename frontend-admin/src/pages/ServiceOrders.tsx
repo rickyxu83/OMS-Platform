@@ -860,7 +860,7 @@ function CompactDateFilterInput({
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none flex h-9 w-full min-w-0 items-center justify-between gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-base text-slate-900 shadow-sm transition-[background-color,border-color,color,box-shadow] peer-focus-visible:border-primary peer-focus-visible:ring-primary/20 peer-focus-visible:ring-[3px] md:text-sm"
+        className="pointer-events-none flex h-9 w-full min-w-0 items-center justify-between gap-1.5 rounded-md border border-input bg-card dark:bg-input-background px-2.5 py-1 text-base text-foreground shadow-sm transition-[background-color,border-color,color,box-shadow] peer-focus-visible:border-primary peer-focus-visible:ring-primary/20 peer-focus-visible:ring-[3px] md:text-sm"
       >
         <span className={value ? "min-w-0 truncate tabular-nums" : "min-w-0 truncate text-slate-400"}>
           {value || "YYYY-MM-DD"}
@@ -2291,12 +2291,12 @@ export function ServiceOrders() {
                                 return ed && ed !== sd ? `${sd} ~ ${ed}` : sd;
                               })()}</div>
                               {(serviceTime.start || serviceTime.end) ? (
-                                <div className="pointer-events-none absolute left-0 top-full z-50 mt-1 hidden min-w-[190px] rounded-lg border border-slate-200 bg-white p-2.5 text-xs shadow-lg group-hover:block dark:border-slate-700 dark:bg-slate-900">
+                                <div className="pointer-events-none absolute left-0 top-full z-50 mt-1 hidden min-w-[190px] rounded-lg border border-border bg-popover text-popover-foreground p-2.5 text-xs shadow-lg group-hover:block">
                                   {([
                                     { key: "departure", label: "出发", at: order.report?.departureAt, dot: "bg-sky-100 text-sky-700" },
                                     { key: "arrive", label: "到达", at: order.report?.actualStartAt, dot: "bg-emerald-100 text-emerald-700" },
                                     { key: "leave", label: "完成", at: order.report?.actualEndAt, dot: "bg-amber-100 text-amber-700" },
-                                    { key: "return", label: "返回", at: order.report?.returnAt, dot: "bg-slate-200 text-slate-600" },
+                                    { key: "return", label: "返回", at: order.report?.returnAt, dot: "bg-muted text-muted-foreground" },
                                   ] as const).filter((seg) => seg.at).map((seg, i, arr) => (
                                     <div key={seg.key}>
                                       <div className="flex items-center gap-1.5 text-muted-foreground">
@@ -2607,7 +2607,7 @@ export function ServiceOrders() {
               {t.deleteFlow.confirmHint}
             </div>
             {deletePreviewLoading ? (
-              <div className="rounded-lg border bg-slate-50 p-3 text-muted-foreground">
+              <div className="rounded-lg border bg-muted/50 p-3 text-muted-foreground">
                 <span className="btn-loader mr-2" aria-hidden="true" />
                 {t.deleteFlow.loading}
               </div>
@@ -2631,9 +2631,9 @@ export function ServiceOrders() {
                 <div className="space-y-3">
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {summaryItems.map(([label, count]) => (
-                      <div key={label} className="rounded-md border bg-white px-3 py-2">
+                      <div key={label} className="rounded-md border bg-card px-3 py-2">
                         <div className="text-xs text-muted-foreground">{label}</div>
-                        <div className="text-base font-semibold text-slate-900">{count}</div>
+                        <div className="text-base font-semibold text-foreground">{count}</div>
                       </div>
                     ))}
                   </div>
@@ -2641,15 +2641,15 @@ export function ServiceOrders() {
                     {deletePreviewOrders.map((order) => {
                       const sections = orderDeleteImpactSections(order, t.deleteFlow);
                       return (
-                        <details key={`delete-preview-${order.id}`} className="rounded-lg border bg-white" open={deletePreviewOrders.length === 1}>
+                        <details key={`delete-preview-${order.id}`} className="rounded-lg border bg-card" open={deletePreviewOrders.length === 1}>
                           <summary className="cursor-pointer px-3 py-2 font-medium">
                             {displayId(order)} · {textValue(order.customerName)}
                           </summary>
                           <div className="space-y-3 px-3 pb-3">
                             {sections.map((section) => (
-                              <div key={`${order.id}-${section.key}`} className="rounded-md bg-slate-50 px-3 py-2">
+                              <div key={`${order.id}-${section.key}`} className="rounded-md bg-muted/50 px-3 py-2">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <div className="font-medium text-slate-900">{section.title}</div>
+                                  <div className="font-medium text-foreground">{section.title}</div>
                                   <Badge variant="secondary">{section.count}</Badge>
                                 </div>
                                 {section.description ? (
@@ -2657,7 +2657,7 @@ export function ServiceOrders() {
                                 ) : null}
                                 <div className="mt-2 space-y-1.5">
                                   {section.items.map((item, index) => (
-                                    <div key={`${section.key}-${index}`} className="rounded bg-white px-2 py-1.5 text-xs leading-5 text-slate-700">
+                                    <div key={`${section.key}-${index}`} className="rounded bg-card px-2 py-1.5 text-xs leading-5 text-foreground/85">
                                       {item}
                                     </div>
                                   ))}
@@ -2672,7 +2672,7 @@ export function ServiceOrders() {
                 </div>
               );
             })() : (
-              <div className="rounded-lg border bg-slate-50 p-3 text-muted-foreground">
+              <div className="rounded-lg border bg-muted/50 p-3 text-muted-foreground">
                 {t.deleteFlow.empty}
               </div>
             )}

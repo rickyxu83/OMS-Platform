@@ -120,7 +120,7 @@ export function EngineerSignature() {
                 <Badge variant="outline">{roleLabel ? `${roleLabel}签署` : "本人签署"}</Badge>
               </div>
               <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1 rounded-md border bg-slate-50 px-2 py-1">
+                <span className="inline-flex items-center gap-1 rounded-md border bg-muted/50 px-2 py-1">
                   <ShieldCheck className="h-3.5 w-3.5" />
                   无需登录，链接有效期至 {formatDateTime(item.expiresAt)}
                 </span>

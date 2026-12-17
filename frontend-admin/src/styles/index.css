@@ -304,8 +304,8 @@ button:disabled:has(.btn-loader) {
   color: var(--primary-foreground) !important;
 }
 .rdp-custom .rdp-day_range_middle {
-  background-color: color-mix(in oklab, var(--primary) 12%, transparent) !important;
-  color: #1e293b !important;
+  background-color: color-mix(in oklab, var(--primary) 14%, transparent) !important;
+  color: var(--foreground) !important;
 }
 .rdp-custom .rdp-day_range_start,
 .rdp-custom .rdp-day_range_end {

@@ -176,6 +176,7 @@ export function SignatureCapture({ value, onChange }: { value: string; onChange:
       <SignatureCanvas
         value={value}
         onChange={onChange}
+        // theme-allow: 手写签名画布固定白纸黑墨
         wrapperClassName="relative overflow-hidden rounded-lg border border-dashed bg-white"
         canvasClassName="block h-56 w-full touch-none"
         placeholder="请在此处手写签名"
@@ -215,6 +216,7 @@ export function SignatureCapture({ value, onChange }: { value: string; onChange:
                 <SignatureCanvas
                   value={value}
                   onChange={onChange}
+                  // theme-allow: 全屏手写签名画布固定白纸黑墨
                   wrapperClassName="relative h-full w-full overflow-hidden rounded-lg border bg-white"
                   canvasClassName="block h-full w-full touch-none"
                   placeholder="请在此处手写签名"

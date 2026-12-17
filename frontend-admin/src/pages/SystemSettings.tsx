@@ -353,7 +353,7 @@ function RecipientPicker({
 
   return (
     <div className="space-y-2">
-      <div className="min-h-10 rounded-md border bg-white px-2 py-2">
+      <div className="min-h-10 rounded-md border bg-card px-2 py-2">
         {emails.length ? (
           <div className="flex flex-wrap gap-1.5">
             {emails.map((email) => {
@@ -1108,9 +1108,9 @@ export function SystemSettings() {
               </div>
 
               <div className="space-y-4">
-                <div className="rounded-lg border bg-slate-50/70 p-4">
+                <div className="rounded-lg border bg-muted/40 p-4">
                   <div className="mb-3 text-sm font-semibold text-slate-700">弹窗预览</div>
-                  <div className="rounded-lg border bg-white p-4 shadow-sm">
+                  <div className="rounded-lg border bg-card p-4 shadow-sm">
                     <div className="mb-3 text-lg font-semibold">
                       {announcementForm.kind === "warning" ? "⚠️" : announcementForm.kind === "success" ? "✅" : "📣"} {announcementForm.title || "公告标题"}
                     </div>
@@ -1122,7 +1122,7 @@ export function SystemSettings() {
                   <div className="text-sm font-semibold text-slate-700">近期公告</div>
                   <div className="max-h-[460px] space-y-2 overflow-y-auto pr-1">
                     {announcements.map((item) => (
-                      <div key={item.id} className="rounded-lg border bg-white p-3">
+                      <div key={item.id} className="rounded-lg border bg-card p-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <div title={item.title} className="truncate font-semibold">{item.title}</div>

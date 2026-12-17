@@ -380,7 +380,7 @@ function AutoFill({ active, children }: { active: boolean; children: ReactNode }
       {children}
       {active ? (
         <span
-          className="absolute -top-2 right-1 z-10 rounded bg-[#6d5bd0] px-1.5 text-[10px] font-bold leading-4 text-white shadow-sm"
+          className="absolute -top-2 right-1 z-10 rounded bg-primary px-1.5 text-[10px] font-bold leading-4 text-primary-foreground shadow-sm"
           title="来自你上次为该客户填写的信息，修改后提交将更新记忆"
         >
           自动
@@ -1441,6 +1441,7 @@ const allowedPricingModes = constants.pricingModes.filter((mode) => activeCompan
       {documentMode ? (
         <>
         <div className="mx-auto grid max-w-[1700px] gap-5 px-3 py-4 pb-20 sm:px-6 min-[1600px]:grid-cols-[minmax(0,1fr)_340px] min-[1600px]:pb-4">
+          {/* theme-allow: 嵌入式 A4 打印签核文档纸面固定白底 */}
           <div className="min-w-0 overflow-x-auto overscroll-x-contain rounded-xl border bg-white shadow-sm"><MrDocumentView order={form || calculated} toolbar={approvalDocumentToolbar} embedded /></div>
           <aside className="min-w-0 space-y-4">
             <div className="rounded-xl border bg-card p-4 shadow-sm">
@@ -1525,7 +1526,7 @@ const allowedPricingModes = constants.pricingModes.filter((mode) => activeCompan
             </div>
           ) : null}
           {status === 'voided' && calculated.voidReason ? (
-            <div className="rounded-xl border-l-4 border-zinc-400 bg-zinc-100 px-4 py-3 text-sm text-zinc-700">
+            <div className="rounded-xl border-l-4 border-muted-foreground/40 bg-muted px-4 py-3 text-sm text-muted-foreground">
               <div className="font-medium">该申请单已作废</div>
               <div className="mt-1">{calculated.voidReason}</div>
             </div>

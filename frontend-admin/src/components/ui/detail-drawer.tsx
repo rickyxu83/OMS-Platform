@@ -9,10 +9,9 @@ import { usePenClick } from "@/lib/pen-click";
 import { isEmptyDetailValue } from "@/lib/detail-links";
 
 /**
- * 响应式详情抽屉组件（基于 Radix Dialog）：
- * - 桌面端（≥1024px）：右侧滑出抽屉（560px / 640px），左侧保留列表上下文
- * - 平板端（768–1023px）：右侧滑出抽屉（约 70vw）
- * - 手机端（<768px）：底部滑出全高/近全高 Bottom Sheet，支持顶部手柄下拉手势关闭与安全区适配
+ * 响应式详情浮层组件（基于 Radix Dialog）：
+ * - 桌面端/平板端（≥768px）：居中圆角浮卡（740px 单栏 / 940px 左右双栏，最高 85vh），背景微模糊聚焦
+ * - 手机端（<768px）：底部滑出近全高 Bottom Sheet，支持顶部手柄下拉手势关闭与安全区适配
  */
 
 interface DetailDrawerContextValue {
@@ -63,7 +62,7 @@ const DetailDrawerOverlay = React.forwardRef<
     ref={ref}
     data-slot="detail-drawer-overlay"
     className={cn(
-      "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/35 backdrop-blur-[1px] duration-200",
+      "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/28 backdrop-blur-[2.5px] duration-200",
       className,
     )}
     {...props}
@@ -73,7 +72,7 @@ DetailDrawerOverlay.displayName = "DetailDrawerOverlay";
 
 export interface DetailDrawerContentProps
   extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
-  /** 桌面端宽度档位：md=580px（标准详情），lg=640px（复杂多子表详情） */
+  /** 桌面端宽度档位：md=740px（单栏标准详情），lg=940px（双栏复杂详情） */
   size?: "md" | "lg";
   /** 隐藏右上角内置关闭按钮 */
   hideCloseButton?: boolean;
@@ -123,8 +122,8 @@ const DetailDrawerContent = React.forwardRef<
 
   const widthClass =
     size === "lg"
-      ? "md:w-[72vw] md:max-w-[660px] lg:w-[640px] lg:max-w-[52vw]"
-      : "md:w-[68vw] md:max-w-[600px] lg:w-[580px] lg:max-w-[48vw]";
+      ? "md:w-[min(calc(100vw-48px),940px)]"
+      : "md:w-[min(calc(100vw-48px),740px)]";
 
   return (
     <DialogPrimitive.Portal>
@@ -142,15 +141,15 @@ const DetailDrawerContent = React.forwardRef<
             : {}),
         }}
         className={cn(
-          // 公共基础：语义化背景、前景与边框，flex 纵向布局（固定顶/底 + 中间滚动）
-          "bg-background text-foreground fixed z-50 flex flex-col overflow-hidden shadow-2xl outline-none",
+          // 公共基础：浮层使用纯实底 bg-popover，杜绝透出底层表格文字，flex 纵向布局（固定顶/底 + 中间滚动）
+          "bg-popover text-popover-foreground fixed z-50 flex flex-col overflow-hidden shadow-2xl outline-none",
           "data-[state=open]:animate-in data-[state=closed]:animate-out duration-200",
           // 手机端（<768px）：底部滑出近全高 Bottom Sheet
           "max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:h-[92vh] max-md:supports-[height:100dvh]:h-[92dvh] max-md:w-full max-md:rounded-t-2xl max-md:border-t max-md:border-border/80",
           "max-md:data-[state=open]:slide-in-from-bottom max-md:data-[state=closed]:slide-out-to-bottom",
-          // 平板与桌面端（≥768px）：右侧滑出抽屉
-          "md:inset-y-0 md:right-0 md:left-auto md:top-0 md:h-screen md:supports-[height:100dvh]:h-dvh md:rounded-none md:border-l md:border-border/80",
-          "md:data-[state=open]:slide-in-from-right md:data-[state=closed]:slide-out-to-right",
+          // 桌面/平板端（≥768px）：居中大圆角双栏浮卡，视线居中不转头
+          "md:left-1/2 md:top-1/2 md:right-auto md:bottom-auto md:-translate-x-1/2 md:-translate-y-1/2 md:max-h-[85vh] md:supports-[max-height:85dvh]:max-h-[85dvh] md:rounded-[20px] md:border md:border-border/80 md:shadow-[0_28px_72px_rgba(15,23,42,0.22),0_6px_20px_rgba(88,43,139,0.08)]",
+          "md:data-[state=open]:fade-in-0 md:data-[state=closed]:fade-out-0 md:data-[state=open]:zoom-in-95 md:data-[state=closed]:zoom-out-95",
           widthClass,
           className,
         )}
@@ -175,7 +174,7 @@ const DetailDrawerContent = React.forwardRef<
           <DialogPrimitive.Close
             {...closePenHandlers}
             aria-label="关闭"
-            className="ring-offset-background focus:ring-ring absolute top-2.5 right-2.5 z-10 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none md:top-3.5 md:right-4 md:h-9 md:w-9 [&_svg]:pointer-events-none [&_svg]:size-4"
+            className="ring-offset-background focus:ring-ring absolute top-2.5 right-2.5 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-transparent text-muted-foreground transition-colors hover:border-border/80 hover:bg-popover hover:text-foreground focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none md:top-3.5 md:right-4 md:h-9 md:w-9 [&_svg]:pointer-events-none [&_svg]:size-4"
           >
             <XIcon />
             <span className="sr-only">关闭</span>
@@ -192,7 +191,7 @@ function DetailDrawerHeader({ className, ...props }: React.ComponentProps<"div">
     <div
       data-slot="detail-drawer-header"
       className={cn(
-        "shrink-0 border-b border-border/80 bg-background/95 px-4 pt-2 pb-3.5 pr-14 backdrop-blur-sm md:px-6 md:py-4 md:pr-14",
+        "shrink-0 border-b border-border/80 bg-table-header px-4 pt-2 pb-3.5 pr-14 md:px-6 md:py-4 md:pr-14",
         className,
       )}
       {...props}
@@ -232,6 +231,51 @@ function DetailDrawerBody({ className, ...props }: React.ComponentProps<"div">) 
       data-slot="detail-drawer-body"
       className={cn(
         "min-h-0 flex-1 overflow-y-auto overscroll-contain divide-y divide-border/70",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+/**
+ * 桌面端左右双栏主体容器（方案 5）：
+ * - ≥768px：左主内容区（~61% 实底）+ 右属性侧栏（~39% 轻染色底），双栏各自独立滚动
+ * - <768px：自动纵向堆叠为单栏统一滚动，与 Bottom Sheet 完美兼容
+ */
+function DetailDrawerSplit({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="detail-drawer-split"
+      className={cn(
+        "min-h-0 flex-1 overflow-y-auto overscroll-contain flex flex-col divide-y divide-border/70",
+        "md:grid md:grid-cols-[minmax(0,1.55fr)_minmax(280px,1fr)] md:overflow-hidden md:divide-y-0",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+function DetailDrawerMain({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="detail-drawer-main"
+      className={cn(
+        "min-w-0 bg-popover divide-y divide-border/70 md:min-h-0 md:overflow-y-auto md:overscroll-contain",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+function DetailDrawerAside({ className, ...props }: React.ComponentProps<"aside">) {
+  return (
+    <aside
+      data-slot="detail-drawer-aside"
+      className={cn(
+        "min-w-0 bg-table-header/65 divide-y divide-border/70 md:min-h-0 md:overflow-y-auto md:overscroll-contain md:border-l md:border-border/75",
         className,
       )}
       {...props}
@@ -280,7 +324,7 @@ function DetailDrawerSection({
 }
 
 interface DetailDrawerGridProps extends React.ComponentProps<"dl"> {
-  cols?: 2 | 3;
+  cols?: 1 | 2 | 3;
 }
 
 function DetailDrawerGrid({ cols = 2, className, ...props }: DetailDrawerGridProps) {
@@ -288,8 +332,12 @@ function DetailDrawerGrid({ cols = 2, className, ...props }: DetailDrawerGridPro
     <dl
       data-slot="detail-drawer-grid"
       className={cn(
-        "grid grid-cols-2 gap-x-4 gap-y-3",
-        cols === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2",
+        "grid gap-x-4 gap-y-3",
+        cols === 1
+          ? "grid-cols-1"
+          : cols === 3
+            ? "grid-cols-2 sm:grid-cols-3"
+            : "grid-cols-2 sm:grid-cols-2",
         className,
       )}
       {...props}
@@ -344,7 +392,7 @@ function DetailDrawerFooter({ className, ...props }: React.ComponentProps<"div">
     <div
       data-slot="detail-drawer-footer"
       className={cn(
-        "shrink-0 flex flex-wrap items-center justify-end gap-2 border-t border-border/80 bg-background/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm md:px-6",
+        "shrink-0 flex flex-wrap items-center justify-end gap-2 border-t border-border/80 bg-popover px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6",
         "[&_button]:min-h-[44px] md:[&_button]:min-h-[36px]",
         className,
       )}
@@ -355,6 +403,7 @@ function DetailDrawerFooter({ className, ...props }: React.ComponentProps<"div">
 
 export {
   DetailDrawer,
+  DetailDrawerAside,
   DetailDrawerBody,
   DetailDrawerClose,
   DetailDrawerContent,
@@ -363,8 +412,10 @@ export {
   DetailDrawerFooter,
   DetailDrawerGrid,
   DetailDrawerHeader,
+  DetailDrawerMain,
   DetailDrawerOverlay,
   DetailDrawerSection,
+  DetailDrawerSplit,
   DetailDrawerTitle,
   DetailDrawerTrigger,
 };

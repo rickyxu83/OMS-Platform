@@ -33,6 +33,7 @@ const markdownComponents: Components = {
   ),
   pre: (props) => (
     <pre
+      // theme-allow: 代码块固定暗色终端风格
       className="my-3 overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs leading-6 text-slate-200 [&_code]:bg-transparent [&_code]:p-0"
       {...props}
     />

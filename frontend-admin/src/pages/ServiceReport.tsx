@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -69,14 +69,16 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DetailDrawer,
-  DetailDrawerBody,
+  DetailDrawerAside,
   DetailDrawerContent,
   DetailDrawerDescription,
   DetailDrawerField,
   DetailDrawerFooter,
   DetailDrawerGrid,
   DetailDrawerHeader,
+  DetailDrawerMain,
   DetailDrawerSection,
+  DetailDrawerSplit,
   DetailDrawerTitle,
 } from "@/components/ui/detail-drawer";
 import { buildAmapSearchUrl, buildTelHref, formatDurationSummary, isEmptyDetailValue } from "@/lib/detail-links";
@@ -190,14 +192,109 @@ function serviceItemIndicator(label: string, serviceType?: string): { icon: Luci
   if (label.includes("内勤") || label.includes("方案") || label.includes("资料")) return { icon: FileText, color: "text-indigo-600" };
   return TYPE_INDICATOR[serviceType || ""] || TYPE_INDICATOR.other;
 }
+function ReportSlidingTabs({
+  activeTab,
+  recordsCount,
+  dispatchCount,
+  onSelect,
+}: {
+  activeTab: "records" | "dispatch";
+  recordsCount: number;
+  dispatchCount: number;
+  onSelect: (tab: "records" | "dispatch") => void;
+}) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const [barStyle, setBarStyle] = useState<{ left: number; width: number }>({ left: 0, width: 0 });
+
+  useLayoutEffect(() => {
+    const syncBar = () => {
+      const activeEl = listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (!activeEl) return;
+      setBarStyle({ left: activeEl.offsetLeft, width: activeEl.offsetWidth });
+    };
+    syncBar();
+    window.addEventListener("resize", syncBar);
+    return () => window.removeEventListener("resize", syncBar);
+  }, [activeTab, recordsCount, dispatchCount]);
+
+  const items = [
+    { key: "records", label: "服务记录", count: recordsCount, Icon: ClipboardCheck },
+    { key: "dispatch", label: "派单待处理", count: dispatchCount, Icon: ClipboardPenLine },
+  ] as const;
+
+  return (
+    <div
+      ref={listRef}
+      className="relative -mx-3 flex items-end gap-1 overflow-x-auto border-b border-border px-3 sm:mx-0 sm:px-1"
+      role="tablist"
+      aria-label="工单分类"
+    >
+      {items.map(({ key, label, count, Icon }) => {
+        const active = activeTab === key;
+        return (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            className={`relative flex items-center gap-1.5 px-2.5 pb-2 pt-1 text-[13px] font-medium transition-colors sm:gap-2 sm:px-4 sm:pb-2.5 sm:pt-3 sm:text-sm ${
+              active
+                ? "text-primary"
+                : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+            }`}
+            onClick={() => onSelect(key)}
+          >
+            <Icon className="hidden h-4 w-4 sm:block" />
+            <span className="whitespace-nowrap">{label}</span>
+            <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+              active ? "bg-primary-soft text-primary" : "bg-muted text-muted-foreground"
+            }`}>{count}</span>
+          </button>
+        );
+      })}
+      {barStyle.width > 0 ? (
+        <span
+          aria-hidden="true"
+          className="oms-tab-indicator"
+          style={{ width: `${barStyle.width}px`, transform: `translateX(${barStyle.left}px)` }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function statusPillTone(color: string): string {
+  if (color.includes("emerald")) return "oms-status-pill--emerald";
+  if (color.includes("sky")) return "oms-status-pill--sky";
+  if (color.includes("indigo")) return "oms-status-pill--indigo";
+  if (color.includes("amber")) return "oms-status-pill--amber";
+  if (color.includes("rose")) return "oms-status-pill--rose";
+  return "oms-status-pill--slate";
+}
 function statusIndicator(status: string, label: string) {
   const conf = STATUS_INDICATOR[status] || INDICATOR_FALLBACK;
-  return indicatorSpan(conf.icon, conf.color, label);
+  return (
+    <span className={`oms-status-pill ${statusPillTone(conf.color)}`}>
+      {indicatorSpan(conf.icon, conf.color, label)}
+    </span>
+  );
 }
 function modeIndicator(mode: string, label: string) {
   const conf = MODE_INDICATOR[mode];
+  const dotClass = mode === "onsite"
+    ? "oms-mode-dot--onsite"
+    : mode === "remote"
+      ? "oms-mode-dot--remote"
+      : mode === "office"
+        ? "oms-mode-dot--office"
+        : "";
   if (!conf) return <span className="text-xs text-muted-foreground">{label}</span>;
-  return indicatorSpan(conf.icon, conf.color, label);
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+      {dotClass ? <span className={`oms-mode-dot ${dotClass}`} aria-hidden="true" /> : null}
+      <span>{label}</span>
+    </span>
+  );
 }
 
 /** 列表日期筛选：取工单代表日期（服务开始 ｜ 出发 ｜ 创建），返回 YYYY-MM-DD */
@@ -229,11 +326,11 @@ function ServiceTimeHoverCard({ departureAt, arriveAt, leaveAt, returnAt }: {
     { key: "departure", label: "出发", at: departureAt, dot: "bg-sky-100 text-sky-700" },
     { key: "arrive", label: "到达", at: arriveAt, dot: "bg-emerald-100 text-emerald-700" },
     { key: "leave", label: "完成", at: leaveAt, dot: "bg-amber-100 text-amber-700" },
-    { key: "return", label: "返回", at: returnAt, dot: "bg-slate-200 text-slate-600" },
+    { key: "return", label: "返回", at: returnAt, dot: "bg-muted text-muted-foreground" },
   ] as const).filter((seg) => seg.at);
   if (!segments.length) return null;
   return (
-    <div className="pointer-events-none absolute left-0 top-full z-50 mt-1 hidden min-w-[190px] rounded-lg border border-slate-200 bg-white p-2.5 text-xs shadow-lg group-hover:block dark:border-slate-700 dark:bg-slate-900">
+    <div className="pointer-events-none absolute left-0 top-full z-50 mt-1 hidden min-w-[190px] rounded-lg border border-border bg-popover text-popover-foreground p-2.5 text-xs shadow-lg group-hover:block">
       {segments.map((seg, i, arr) => (
         <div key={seg.key}>
           <div className="flex items-center gap-1.5 text-muted-foreground">
@@ -2540,7 +2637,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
             正在加载工单…
           </div>
         ) : orderList.length ? (
-          <div className="max-md:overflow-hidden max-md:rounded-xl max-md:border max-md:bg-card">
+          <div className="oms-effect-panel max-md:overflow-hidden max-md:rounded-xl max-md:border max-md:bg-card">
           <ResponsiveList items={orderList} keyExtractor={(order) => order.id} renderCard={renderReportOrderCard} breakpoint="md" contentClassName="px-3 py-2.5">
             <table className="w-full table-fixed caption-bottom text-sm">
               <colgroup>
@@ -2931,6 +3028,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
                 <button
                   key={mode.value}
                   type="button"
+                  data-effect-card="interactive"
                   onClick={() => navigate(`/service-report/new?mode=${mode.value}`)}
                   className="flex h-9 flex-row items-center justify-center gap-1.5 rounded-xl border bg-card px-2 text-center shadow-xs transition-colors hover:border-primary hover:bg-primary/5 active:scale-[0.98] sm:h-auto sm:min-h-[112px] sm:flex-col sm:items-start sm:justify-start sm:gap-3 sm:rounded-lg sm:p-4 sm:text-left sm:shadow-sm md:flex-row"
                 >
@@ -3015,37 +3113,13 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
             </CardContent>
           </Card>
 
-          {/* 顶部下划线 Tab：桌面与手机共用 */}
-          <div className="-mx-3 flex items-end gap-1 overflow-x-auto border-b border-border px-3 sm:mx-0 sm:px-1" role="tablist" aria-label="工单分类">
-            {(
-              [
-                { key: "records", label: "服务记录", count: createDrafts.length + filledOrders.length, Icon: ClipboardCheck },
-                { key: "dispatch", label: "派单待处理", count: dispatchOrders.length, Icon: ClipboardPenLine },
-              ] as const
-            ).map(({ key, label, count, Icon }) => {
-              const active = reportTab === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  className={`-mb-px flex items-center gap-1.5 border-b-2 px-2.5 pb-1.5 pt-1 text-[13px] font-medium transition-colors sm:gap-2 sm:px-4 sm:pb-2.5 sm:pt-3 sm:text-sm ${
-                    active
-                      ? "border-primary text-primary"
-                      : "border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground"
-                  }`}
-                  onClick={() => setReportTab(key)}
-                >
-                  <Icon className="hidden h-4 w-4 sm:block" />
-                  <span className="whitespace-nowrap">{label}</span>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-                    active ? "bg-primary-soft text-primary" : "bg-muted text-muted-foreground"
-                  }`}>{count}</span>
-                </button>
-              );
-            })}
-          </div>
+          {/* 顶部平滑滑动下划线 Tab：桌面与手机共用 */}
+          <ReportSlidingTabs
+            activeTab={reportTab}
+            recordsCount={createDrafts.length + filledOrders.length}
+            dispatchCount={dispatchOrders.length}
+            onSelect={setReportTab}
+          />
 
           {/* 列表主体：按当前 tab 渲染（桌面与手机共用同一数据源与无限下拉） */}
           <div className="min-h-[220px]">
@@ -3124,7 +3198,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
               })() : null}
             </DetailDrawerHeader>
 
-            <DetailDrawerBody>
+            <DetailDrawerSplit>
               {previewOrder ? (() => {
                 const mode = normalizeMode(previewOrder.serviceMode);
                 const serviceTime = reportOrderServiceTime(previewOrder);
@@ -3195,254 +3269,264 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
                 );
                 return (
                   <>
-                    {(previewLoading || previewError) ? (
-                      <div className="space-y-2 px-4 py-3 md:px-6">
-                        {previewLoading ? (
-                          <div className="space-y-2">
-                            <Skeleton className="h-4 w-1/3" />
-                            <Skeleton className="h-4 w-2/3" />
-                          </div>
-                        ) : null}
-                        {previewError ? <InlineError message={previewError} /> : null}
-                      </div>
-                    ) : null}
-
-                    <DetailDrawerSection title="基本信息" tinted>
-                      <DetailDrawerGrid cols={2}>
-                        <DetailDrawerField label="客户名称" value={previewOrder.customerName} fullWidth={!previewOrder.contactName && !previewOrder.contactPhone} />
-                        <DetailDrawerField label="工程师" value={reportOrderEngineerText(previewOrder)} />
-                        <DetailDrawerField label="客户联系人" value={previewOrder.contactName} />
-                        {!isEmptyDetailValue(previewOrder.contactPhone) ? (
-                          <DetailDrawerField
-                            label="联系电话"
-                            value={
-                              phoneHref ? (
-                                <a href={phoneHref} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
-                                  <Phone className="h-3.5 w-3.5 shrink-0" />
-                                  <span className="tabular-nums">{previewOrder.contactPhone}</span>
-                                </a>
-                              ) : previewOrder.contactPhone
-                            }
-                          />
-                        ) : null}
-                        <DetailDrawerField label="服务事项" value={serviceItemsLabel(previewOrder)} />
-                        <DetailDrawerField label="优先级" value={optionText(PRIORITY_OPTIONS, previewOrder.priority)} />
-                        <DetailDrawerField label="销售" value={previewOrder.timesheetSalesperson} />
-                        {!isEmptyDetailValue(previewOrder.customerAddress) ? (
-                          <DetailDrawerField
-                            label="客户地址"
-                            fullWidth
-                            value={
-                              mapHref ? (
-                                <a href={mapHref} target="_blank" rel="noopener noreferrer" className="group inline-flex items-start gap-1.5 text-foreground hover:text-primary">
-                                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-                                  <span className="underline-offset-4 group-hover:underline">{previewOrder.customerAddress}</span>
-                                  <Navigation className="mt-0.5 h-3 w-3 shrink-0 text-muted-foreground group-hover:text-primary" />
-                                </a>
-                              ) : previewOrder.customerAddress
-                            }
-                          />
-                        ) : null}
-                      </DetailDrawerGrid>
-                    </DetailDrawerSection>
-
-                    {timelineNodes.length > 0 ? (
-                      <DetailDrawerSection
-                        title="往返与作业时间线"
-                        extra={
-                          (onsiteDuration || totalDuration) ? (
-                            <span className="inline-flex flex-wrap items-center gap-1.5">
-                              {onsiteDuration ? <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">作业 {onsiteDuration}</span> : null}
-                              {totalDuration && totalDuration !== onsiteDuration ? <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">全程 {totalDuration}</span> : null}
-                            </span>
-                          ) : undefined
-                        }
-                      >
-                        <ol className="relative space-y-2.5 pl-5 before:absolute before:top-2 before:bottom-2 before:left-[7px] before:w-px before:bg-border sm:grid sm:grid-cols-2 sm:gap-3 sm:space-y-0 sm:pl-0 sm:before:hidden">
-                          {timelineNodes.map((node, index) => (
-                            <li key={node.key} className="relative flex items-baseline justify-between gap-2 sm:flex-col sm:gap-0.5 sm:rounded-lg sm:bg-muted/35 sm:px-3 sm:py-2">
-                              <span
-                                aria-hidden="true"
-                                className={`absolute top-1.5 -left-5 h-3.5 w-3.5 rounded-full border-2 border-background sm:hidden ${index === timelineNodes.length - 1 ? "bg-primary" : "bg-primary/60"}`}
-                              />
-                              <span className="text-xs font-medium text-muted-foreground">{node.label}</span>
-                              <span className="text-sm font-medium tabular-nums text-foreground">{node.text}</span>
-                            </li>
-                          ))}
-                        </ol>
-                      </DetailDrawerSection>
-                    ) : null}
-
-                    <DetailDrawerSection title="服务与处理内容">
-                      <div className="space-y-4">
-                        <div>
-                          <div className="mb-1.5 text-xs font-medium text-muted-foreground">{reportIssuePreviewLabel(previewOrder)}</div>
-                          <div className="border-l-2 border-primary/35 pl-3 text-sm leading-6 text-foreground">
-                            <MarkdownContent content={previewOrder.issueDescription || reportOrderMainContent(previewOrder)} />
-                          </div>
+                    {/* 左主内容栏：时间轴、服务与处理内容、设备备件、照片附件 */}
+                    <DetailDrawerMain>
+                      {(previewLoading || previewError) ? (
+                        <div className="space-y-2 px-4 py-3 md:px-6">
+                          {previewLoading ? (
+                            <div className="space-y-2">
+                              <Skeleton className="h-4 w-1/3" />
+                              <Skeleton className="h-4 w-2/3" />
+                            </div>
+                          ) : null}
+                          {previewError ? <InlineError message={previewError} /> : null}
                         </div>
-                        {displayWorkContent ? (
-                          <div>
-                            <div className="mb-1.5 text-xs font-medium text-muted-foreground">{reportWorkContentPreviewLabel(previewOrder)}</div>
-                            <div className="border-l-2 border-border pl-3 text-sm leading-6 text-foreground">
-                              <MarkdownContent content={displayWorkContent} />
-                            </div>
-                          </div>
-                        ) : null}
-                        {previewOrder.report?.resultDescription ? (
-                          <div>
-                            <div className="mb-1.5 text-xs font-medium text-muted-foreground">结果说明</div>
-                            <div className="border-l-2 border-border pl-3 text-sm leading-6 text-foreground">
-                              <MarkdownContent content={previewOrder.report.resultDescription} />
-                            </div>
-                          </div>
-                        ) : null}
-                      </div>
-                    </DetailDrawerSection>
+                      ) : null}
 
-                    {hasResultConfirm ? (
-                      <DetailDrawerSection title="处理结果与签署" tinted>
-                        <DetailDrawerGrid cols={2}>
-                          <DetailDrawerField label="处理结果" value={resultLabel} />
-                          <DetailDrawerField label="客户签名" value={signatureLabel} />
-                          <DetailDrawerField label="客户确认人" value={previewOrder.report?.customerConfirmName || previewOrder.report?.customerName} />
-                          <DetailDrawerField label="签署邮箱" value={previewOrder.customerSignatureRequest?.recipientEmail} />
-                        </DetailDrawerGrid>
-                      </DetailDrawerSection>
-                    ) : null}
+                      {timelineNodes.length > 0 ? (
+                        <DetailDrawerSection
+                          title="往返与作业时间线"
+                          extra={
+                            (onsiteDuration || totalDuration) ? (
+                              <span className="inline-flex flex-wrap items-center gap-1.5">
+                                {onsiteDuration ? <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">作业 {onsiteDuration}</span> : null}
+                                {totalDuration && totalDuration !== onsiteDuration ? <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">全程 {totalDuration}</span> : null}
+                              </span>
+                            ) : undefined
+                          }
+                        >
+                          <ol className="relative space-y-2.5 pl-5 before:absolute before:top-2 before:bottom-2 before:left-[7px] before:w-px before:bg-border sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-2 sm:space-y-0 sm:rounded-xl sm:border sm:border-border/70 sm:bg-table-header/60 sm:p-2.5 sm:pl-2.5 sm:before:hidden">
+                            {timelineNodes.map((node, index) => (
+                              <li key={node.key} className="relative flex items-baseline justify-between gap-2 sm:flex-col sm:gap-1 sm:rounded-lg sm:border sm:border-border/60 sm:bg-popover sm:px-2.5 sm:py-2">
+                                <span
+                                  aria-hidden="true"
+                                  className={`absolute top-1.5 -left-5 h-3.5 w-3.5 rounded-full border-2 border-background sm:hidden ${index === timelineNodes.length - 1 ? "bg-primary" : "bg-primary/60"}`}
+                                />
+                                <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                                  <span className={`hidden h-1.5 w-1.5 rounded-full sm:inline-block ${index === timelineNodes.length - 1 ? "bg-primary" : "bg-primary/60"}`} />
+                                  {node.label}
+                                </span>
+                                <span className="text-xs font-semibold tabular-nums leading-snug text-foreground">{node.text}</span>
+                              </li>
+                            ))}
+                          </ol>
+                        </DetailDrawerSection>
+                      ) : null}
 
-                    {(targetDeviceRows.length > 0 || installedDeviceRows.length > 0 || partRows.length > 0) ? (
-                      <DetailDrawerSection title="设备与备件">
+                      <DetailDrawerSection title="服务与处理内容">
                         <div className="space-y-4">
-                          {targetDeviceRows.length > 0 ? (
+                          <div>
+                            <div className="mb-1.5 text-xs font-medium text-muted-foreground">{reportIssuePreviewLabel(previewOrder)}</div>
+                            <div className="rounded-lg border border-border/60 border-l-2 border-l-primary/50 bg-table-header/40 px-3.5 py-2.5 text-sm leading-6 text-foreground">
+                              <MarkdownContent content={previewOrder.issueDescription || reportOrderMainContent(previewOrder)} />
+                            </div>
+                          </div>
+                          {displayWorkContent ? (
                             <div>
-                              <div className="mb-2 text-xs font-medium text-muted-foreground">目标设备（{targetDeviceRows.length}）</div>
-                              <div className="divide-y divide-border/60 rounded-lg border border-border/70">
-                                {targetDeviceRows.map((device, deviceIndex) => (
-                                  <div key={`${device.id || "target"}-${deviceIndex}`} className="px-3 py-2.5">
-                                    <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                                      <span className="text-sm font-medium text-foreground">{displayText(device.name || device.model || device.serialNo, `目标设备 ${deviceIndex + 1}`)}</span>
-                                      {deviceIndex === 0 ? <Badge variant="outline">主设备</Badge> : null}
-                                    </div>
-                                    <DetailDrawerGrid cols={2}>
-                                      <DetailDrawerField label="设备型号" value={device.model} />
-                                      <DetailDrawerField label="序列号 / SN" value={device.serialNo} tabular />
-                                      <DetailDrawerField label="备注" value={device.remark} fullWidth />
-                                    </DetailDrawerGrid>
-                                  </div>
-                                ))}
+                              <div className="mb-1.5 text-xs font-medium text-muted-foreground">{reportWorkContentPreviewLabel(previewOrder)}</div>
+                              <div className="rounded-lg border border-border/60 bg-table-header/30 px-3.5 py-2.5 text-sm leading-6 text-foreground">
+                                <MarkdownContent content={displayWorkContent} />
                               </div>
                             </div>
                           ) : null}
-
-                          {installedDeviceRows.length > 0 ? (
+                          {previewOrder.report?.resultDescription ? (
                             <div>
-                              <div className="mb-2 text-xs font-medium text-muted-foreground">安装设备（{installedDeviceRows.length}）</div>
-                              <div className="divide-y divide-border/60 rounded-lg border border-border/70">
-                                {installedDeviceRows.map((device, deviceIndex) => (
-                                  <div key={`${device.id || "installed"}-${deviceIndex}`} className="px-3 py-2.5">
-                                    <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                                      <span className="text-sm font-medium text-foreground">{displayText(device.name || device.model, `安装设备 ${deviceIndex + 1}`)}</span>
-                                      <Badge variant="success">新增设备</Badge>
-                                    </div>
-                                    <DetailDrawerGrid cols={2}>
-                                      <DetailDrawerField label="型号 / 版本" value={device.model} />
-                                      <DetailDrawerField label="序列号 / SN" value={device.serialNo} tabular />
-                                      <DetailDrawerField label="备注" value={device.remark} fullWidth />
-                                    </DetailDrawerGrid>
-                                  </div>
-                                ))}
+                              <div className="mb-1.5 text-xs font-medium text-muted-foreground">结果说明</div>
+                              <div className="rounded-lg border border-border/60 bg-table-header/30 px-3.5 py-2.5 text-sm leading-6 text-foreground">
+                                <MarkdownContent content={previewOrder.report.resultDescription} />
                               </div>
                             </div>
                           ) : null}
+                        </div>
+                      </DetailDrawerSection>
 
-                          {partRows.length > 0 ? (
-                            <div>
-                              <div className="mb-2 text-xs font-medium text-muted-foreground">备件与硬件部件（{partRows.length}）</div>
-                              <div className="divide-y divide-border/60 rounded-lg border border-border/70">
-                                {partRows.map((part, partIndex) => {
-                                  const actionType = part.actionType || part.action_type || "general";
-                                  const quantityText = [part.quantity, part.unit].filter(Boolean).join(" ");
-                                  return (
-                                    <div key={`${part.deviceId || "part"}-${partIndex}`} className="px-3 py-2.5">
+                      {(targetDeviceRows.length > 0 || installedDeviceRows.length > 0 || partRows.length > 0) ? (
+                        <DetailDrawerSection title="设备与备件">
+                          <div className="space-y-4">
+                            {targetDeviceRows.length > 0 ? (
+                              <div>
+                                <div className="mb-2 text-xs font-medium text-muted-foreground">目标设备（{targetDeviceRows.length}）</div>
+                                <div className="divide-y divide-border/60 rounded-lg border border-border/70">
+                                  {targetDeviceRows.map((device, deviceIndex) => (
+                                    <div key={`${device.id || "target"}-${deviceIndex}`} className="px-3 py-2.5">
                                       <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                                        <span className="text-sm font-medium text-foreground">{displayText(part.partName || part.part_name, `明细 ${partIndex + 1}`)}</span>
-                                        <Badge variant={actionType === "installation" ? "success" : actionType === "replacement" ? "warning" : "outline"}>
-                                          {optionText(PART_ACTION_OPTIONS, actionType)}
-                                        </Badge>
+                                        <span className="text-sm font-medium text-foreground">{displayText(device.name || device.model || device.serialNo, `目标设备 ${deviceIndex + 1}`)}</span>
+                                        {deviceIndex === 0 ? <Badge variant="outline">主设备</Badge> : null}
                                       </div>
                                       <DetailDrawerGrid cols={2}>
-                                        <DetailDrawerField label="关联设备" value={part.deviceName} />
-                                        <DetailDrawerField label="编号 / 型号" value={part.partNo || part.part_no} tabular />
-                                        <DetailDrawerField label="数量" value={quantityText} tabular />
-                                        <DetailDrawerField label="备注" value={part.remark} fullWidth />
+                                        <DetailDrawerField label="设备型号" value={device.model} />
+                                        <DetailDrawerField label="序列号 / SN" value={device.serialNo} tabular />
+                                        <DetailDrawerField label="备注" value={device.remark} fullWidth />
                                       </DetailDrawerGrid>
                                     </div>
-                                  );
-                                })}
+                                  ))}
+                                </div>
                               </div>
-                            </div>
+                            ) : null}
+
+                            {installedDeviceRows.length > 0 ? (
+                              <div>
+                                <div className="mb-2 text-xs font-medium text-muted-foreground">安装设备（{installedDeviceRows.length}）</div>
+                                <div className="divide-y divide-border/60 rounded-lg border border-border/70">
+                                  {installedDeviceRows.map((device, deviceIndex) => (
+                                    <div key={`${device.id || "installed"}-${deviceIndex}`} className="px-3 py-2.5">
+                                      <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                                        <span className="text-sm font-medium text-foreground">{displayText(device.name || device.model, `安装设备 ${deviceIndex + 1}`)}</span>
+                                        <Badge variant="success">新增设备</Badge>
+                                      </div>
+                                      <DetailDrawerGrid cols={2}>
+                                        <DetailDrawerField label="型号 / 版本" value={device.model} />
+                                        <DetailDrawerField label="序列号 / SN" value={device.serialNo} tabular />
+                                        <DetailDrawerField label="备注" value={device.remark} fullWidth />
+                                      </DetailDrawerGrid>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            ) : null}
+
+                            {partRows.length > 0 ? (
+                              <div>
+                                <div className="mb-2 text-xs font-medium text-muted-foreground">备件与硬件部件（{partRows.length}）</div>
+                                <div className="divide-y divide-border/60 rounded-lg border border-border/70">
+                                  {partRows.map((part, partIndex) => {
+                                    const actionType = part.actionType || part.action_type || "general";
+                                    const quantityText = [part.quantity, part.unit].filter(Boolean).join(" ");
+                                    return (
+                                      <div key={`${part.deviceId || "part"}-${partIndex}`} className="px-3 py-2.5">
+                                        <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                                          <span className="text-sm font-medium text-foreground">{displayText(part.partName || part.part_name, `明细 ${partIndex + 1}`)}</span>
+                                          <Badge variant={actionType === "installation" ? "success" : actionType === "replacement" ? "warning" : "outline"}>
+                                            {optionText(PART_ACTION_OPTIONS, actionType)}
+                                          </Badge>
+                                        </div>
+                                        <DetailDrawerGrid cols={2}>
+                                          <DetailDrawerField label="关联设备" value={part.deviceName} />
+                                          <DetailDrawerField label="编号 / 型号" value={part.partNo || part.part_no} tabular />
+                                          <DetailDrawerField label="数量" value={quantityText} tabular />
+                                          <DetailDrawerField label="备注" value={part.remark} fullWidth />
+                                        </DetailDrawerGrid>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ) : null}
+                          </div>
+                        </DetailDrawerSection>
+                      ) : null}
+
+                      {fileRows.length > 0 ? (
+                        <DetailDrawerSection title={`照片与附件（${fileRows.length}）`}>
+                          <div className="space-y-4">
+                            {[
+                              { title: "现场照片", files: photoFiles, kind: "image" as const },
+                              { title: "维修文档", files: documentFiles, kind: "document" as const },
+                              { title: "附件", files: otherFiles, kind: "document" as const },
+                            ].filter((group) => group.files.length).map((group) => (
+                              <div key={group.title}>
+                                <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
+                                  <span>{group.title}</span>
+                                  <span>{group.files.length} 个</span>
+                                </div>
+                                <div className="grid gap-2 sm:grid-cols-2">
+                                  {group.files.map((file) => (
+                                    <button
+                                      key={file.id}
+                                      type="button"
+                                      className="group flex min-h-[44px] min-w-0 items-center gap-3 rounded-lg border border-border/70 bg-muted/20 p-2.5 text-left transition-colors hover:border-primary/50 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                                      onClick={() => openAttachmentPreview(file, group.kind === "image" ? group.files : [file])}
+                                      title={`预览 ${file.originalName || `附件 #${file.id}`}`}
+                                    >
+                                      <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-background text-xs font-bold text-primary shadow-sm">
+                                        {group.kind === "image" && attachmentThumbnailUrls[String(file.id)] ? (
+                                          <img src={attachmentThumbnailUrls[String(file.id)]} alt="" className="h-full w-full object-cover" />
+                                        ) : group.kind === "image" ? <Camera className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
+                                      </span>
+                                      <span className="min-w-0">
+                                        <span className="block truncate text-sm font-medium text-primary group-hover:underline">
+                                          {file.originalName || `附件 #${file.id}`}
+                                        </span>
+                                        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                                          {group.title} · {formatFileSize(file.size)}
+                                        </span>
+                                      </span>
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </DetailDrawerSection>
+                      ) : null}
+                    </DetailDrawerMain>
+
+                    {/* 右侧属性栏：基本信息、处理结果与签署、记录时间 */}
+                    <DetailDrawerAside>
+                      <DetailDrawerSection title="基本信息" className="md:px-5">
+                        <DetailDrawerGrid cols={2}>
+                          <DetailDrawerField label="客户名称" value={previewOrder.customerName} fullWidth />
+                          <DetailDrawerField label="工程师" value={reportOrderEngineerText(previewOrder)} />
+                          <DetailDrawerField label="客户联系人" value={previewOrder.contactName} />
+                          {!isEmptyDetailValue(previewOrder.contactPhone) ? (
+                            <DetailDrawerField
+                              label="联系电话"
+                              fullWidth
+                              value={
+                                phoneHref ? (
+                                  <a href={phoneHref} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+                                    <Phone className="h-3.5 w-3.5 shrink-0" />
+                                    <span className="tabular-nums">{previewOrder.contactPhone}</span>
+                                  </a>
+                                ) : previewOrder.contactPhone
+                              }
+                            />
                           ) : null}
-                        </div>
+                          <DetailDrawerField label="服务事项" value={serviceItemsLabel(previewOrder)} fullWidth />
+                          <DetailDrawerField label="优先级" value={optionText(PRIORITY_OPTIONS, previewOrder.priority)} />
+                          <DetailDrawerField label="销售" value={previewOrder.timesheetSalesperson} />
+                          {!isEmptyDetailValue(previewOrder.customerAddress) ? (
+                            <DetailDrawerField
+                              label="客户地址"
+                              fullWidth
+                              value={
+                                mapHref ? (
+                                  <a href={mapHref} target="_blank" rel="noopener noreferrer" className="group inline-flex items-start gap-1.5 text-foreground hover:text-primary">
+                                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                                    <span className="underline-offset-4 group-hover:underline">{previewOrder.customerAddress}</span>
+                                    <Navigation className="mt-0.5 h-3 w-3 shrink-0 text-muted-foreground group-hover:text-primary" />
+                                  </a>
+                                ) : previewOrder.customerAddress
+                              }
+                            />
+                          ) : null}
+                        </DetailDrawerGrid>
                       </DetailDrawerSection>
-                    ) : null}
 
-                    {fileRows.length > 0 ? (
-                      <DetailDrawerSection title={`照片与附件（${fileRows.length}）`}>
-                        <div className="space-y-4">
-                          {[
-                            { title: "现场照片", files: photoFiles, kind: "image" as const },
-                            { title: "维修文档", files: documentFiles, kind: "document" as const },
-                            { title: "附件", files: otherFiles, kind: "document" as const },
-                          ].filter((group) => group.files.length).map((group) => (
-                            <div key={group.title}>
-                              <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
-                                <span>{group.title}</span>
-                                <span>{group.files.length} 个</span>
-                              </div>
-                              <div className="grid gap-2 sm:grid-cols-2">
-                                {group.files.map((file) => (
-                                  <button
-                                    key={file.id}
-                                    type="button"
-                                    className="group flex min-h-[44px] min-w-0 items-center gap-3 rounded-lg border border-border/70 bg-muted/20 p-2.5 text-left transition-colors hover:border-primary/50 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-                                    onClick={() => openAttachmentPreview(file, group.kind === "image" ? group.files : [file])}
-                                    title={`预览 ${file.originalName || `附件 #${file.id}`}`}
-                                  >
-                                    <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-background text-xs font-bold text-primary shadow-sm">
-                                      {group.kind === "image" && attachmentThumbnailUrls[String(file.id)] ? (
-                                        <img src={attachmentThumbnailUrls[String(file.id)]} alt="" className="h-full w-full object-cover" />
-                                      ) : group.kind === "image" ? <Camera className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
-                                    </span>
-                                    <span className="min-w-0">
-                                      <span className="block truncate text-sm font-medium text-primary group-hover:underline">
-                                        {file.originalName || `附件 #${file.id}`}
-                                      </span>
-                                      <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                                        {group.title} · {formatFileSize(file.size)}
-                                      </span>
-                                    </span>
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
+                      {hasResultConfirm ? (
+                        <DetailDrawerSection title="处理结果与签署" className="md:px-5">
+                          <DetailDrawerGrid cols={2}>
+                            <DetailDrawerField label="处理结果" value={resultLabel} />
+                            <DetailDrawerField label="客户签名" value={signatureLabel} />
+                            <DetailDrawerField label="客户确认人" value={previewOrder.report?.customerConfirmName || previewOrder.report?.customerName} fullWidth />
+                            <DetailDrawerField label="签署邮箱" value={previewOrder.customerSignatureRequest?.recipientEmail} fullWidth />
+                          </DetailDrawerGrid>
+                        </DetailDrawerSection>
+                      ) : null}
+
+                      <DetailDrawerSection title="记录时间" className="md:px-5">
+                        <DetailDrawerGrid cols={2}>
+                          <DetailDrawerField label="服务时间" value={serviceTimeText} tabular fullWidth />
+                          <DetailDrawerField label="创建时间" value={formatDateTime(previewOrder.createdAt)} tabular />
+                          <DetailDrawerField label="提交时间" value={formatDateTime(previewOrder.submittedAt)} tabular />
+                          <DetailDrawerField label="更新时间" value={formatDateTime(previewOrder.updatedAt)} tabular />
+                        </DetailDrawerGrid>
                       </DetailDrawerSection>
-                    ) : null}
-
-                    <DetailDrawerSection title="记录时间" tinted>
-                      <DetailDrawerGrid cols={2}>
-                        <DetailDrawerField label="服务时间" value={serviceTimeText} tabular fullWidth />
-                        <DetailDrawerField label="创建时间" value={formatDateTime(previewOrder.createdAt)} tabular />
-                        <DetailDrawerField label="提交时间" value={formatDateTime(previewOrder.submittedAt)} tabular />
-                        <DetailDrawerField label="更新时间" value={formatDateTime(previewOrder.updatedAt)} tabular />
-                      </DetailDrawerGrid>
-                    </DetailDrawerSection>
+                    </DetailDrawerAside>
                   </>
                 );
               })() : null}
-            </DetailDrawerBody>
+            </DetailDrawerSplit>
 
             <DetailDrawerFooter>
               <Button variant="outline" onClick={closePreviewOrder}>关闭</Button>
@@ -3483,6 +3567,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
                   {attachmentPreviewError}
                 </div>
               ) : attachmentPreviewUrl && attachmentPreviewFile && attachmentPreviewKind(attachmentPreviewFile) === "image" ? (
+                // theme-allow: 附件图片预览深色灯箱
                 <div className="relative flex min-h-[360px] items-center justify-center rounded-lg bg-slate-950 p-3">
                   {attachmentPreviewFiles.length > 1 ? <Button variant="outline" size="icon" className="absolute left-4 top-1/2 z-10 -translate-y-1/2 rounded-full bg-background/90" onClick={() => switchAttachmentPreview(-1)} aria-label="上一张图片"><ChevronLeft className="h-4 w-4" /></Button> : null}
                   <img src={attachmentPreviewUrl} alt={attachmentPreviewFile?.originalName || "附件"} className="max-h-[68dvh] max-w-full object-contain" />
@@ -3502,6 +3587,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
               ) : attachmentPreviewText && attachmentPreviewFile && attachmentPreviewKind(attachmentPreviewFile) === "markdown" ? (
                 <MarkdownPreviewContent text={attachmentPreviewText} />
               ) : attachmentPreviewText ? (
+                // theme-allow: 文本/日志预览深色终端底
                 <pre className="min-h-[360px] whitespace-pre-wrap rounded-lg bg-slate-950 p-4 text-left text-xs leading-6 text-slate-200">
                   {attachmentPreviewText}
                 </pre>

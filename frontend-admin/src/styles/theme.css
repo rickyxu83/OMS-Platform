@@ -10,16 +10,18 @@
   --type-caption: 0.75rem;
   --line-title: 1.2;
   --line-body: 1.55;
+
+  /* 浅色方案 ①：现状白（Classic，默认） */
   --background: #ffffff;
-  --foreground: oklch(0.145 0 0);
+  --foreground: #171717;
   --card: #ffffff;
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
+  --card-foreground: #171717;
+  --popover: #ffffff;
+  --popover-foreground: #171717;
   --primary: #582b8b;
-  --primary-foreground: oklch(1 0 0);
+  --primary-foreground: #ffffff;
   --primary-soft: color-mix(in oklab, var(--primary) 12%, transparent);
-  --secondary: oklch(0.97 0.02 285);
+  --secondary: #f5f3fa;
   --secondary-foreground: #030213;
   --muted: #ececf0;
   --muted-foreground: #717182;
@@ -27,27 +29,103 @@
   --accent-foreground: #030213;
   --destructive: #d4183d;
   --destructive-foreground: #ffffff;
+  --destructive-soft: #fdecef;
+  --destructive-border: #f5bfc9;
+  --destructive-text: #b41736;
+  --success: #10b981;
+  --success-foreground: #ffffff;
+  --success-soft: #eaf7f0;
+  --success-border: #bce5ce;
+  --success-text: #116b43;
+  --warning: #f59e0b;
+  --warning-foreground: #ffffff;
+  --warning-soft: #fef4e4;
+  --warning-border: #f5d6a1;
+  --warning-text: #8a4f04;
+  --info: #3b82f6;
+  --info-foreground: #ffffff;
+  --info-soft: #ecf4fe;
+  --info-border: #bfd9fa;
+  --info-text: #185598;
   --border: rgba(0, 0, 0, 0.1);
-  --input: transparent;
+  --input: rgba(0, 0, 0, 0.12);
   --input-background: #f3f3f5;
   --switch-background: #cbced4;
+  --table-header: #fafafa;
+  --table-row-hover: #f5f5f7;
+  --table-row-selected: color-mix(in oklab, var(--primary) 10%, transparent);
   --font-weight-medium: 500;
   --font-weight-normal: 400;
-  --ring: oklch(0.708 0 0);
+  --ring: #a1a1aa;
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar: #fafafa;
+  --sidebar-foreground: #171717;
   --sidebar-primary: #582b8b;
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0.02 285);
+  --sidebar-primary-foreground: #fafafa;
+  --sidebar-accent: #f3effa;
   --sidebar-accent-foreground: #582b8b;
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-border: #e5e5e5;
+  --sidebar-ring: #a1a1aa;
+}
+
+/* 深色方案：AGY 曜紫冷石（docs/color-proposal-agy.md 深色表） */
+:root.dark {
+  --background: #14131c;
+  --foreground: #f1eff7;
+  --card: #1d1b27;
+  --card-foreground: #f1eff7;
+  --popover: #1d1b27;
+  --popover-foreground: #f1eff7;
+  --primary: #7c4dc2;
+  --primary-foreground: #ffffff;
+  --primary-soft: #2d2345;
+  --secondary: #242231;
+  --secondary-foreground: #f1eff7;
+  --muted: #242231;
+  --muted-foreground: #a39eb6;
+  --accent: #272338;
+  --accent-foreground: #f1eff7;
+  --success: #34d399;
+  --success-foreground: #072219;
+  --success-soft: #132e24;
+  --success-border: #1f543f;
+  --success-text: #6ee7b7;
+  --warning: #fbbf24;
+  --warning-foreground: #291b06;
+  --warning-soft: #332612;
+  --warning-border: #5e441b;
+  --warning-text: #fcd34d;
+  --destructive: #e14b68;
+  --destructive-foreground: #ffffff;
+  --destructive-soft: #381822;
+  --destructive-border: #66263a;
+  --destructive-text: #fda4af;
+  --info: #60a5fa;
+  --info-foreground: #0c1f38;
+  --info-soft: #16263d;
+  --info-border: #264570;
+  --info-text: #93c5fd;
+  --border: #2e2b3d;
+  --input: #322f42;
+  --input-background: #171622;
+  --switch-background: #3d3852;
+  --table-header: #242231;
+  --table-row-hover: #272338;
+  --table-row-selected: #2d2345;
+  --ring: #a67ff0;
+  --sidebar: #0f0e16;
+  --sidebar-foreground: #c8c4d8;
+  --sidebar-primary: #7c4dc2;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #2d2345;
+  --sidebar-accent-foreground: #d8c2ff;
+  --sidebar-border: #242133;
+  --sidebar-ring: #a67ff0;
 }
 
 @theme inline {
@@ -68,10 +146,31 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-destructive-border: var(--destructive-border);
+  --color-destructive-text: var(--destructive-text);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-soft: var(--success-soft);
+  --color-success-border: var(--success-border);
+  --color-success-text: var(--success-text);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-border: var(--warning-border);
+  --color-warning-text: var(--warning-text);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-soft: var(--info-soft);
+  --color-info-border: var(--info-border);
+  --color-info-text: var(--info-text);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-input-background: var(--input-background);
   --color-switch-background: var(--switch-background);
+  --color-table-header: var(--table-header);
+  --color-table-row-hover: var(--table-row-hover);
+  --color-table-row-selected: var(--table-row-selected);
   --color-ring: var(--ring);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -90,6 +189,28 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+}
+
+/* 打印兜底：任意页面 Ctrl+P 强制白底黑字，不受主题影响 */
+@media print {
+  .oms-workbench-shell {
+    background: #ffffff !important;
+  }
+
+  :root,
+  :root.dark,
+  :root[data-oms-theme] {
+    --background: #ffffff;
+    --foreground: #111111;
+    --card: #ffffff;
+    --card-foreground: #111111;
+    --popover: #ffffff;
+    --popover-foreground: #111111;
+    --muted: #f5f5f5;
+    --muted-foreground: #444444;
+    --border: #cccccc;
+    --table-header: #f5f5f5;
+  }
 }
 
 @layer base {
@@ -260,5 +381,624 @@
 
   .mobile-bottom-nav {
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+}
+
+/* ============================================================================
+ * 零 GPU 功耗 5 套差异鲜明配色 + baseline 对照（固定左侧悬浮岛屿全套联动）
+ * - 画布、卡片底色、表头背景与文字、行悬停、左侧岛屿全部同步调色，告别全白千篇一律
+ * - 全程零 backdrop-filter、零 filter: blur()、零循环 keyframes、零 mousemove 重绘
+ * ============================================================================ */
+
+/* 非基线公共基座 */
+:root:where([data-page-effect]:not([data-page-effect="baseline"])) {
+  --background: #ebeef8;
+  --card: #f9faff;
+  --card-border: rgba(99, 102, 241, 0.14);
+  --card-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.03),
+    0 8px 22px rgba(88, 43, 139, 0.045);
+  --border: rgba(99, 102, 241, 0.13);
+  --table-header: #eceff9;
+  --table-header-foreground: #524d70;
+  --table-row-hover: #f2f0fc;
+  --oms-accent-bar: #6d28d9;
+}
+
+/* 1. 莫兰迪雾紫（frosted-glass，默认）：淡紫/雾蓝/柔粉静态画布 + 淡紫瓷卡片 + 雾紫表头 */
+:root[data-page-effect="frosted-glass"] {
+  --background: #ebeef8;
+  --card: rgba(251, 251, 255, 0.88);
+  --card-border: rgba(109, 40, 217, 0.14);
+  --border: rgba(109, 40, 217, 0.12);
+  --table-header: #eceefa;
+  --table-header-foreground: #514a72;
+  --table-row-hover: #f2effd;
+  --oms-accent-bar: #6d28d9;
+  --card-shadow:
+    0 2px 6px rgba(15, 23, 42, 0.03),
+    0 10px 26px rgba(88, 43, 139, 0.055),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+:root[data-page-effect="frosted-glass"] .oms-workbench-shell {
+  background-color: #ebeef8;
+  background-image:
+    radial-gradient(48% 46% at 8% 4%, rgba(196, 181, 253, 0.38), transparent 68%),
+    radial-gradient(46% 44% at 92% 14%, rgba(186, 230, 253, 0.42), transparent 68%),
+    radial-gradient(44% 40% at 54% 96%, rgba(245, 208, 254, 0.3), transparent 68%);
+}
+
+/* 2. 暖珍珠（warm-pearl）：温润亚麻暖灰 + 象牙纸感卡片 + 燕麦暖表头 */
+:root[data-page-effect="warm-pearl"] {
+  --background: #f1ede6;
+  --card: #faf8f4;
+  --card-border: rgba(68, 56, 42, 0.11);
+  --border: rgba(68, 56, 42, 0.1);
+  --table-header: #efeae0;
+  --table-header-foreground: #5f5549;
+  --table-row-hover: #f4efe6;
+  --oms-accent-bar: #7c3aed;
+  --card-shadow:
+    0 1px 2px rgba(45, 36, 24, 0.04),
+    0 8px 22px rgba(110, 90, 65, 0.055);
+}
+
+:root[data-page-effect="warm-pearl"] .oms-workbench-shell {
+  background-color: #f1ede6;
+  background-image:
+    radial-gradient(58% 45% at 88% 0%, rgba(167, 139, 250, 0.11), transparent 70%),
+    radial-gradient(50% 40% at 15% 100%, rgba(245, 158, 11, 0.09), transparent 70%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+}
+
+/* 3. 北欧雾蓝（nordic-slate）：冷静冰蓝画布 + 右上渐隐细网格 + 瓷蓝白卡片 + 冰灰蓝表头 */
+:root[data-page-effect="nordic-slate"] {
+  --background: #e4ecf6;
+  --card: #f6faff;
+  --card-border: rgba(30, 64, 120, 0.12);
+  --border: rgba(30, 64, 120, 0.11);
+  --table-header: #e6effa;
+  --table-header-foreground: #364d6b;
+  --table-row-hover: #ecf4fd;
+  --oms-accent-bar: #3b5bdb;
+  --card-shadow:
+    0 1px 2px rgba(15, 35, 70, 0.04),
+    0 8px 22px rgba(30, 64, 120, 0.055);
+}
+
+:root[data-page-effect="nordic-slate"] .oms-workbench-shell {
+  background-color: #e4ecf6;
+  background-image:
+    radial-gradient(52% 40% at 86% 2%, rgba(56, 189, 248, 0.16), rgba(99, 102, 241, 0.07) 52%, transparent 76%);
+}
+
+:root[data-page-effect="nordic-slate"] .oms-workbench-shell::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(30, 64, 120, 0.065) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 64, 120, 0.065) 1px, transparent 1px);
+  background-size: 28px 28px;
+  -webkit-mask-image: radial-gradient(ellipse 88% 72% at 84% 12%, #000 0%, rgba(0, 0, 0, 0.48) 46%, transparent 86%);
+  mask-image: radial-gradient(ellipse 88% 72% at 84% 12%, #000 0%, rgba(0, 0, 0, 0.48) 46%, transparent 86%);
+}
+
+/* 4. 禅意青瓷（sage-tea）：护眼低疲劳青瓷画布 + 青瓷白卡片 + 淡青灰表头 */
+:root[data-page-effect="sage-tea"] {
+  --background: #e6efe9;
+  --card: #f6fbf8;
+  --card-border: rgba(20, 83, 65, 0.11);
+  --border: rgba(20, 83, 65, 0.1);
+  --table-header: #e5f0ea;
+  --table-header-foreground: #335449;
+  --table-row-hover: #edf6f1;
+  --oms-accent-bar: #0f766e;
+  --card-shadow:
+    0 1px 2px rgba(15, 50, 38, 0.035),
+    0 8px 22px rgba(20, 83, 65, 0.05);
+}
+
+:root[data-page-effect="sage-tea"] .oms-workbench-shell {
+  background-color: #e6efe9;
+  background-image:
+    radial-gradient(54% 42% at 80% 0%, rgba(16, 185, 129, 0.11), transparent 72%),
+    radial-gradient(48% 38% at 16% 100%, rgba(139, 92, 246, 0.06), transparent 72%);
+}
+
+/* 5. 曜紫撞色（royal-obsidian）：深邃曜紫悬浮岛屿侧栏 + 浅丁香银工作区 + 淡紫晶表头 */
+:root[data-page-effect="royal-obsidian"] {
+  --background: #ebe8f4;
+  --card: #faf8fe;
+  --card-border: rgba(88, 43, 139, 0.13);
+  --border: rgba(88, 43, 139, 0.11);
+  --table-header: #eeeaf8;
+  --table-header-foreground: #4c3b6e;
+  --table-row-hover: #f3effd;
+  --oms-accent-bar: #6d28d9;
+  --card-shadow:
+    0 1px 3px rgba(46, 16, 101, 0.045),
+    0 10px 26px rgba(88, 43, 139, 0.065);
+}
+
+:root[data-page-effect="royal-obsidian"] .oms-workbench-shell {
+  background-color: #ebe8f4;
+  background-image:
+    radial-gradient(62% 40% at 62% 0%, rgba(124, 58, 237, 0.12), transparent 72%);
+}
+
+/* 基线（baseline）：原版纯白对照 */
+:root[data-page-effect="baseline"] {
+  --background: #ffffff;
+  --card: #ffffff;
+  --card-border: rgba(0, 0, 0, 0.1);
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --border: rgba(0, 0, 0, 0.1);
+  --table-header: #fafafa;
+  --table-header-foreground: #717182;
+  --table-row-hover: #f5f5f7;
+  --oms-accent-bar: #6d28d9;
+}
+
+:root[data-page-effect="baseline"] .oms-workbench-shell {
+  background-color: #ffffff;
+  background-image: none;
+}
+
+.oms-workbench-shell {
+  position: relative;
+  background-color: var(--background);
+}
+
+/* 卡片、表格面板与表头统一吃主题色（含 bg-card 表格容器与 TableHeader） */
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="card"],
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-effect-card="interactive"],
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-effect-panel,
+:root[data-page-effect]:not([data-page-effect="baseline"]) .rounded-xl.border.bg-card {
+  background-color: var(--card);
+  border-color: var(--card-border);
+  border-radius: 14px;
+  box-shadow: var(--card-shadow);
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-effect-panel {
+  border-width: 1px;
+  border-style: solid;
+  overflow: hidden;
+}
+
+/* 表头独立配色与文字对比度强化 */
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="table-header"],
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="table-header"] tr {
+  background-color: var(--table-header);
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="table-header"] th {
+  background-color: var(--table-header);
+  color: var(--table-header-foreground);
+  font-weight: 600;
+  border-bottom: 1px solid var(--card-border);
+}
+
+/* 快捷操作卡片轻量 hover（纯 CSS，零 mousemove 重绘） */
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-effect-card="interactive"] {
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-effect-card="interactive"]:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in oklab, var(--oms-accent-bar) 36%, transparent);
+}
+
+/* 输入框聚焦：柔和主题光环 */
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="input"]:focus-visible,
+:root[data-page-effect]:not([data-page-effect="baseline"]) textarea:focus-visible,
+:root[data-page-effect]:not([data-page-effect="baseline"]) select:focus-visible {
+  border-color: color-mix(in oklab, var(--oms-accent-bar) 52%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--oms-accent-bar) 12%, transparent);
+}
+
+/* 表格行 hover 微亮 + 左侧 3px 主题色指示条 */
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="table-body"] [data-slot="table-row"] td:first-child {
+  position: relative;
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="table-body"] [data-slot="table-row"] td:first-child::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--oms-accent-bar);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="table-body"] [data-slot="table-row"]:hover td:first-child::before {
+  opacity: 1;
+}
+
+/* 语义状态标签：带圆点的浅色胶囊样式（非基线） */
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="success"],
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="warning"],
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="info"],
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="destructive"] {
+  border-radius: 9999px;
+  padding-inline: 0.625rem;
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="success"]:not(:has(svg))::before,
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="warning"]:not(:has(svg))::before,
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="info"]:not(:has(svg))::before,
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="destructive"]:not(:has(svg))::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="success"]:not(:has(svg))::before { background: #10b981; }
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="warning"]:not(:has(svg))::before { background: #f59e0b; }
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="info"]:not(:has(svg))::before { background: #3b82f6; }
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="destructive"]:not(:has(svg))::before { background: #ef4444; }
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  padding: 0.125rem 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--emerald { background: #ecfdf5; border-color: #d1fae5; color: #047857; }
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--emerald::before { background: #10b981; }
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--sky { background: #f0f9ff; border-color: #bae6fd; color: #0369a1; }
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--sky::before { background: #0ea5e9; }
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--indigo { background: #eef2ff; border-color: #c7d2fe; color: #4338ca; }
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--indigo::before { background: #6366f1; }
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--amber { background: #fffbeb; border-color: #fde68a; color: #b45309; }
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--amber::before { background: #f59e0b; }
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--rose { background: #fff1f2; border-color: #fecdd3; color: #be123c; }
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--rose::before { background: #f43f5e; }
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--slate { background: #f8fafc; border-color: #e2e8f0; color: #475569; }
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--slate::before { background: #94a3b8; }
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill svg {
+  display: none;
+}
+
+/* 服务模式色彩小圆点（现场 / 远程 / 内勤） */
+.oms-mode-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+.oms-mode-dot--onsite { background: #8b5cf6; }
+.oms-mode-dot--remote { background: #0ea5e9; }
+.oms-mode-dot--office { background: #f59e0b; }
+
+/* ============================================================================
+ * 固定左侧悬浮岛屿侧边栏（随 6 套配色联动底色、边框与对比度，零 backdrop-filter）
+ * ============================================================================ */
+.oms-sidebar {
+  background: linear-gradient(180deg, #e7eaf6 0%, #eff1fa 100%);
+  border-right: 1px solid rgba(15, 23, 42, 0.06);
+  --oms-dot-ring: #eceefa;
+  transition: width 0.2s ease, transform 0.22s ease, background 0.22s ease, border-color 0.22s ease;
+}
+
+@media (min-width: 1024px) {
+  .oms-sidebar {
+    position: sticky;
+    top: 14px;
+    height: calc(100vh - 28px);
+    margin: 14px 0 14px 14px;
+    border-radius: 18px;
+    border: 1px solid #ffffff;
+    box-shadow:
+      0 0 0 1px rgba(15, 23, 42, 0.055),
+      0 8px 24px rgba(88, 43, 139, 0.06);
+  }
+}
+
+/* 1. 莫兰迪雾紫：柔紫白岛屿 */
+:root[data-page-effect="frosted-glass"] .oms-sidebar {
+  background: linear-gradient(180deg, rgba(246, 247, 254, 0.9) 0%, rgba(238, 241, 252, 0.88) 100%);
+  --oms-dot-ring: #f0f2fc;
+}
+
+/* 2. 暖珍珠：温润暖砂岛屿 */
+:root[data-page-effect="warm-pearl"] .oms-sidebar {
+  background: linear-gradient(180deg, #eae4da 0%, #f1ece3 100%);
+  border-color: rgba(68, 56, 42, 0.09);
+  --oms-dot-ring: #eee9e0;
+}
+
+@media (min-width: 1024px) {
+  :root[data-page-effect="warm-pearl"] .oms-sidebar {
+    border: 1px solid #fbf9f5;
+    box-shadow:
+      0 0 0 1px rgba(68, 56, 42, 0.08),
+      0 8px 24px rgba(110, 90, 65, 0.075);
+  }
+}
+
+:root[data-page-effect="warm-pearl"] .oms-nav-item[data-active="true"] {
+  background: #fcfaf6;
+  border-color: rgba(68, 56, 42, 0.08);
+}
+
+:root[data-page-effect="warm-pearl"] .oms-nav-item:hover {
+  background: rgba(68, 56, 42, 0.05);
+}
+
+/* 3. 北欧雾蓝：冰钢蓝岛屿 */
+:root[data-page-effect="nordic-slate"] .oms-sidebar {
+  background: linear-gradient(180deg, #dce6f3 0%, #e7eff9 100%);
+  border-color: rgba(30, 64, 120, 0.09);
+  --oms-dot-ring: #e2ebf7;
+}
+
+@media (min-width: 1024px) {
+  :root[data-page-effect="nordic-slate"] .oms-sidebar {
+    border: 1px solid #f7fbff;
+    box-shadow:
+      0 0 0 1px rgba(30, 64, 120, 0.08),
+      0 8px 24px rgba(30, 64, 120, 0.07);
+  }
+}
+
+:root[data-page-effect="nordic-slate"] .oms-nav-item[data-active="true"] {
+  background: #f8fbff;
+  color: #2b4494;
+}
+
+:root[data-page-effect="nordic-slate"] .oms-nav-item:hover {
+  background: rgba(30, 64, 120, 0.055);
+}
+
+/* 4. 禅意青瓷：淡青瓷岛屿 */
+:root[data-page-effect="sage-tea"] .oms-sidebar {
+  background: linear-gradient(180deg, #dce8e1 0%, #e7f0eb 100%);
+  border-color: rgba(20, 83, 65, 0.09);
+  --oms-dot-ring: #e2ece6;
+}
+
+@media (min-width: 1024px) {
+  :root[data-page-effect="sage-tea"] .oms-sidebar {
+    border: 1px solid #f6fbf8;
+    box-shadow:
+      0 0 0 1px rgba(20, 83, 65, 0.08),
+      0 8px 24px rgba(20, 83, 65, 0.065);
+  }
+}
+
+:root[data-page-effect="sage-tea"] .oms-nav-item[data-active="true"] {
+  background: #f8fcfa;
+  color: #0f685f;
+}
+
+:root[data-page-effect="sage-tea"] .oms-nav-item:hover {
+  background: rgba(20, 83, 65, 0.055);
+}
+
+/* 5. 曜紫撞色：深邃曜紫悬浮岛屿 + 浅丁香右区 */
+:root[data-page-effect="royal-obsidian"] .oms-sidebar {
+  background:
+    radial-gradient(130% 42% at 0% 0%, rgba(139, 92, 246, 0.24), transparent 62%),
+    linear-gradient(180deg, #181428 0%, #110e1b 100%);
+  border-color: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+  --sidebar-foreground: #e2e8f0;
+  --muted-foreground: #94a3b8;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-accent: rgba(255, 255, 255, 0.08);
+  --sidebar-accent-foreground: #ffffff;
+  --oms-dot-ring: #151123;
+}
+
+@media (min-width: 1024px) {
+  :root[data-page-effect="royal-obsidian"] .oms-sidebar {
+    border: 1px solid rgba(167, 139, 250, 0.18);
+    box-shadow:
+      0 12px 30px rgba(24, 20, 40, 0.22),
+      0 2px 8px rgba(24, 20, 40, 0.12);
+  }
+}
+
+:root[data-page-effect="royal-obsidian"] .oms-nav-group { color: #94a3b8; }
+:root[data-page-effect="royal-obsidian"] .oms-nav-item { color: #cbd5e1; }
+:root[data-page-effect="royal-obsidian"] .oms-nav-item:hover { background: rgba(255, 255, 255, 0.065); color: #ffffff; }
+:root[data-page-effect="royal-obsidian"] .oms-nav-item::before { background: #a78bfa; }
+:root[data-page-effect="royal-obsidian"] .oms-nav-item[data-active="true"] {
+  background: linear-gradient(90deg, rgba(139, 92, 246, 0.28), rgba(109, 40, 217, 0.14));
+  color: #ffffff;
+  border-color: rgba(167, 139, 250, 0.28);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+}
+:root[data-page-effect="royal-obsidian"] .oms-beta-badge {
+  background: rgba(167, 139, 250, 0.18);
+  color: #e9d5ff;
+  border-color: rgba(167, 139, 250, 0.28);
+}
+:root[data-page-effect="royal-obsidian"] .oms-nav-badge--purple {
+  background: rgba(167, 139, 250, 0.22);
+  color: #e9d5ff;
+}
+
+/* 基线（baseline）：原版浅灰岛屿对照 */
+:root[data-page-effect="baseline"] .oms-sidebar {
+  background: #fafafa;
+  border-color: rgba(0, 0, 0, 0.08);
+  --oms-dot-ring: #fafafa;
+}
+
+@media (min-width: 1024px) {
+  :root[data-page-effect="baseline"] .oms-sidebar {
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  }
+}
+
+/* 顶部紫渐变方块徽标 */
+.oms-brand-emblem {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #7c3aed 0%, #4c1d95 100%);
+  box-shadow:
+    0 4px 12px rgba(91, 33, 182, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  color: #ffffff;
+}
+
+.oms-brand-emblem img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+}
+
+/* 用户头像右下角绿色在线小圆点 */
+.oms-online-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  background: #10b981;
+  box-shadow: 0 0 0 2px var(--oms-dot-ring, #f2f3fa);
+}
+
+.oms-nav-group {
+  color: #94a3b8;
+}
+
+.oms-nav-item {
+  position: relative;
+  border: 1px solid transparent;
+  color: #475569;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.oms-nav-item:hover {
+  background: rgba(109, 40, 217, 0.045);
+  color: #1e293b;
+}
+
+/* 左侧 3px 主题色竖线点缀：选中态常驻，鼠标悬停任意菜单项时随鼠标平滑显现 */
+.oms-nav-item::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--oms-accent-bar, #6d28d9);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.oms-nav-item:hover::before,
+.oms-nav-item[data-active="true"]::before {
+  opacity: 1;
+}
+
+.oms-nav-item[data-active="true"] {
+  background: #ffffff;
+  color: #5b21b6;
+  font-weight: 600;
+  border-color: rgba(15, 23, 42, 0.05);
+  box-shadow:
+    0 1px 3px rgba(15, 23, 42, 0.06),
+    0 4px 12px rgba(88, 43, 139, 0.05);
+}
+
+.oms-beta-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  background: rgba(109, 40, 217, 0.1);
+  color: #6d28d9;
+  border: 1px solid rgba(109, 40, 217, 0.16);
+}
+
+.oms-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  border-radius: 9999px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.oms-nav-badge--purple {
+  background: rgba(109, 40, 217, 0.12);
+  color: #5b21b6;
+}
+
+.oms-nav-badge--red {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+/* Tab 滑动下划线 */
+.oms-tab-indicator {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  border-radius: 9999px;
+  background: var(--oms-accent-bar, #6d28d9);
+  pointer-events: none;
+  transition: transform 0.22s cubic-bezier(0.25, 0.8, 0.25, 1), width 0.22s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oms-sidebar,
+  .oms-nav-item,
+  .oms-nav-item::before,
+  .oms-tab-indicator,
+  [data-effect-card="interactive"] {
+    transition: none !important;
   }
 }

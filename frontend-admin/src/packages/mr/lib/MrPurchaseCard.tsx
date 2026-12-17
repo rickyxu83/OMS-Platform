@@ -13,7 +13,7 @@ import { SectionCard } from './mr-ui'
 const PURCHASE_STATUS: Record<string, { label: string; className: string }> = {
   pending: { label: '待采购填写', className: 'border-amber-200 bg-amber-100 text-amber-800' },
   done: { label: '采购完成', className: 'border-emerald-200 bg-emerald-100 text-emerald-800' },
-  skipped: { label: '无需采购', className: 'border-zinc-200 bg-zinc-100 text-zinc-600' },
+  skipped: { label: '无需采购', className: 'border-border bg-muted text-muted-foreground' },
 }
 
 function dateTime(value?: string | null) {
@@ -50,7 +50,7 @@ export function MrPurchaseCard({ order, onChanged, onDraftSaved }: { order: MrOr
   }, [order.id, order.purchaseStatus, order.purchasedAt]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!status || order.status !== 'approved') return null
-  const statusMeta = PURCHASE_STATUS[status] || { label: status, className: 'border-zinc-200 bg-zinc-100 text-zinc-600' }
+  const statusMeta = PURCHASE_STATUS[status] || { label: status, className: 'border-border bg-muted text-muted-foreground' }
 
   const applyBatch = () => {
     const value = batchNo.trim()

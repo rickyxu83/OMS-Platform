@@ -39,7 +39,7 @@ const LEAVE_TYPE_COLORS: Record<string, string> = {
   sick: "bg-rose-100 text-rose-800 ring-rose-200",
   personal: "bg-amber-100 text-amber-800 ring-amber-200",
   marriage: "bg-violet-100 text-violet-800 ring-violet-200",
-  bereavement: "bg-slate-200 text-slate-700 ring-slate-300",
+  bereavement: "bg-muted text-muted-foreground ring-border",
 };
 const COMP_TIME_COLOR = "bg-teal-100 text-teal-800 ring-teal-200";
 const DEFAULT_LEAVE_COLOR = "bg-indigo-100 text-indigo-800 ring-indigo-200";

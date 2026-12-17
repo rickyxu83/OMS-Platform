@@ -17,9 +17,9 @@ function stepState(approval: MrApproval, order: MrOrder): StepState {
 const MARKERS: Record<StepState, { icon: typeof Check; dot: string; text: string; label: string }> = {
   approve: { icon: Check, dot: 'bg-emerald-600 text-white', text: 'text-emerald-700', label: '已同意' },
   reject: { icon: X, dot: 'bg-red-600 text-white', text: 'text-red-700', label: '已驳回' },
-  skipped: { icon: Minus, dot: 'bg-slate-300 text-slate-600', text: 'text-muted-foreground', label: '不适用' },
+  skipped: { icon: Minus, dot: 'bg-muted text-muted-foreground', text: 'text-muted-foreground', label: '不适用' },
   current: { icon: Clock3, dot: 'bg-amber-500 text-white', text: 'text-amber-700', label: '待签核' },
-  waiting: { icon: Clock3, dot: 'bg-slate-200 text-slate-500', text: 'text-muted-foreground', label: '待流转' },
+  waiting: { icon: Clock3, dot: 'bg-muted text-muted-foreground', text: 'text-muted-foreground', label: '待流转' },
 }
 
 function projectedApprovals(order: MrOrder): MrApproval[] {
