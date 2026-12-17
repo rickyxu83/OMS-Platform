@@ -2,18 +2,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   APPEARANCE_STORAGE_KEY,
-  DEFAULT_SIDEBAR_THEME,
+  DEFAULT_PAGE_EFFECT,
+  FIXED_SIDEBAR_THEME,
   LEGACY_BG_EFFECT_STORAGE_KEY,
   LEGACY_LIGHT_THEME_STORAGE_KEY,
-  LEGACY_PAGE_EFFECT_STORAGE_KEY,
-  SIDEBAR_THEME_OPTIONS,
-  SIDEBAR_THEME_STORAGE_KEY,
+  LEGACY_SIDEBAR_THEME_STORAGE_KEY,
+  PAGE_EFFECT_OPTIONS,
+  PAGE_EFFECT_STORAGE_KEY,
   cleanupLegacyThemeStorage,
-  nextSidebarTheme,
   normalizeAppearanceMode,
-  normalizeSidebarTheme,
+  normalizePageEffect,
   readStoredAppearance,
-  readStoredSidebarTheme,
+  readStoredPageEffect,
   resolveAppearance,
 } from "../src/lib/theme.ts";
 
@@ -26,21 +26,17 @@ test("normalizeAppearanceMode 仅允许 system/light/dark，旧冷灰或非法�
   assert.equal(normalizeAppearanceMode(undefined), "system");
 });
 
-test("normalizeSidebarTheme & nextSidebarTheme 正确覆盖 linear/floating/dark-rail 三套侧栏主题", () => {
+test("固定左侧悬浮岛屿 + 右侧 5 套零功耗页面效果 + baseline 规范化", () => {
+  assert.equal(FIXED_SIDEBAR_THEME, "floating");
   assert.deepEqual(
-    SIDEBAR_THEME_OPTIONS.map((item) => item.key),
-    ["linear", "floating", "dark-rail"],
+    PAGE_EFFECT_OPTIONS.map((item) => item.key),
+    ["aurora-top", "arch-grid", "frosted-glass", "warm-pearl", "flow-craft", "baseline"],
   );
-  assert.equal(DEFAULT_SIDEBAR_THEME, "floating");
-  assert.equal(normalizeSidebarTheme("linear"), "linear");
-  assert.equal(normalizeSidebarTheme("floating"), "floating");
-  assert.equal(normalizeSidebarTheme("dark-rail"), "dark-rail");
-  assert.equal(normalizeSidebarTheme("unknown"), "floating");
-  assert.equal(normalizeSidebarTheme(undefined), "floating");
-
-  assert.equal(nextSidebarTheme("linear"), "floating");
-  assert.equal(nextSidebarTheme("floating"), "dark-rail");
-  assert.equal(nextSidebarTheme("dark-rail"), "linear");
+  for (const key of ["aurora-top", "arch-grid", "frosted-glass", "warm-pearl", "flow-craft", "baseline"]) {
+    assert.equal(normalizePageEffect(key), key);
+  }
+  assert.equal(normalizePageEffect("unknown"), DEFAULT_PAGE_EFFECT);
+  assert.equal(normalizePageEffect(undefined), DEFAULT_PAGE_EFFECT);
 });
 
 test("resolveAppearance 正确结合系统偏好解析最终浅/深外观", () => {
@@ -54,9 +50,9 @@ test("storage 读取与旧键清理在合法、残留与异常场景下均安全
   const map = new Map<string, string>([
     [LEGACY_LIGHT_THEME_STORAGE_KEY, "cool"],
     [LEGACY_BG_EFFECT_STORAGE_KEY, "orbs"],
-    [LEGACY_PAGE_EFFECT_STORAGE_KEY, "frosted-glass"],
+    [LEGACY_SIDEBAR_THEME_STORAGE_KEY, "dark-rail"],
     [APPEARANCE_STORAGE_KEY, "light"],
-    [SIDEBAR_THEME_STORAGE_KEY, "dark-rail"],
+    [PAGE_EFFECT_STORAGE_KEY, "warm-pearl"],
   ]);
   const storage = {
     getItem: (k: string) => map.get(k) ?? null,
@@ -65,9 +61,9 @@ test("storage 读取与旧键清理在合法、残留与异常场景下均安全
   cleanupLegacyThemeStorage(storage);
   assert.equal(map.has(LEGACY_LIGHT_THEME_STORAGE_KEY), false);
   assert.equal(map.has(LEGACY_BG_EFFECT_STORAGE_KEY), false);
-  assert.equal(map.has(LEGACY_PAGE_EFFECT_STORAGE_KEY), false);
+  assert.equal(map.has(LEGACY_SIDEBAR_THEME_STORAGE_KEY), false);
   assert.equal(readStoredAppearance(storage), "light");
-  assert.equal(readStoredSidebarTheme(storage), "dark-rail");
+  assert.equal(readStoredPageEffect(storage), "warm-pearl");
 
   const broken = {
     getItem: () => { throw new Error("SecurityError"); },
@@ -75,5 +71,5 @@ test("storage 读取与旧键清理在合法、残留与异常场景下均安全
   };
   assert.doesNotThrow(() => cleanupLegacyThemeStorage(broken));
   assert.equal(readStoredAppearance(broken), "system");
-  assert.equal(readStoredSidebarTheme(broken), DEFAULT_SIDEBAR_THEME);
+  assert.equal(readStoredPageEffect(broken), DEFAULT_PAGE_EFFECT);
 });

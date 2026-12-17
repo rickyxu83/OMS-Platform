@@ -1,27 +1,27 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   APPEARANCE_STORAGE_KEY,
-  DEFAULT_SIDEBAR_THEME,
-  SIDEBAR_THEME_STORAGE_KEY,
+  DEFAULT_PAGE_EFFECT,
+  PAGE_EFFECT_STORAGE_KEY,
   applyAppearanceToElement,
-  applySidebarThemeToElement,
+  applyPageEffectToElement,
   cleanupLegacyThemeStorage,
   readStoredAppearance,
-  readStoredSidebarTheme,
+  readStoredPageEffect,
   type AppearanceMode,
+  type PageEffect,
   type ResolvedAppearance,
-  type SidebarTheme,
 } from "@/lib/theme";
 
-/** 当前阶段右侧工作区固定浅色清爽（保留深色样式与外观代码） */
+/** 当前阶段固定浅色（保留深色样式与外观代码） */
 const FORCE_LIGHT_MODE = true;
 
 interface ThemeContextValue {
   appearance: AppearanceMode;
   resolvedAppearance: ResolvedAppearance;
   setAppearance: (next: AppearanceMode) => void;
-  sidebarTheme: SidebarTheme;
-  setSidebarTheme: (next: SidebarTheme) => void;
+  pageEffect: PageEffect;
+  setPageEffect: (next: PageEffect) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -32,9 +32,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     cleanupLegacyThemeStorage(window.localStorage);
     return FORCE_LIGHT_MODE ? "light" : readStoredAppearance(window.localStorage);
   });
-  const [sidebarTheme, setSidebarThemeState] = useState<SidebarTheme>(() => {
-    if (typeof window === "undefined") return DEFAULT_SIDEBAR_THEME;
-    return readStoredSidebarTheme(window.localStorage);
+  const [pageEffect, setPageEffectState] = useState<PageEffect>(() => {
+    if (typeof window === "undefined") return DEFAULT_PAGE_EFFECT;
+    return readStoredPageEffect(window.localStorage);
   });
 
   const resolvedAppearance: ResolvedAppearance = FORCE_LIGHT_MODE
@@ -50,8 +50,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (typeof document === "undefined") return;
-    applySidebarThemeToElement(document.documentElement, sidebarTheme);
-  }, [sidebarTheme]);
+    applyPageEffectToElement(document.documentElement, pageEffect);
+  }, [pageEffect]);
 
   const setAppearance = useCallback((next: AppearanceMode) => {
     if (FORCE_LIGHT_MODE) return;
@@ -63,10 +63,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const setSidebarTheme = useCallback((next: SidebarTheme) => {
-    setSidebarThemeState(next);
+  const setPageEffect = useCallback((next: PageEffect) => {
+    setPageEffectState(next);
     try {
-      window.localStorage.setItem(SIDEBAR_THEME_STORAGE_KEY, next);
+      window.localStorage.setItem(PAGE_EFFECT_STORAGE_KEY, next);
     } catch {
       // 隐私模式下忽略存储异常
     }
@@ -77,10 +77,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       appearance,
       resolvedAppearance,
       setAppearance,
-      sidebarTheme,
-      setSidebarTheme,
+      pageEffect,
+      setPageEffect,
     }),
-    [appearance, resolvedAppearance, setAppearance, sidebarTheme, setSidebarTheme],
+    [appearance, resolvedAppearance, setAppearance, pageEffect, setPageEffect],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

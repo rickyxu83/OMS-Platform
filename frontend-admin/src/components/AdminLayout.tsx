@@ -23,7 +23,7 @@ import {
   TriangleAlert,
   Sparkles,
   Menu,
-  Palette,
+  Check,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Textarea } from "./ui/textarea";
@@ -46,9 +46,8 @@ import { ADMIN_WORKSPACE_LABEL, ADMIN_WORKSPACE_LABEL_HANT, APP_VERSION, goToWor
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
+  PAGE_EFFECT_OPTIONS,
   SIDEBAR_COLLAPSED_STORAGE_KEY,
-  SIDEBAR_THEME_OPTIONS,
-  nextSidebarTheme,
 } from "@/lib/theme";
 import { useLanguage, type AppLang } from "@/contexts/LanguageContext";
 import { MarkdownContent } from "@/lib/markdown";
@@ -379,8 +378,8 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const navigationType = useNavigationType();
   const { user, logout, hasPermission } = useAuth();
   const { lang, setLang } = useLanguage();
-  const { sidebarTheme, setSidebarTheme } = useTheme();
-  const currentSidebarThemeOption = SIDEBAR_THEME_OPTIONS.find((item) => item.key === sidebarTheme) || SIDEBAR_THEME_OPTIONS[1];
+  const { pageEffect, setPageEffect } = useTheme();
+  const currentPageEffectOption = PAGE_EFFECT_OPTIONS.find((item) => item.key === pageEffect) || PAGE_EFFECT_OPTIONS[0];
   const contentRef = useRef<HTMLElement | null>(null);
   const previousLocationKeyRef = useRef(location.key);
   const scrollPositionsRef = useRef(new Map<string, number>());
@@ -865,45 +864,47 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             })}
           </nav>
 
-          {/* 底部：3 套侧栏主题切换器 + 用户精简名片 + 语言/页面效果/版本 */}
+          {/* 底部：用户精简名片 + 语言/右侧页面效果/版本 */}
           <div className={`border-t border-sidebar-border/70 ${isCollapsedRail ? "p-2" : "p-2.5"}`}>
-            {/* 3 套侧栏主题切换控件：展开态三档分段条，折叠窄栏态一键循环图标按钮 */}
             {isCollapsedRail ? (
               <div className="mb-2 flex justify-center">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  data-testid="oms-theme-cycle"
-                  onClick={() => setSidebarTheme(nextSidebarTheme(sidebarTheme))}
-                  className="h-9 w-9 rounded-xl text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                  aria-label={`切换侧栏外观主题，当前：${currentSidebarThemeOption.label}`}
-                  title={`切换侧栏主题（当前：${currentSidebarThemeOption.label}）`}
-                >
-                  <Palette className="h-4 w-4" />
-                </Button>
-              </div>
-            ) : (
-              <div className="mb-2.5" role="radiogroup" aria-label="侧边栏外观主题" data-testid="oms-theme-switcher">
-                <div className="oms-theme-seg">
-                  {SIDEBAR_THEME_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.key}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
                       type="button"
-                      role="radio"
-                      aria-checked={sidebarTheme === opt.key}
-                      data-testid={`oms-theme-${opt.key}`}
-                      data-active={sidebarTheme === opt.key ? "true" : undefined}
-                      title={opt.hint}
-                      onClick={() => setSidebarTheme(opt.key)}
-                      className="oms-theme-seg-btn"
+                      variant="ghost"
+                      size="icon"
+                      data-testid="sidebar-page-effect-trigger"
+                      className="h-9 w-9 rounded-xl text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                      aria-label={`切换右侧页面效果，当前${currentPageEffectOption.label}`}
+                      title={`右侧页面效果：${currentPageEffectOption.label}`}
                     >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
+                      <Sparkles className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent side="right" align="end" sideOffset={8} className="w-60">
+                    <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">右侧页面效果</DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    {PAGE_EFFECT_OPTIONS.map(({ key, label, hint }) => (
+                      <div key={key}>
+                        {key === "baseline" ? <DropdownMenuSeparator /> : null}
+                        <DropdownMenuItem
+                          data-testid={`page-effect-option-${key}`}
+                          onSelect={() => setPageEffect(key)}
+                          className="items-start justify-between gap-2 py-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium leading-tight">{label}</div>
+                            <div className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{hint}</div>
+                          </div>
+                          {pageEffect === key ? <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" /> : null}
+                        </DropdownMenuItem>
+                      </div>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
-            )}
+            ) : null}
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -962,17 +963,55 @@ export function AdminLayout({ children }: AdminLayoutProps) {
 
             {!isCollapsedRail ? (
               <div className="mt-1.5 flex items-center justify-between gap-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleLangToggle}
-                  className="h-7 gap-1 px-1.5 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                  aria-label={`切换语言，当前${strings.common.langShort}`}
-                >
-                  <Languages className="h-3.5 w-3.5 shrink-0" />
-                  <span className="text-[11px] font-medium">{strings.common.langShort}</span>
-                </Button>
+                <div className="flex min-w-0 items-center gap-0.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleLangToggle}
+                    className="h-7 gap-1 px-1.5 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                    aria-label={`切换语言，当前${strings.common.langShort}`}
+                  >
+                    <Languages className="h-3.5 w-3.5 shrink-0" />
+                    <span className="text-[11px] font-medium">{strings.common.langShort}</span>
+                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        data-testid="sidebar-page-effect-trigger"
+                        className="h-7 gap-1 px-1.5 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                        aria-label={`切换右侧页面效果，当前${currentPageEffectOption.label}`}
+                        title={`右侧页面效果：${currentPageEffectOption.label}`}
+                      >
+                        <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                        <span className="text-[11px] font-medium">{currentPageEffectOption.shortLabel}</span>
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-60">
+                      <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">右侧页面效果</DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      {PAGE_EFFECT_OPTIONS.map(({ key, label, hint }) => (
+                        <div key={key}>
+                          {key === "baseline" ? <DropdownMenuSeparator /> : null}
+                          <DropdownMenuItem
+                            data-testid={`page-effect-option-${key}`}
+                            onSelect={() => setPageEffect(key)}
+                            className="items-start justify-between gap-2 py-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-medium leading-tight">{label}</div>
+                              <div className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{hint}</div>
+                            </div>
+                            {pageEffect === key ? <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" /> : null}
+                          </DropdownMenuItem>
+                        </div>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
                 <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-muted-foreground" title={strings.brand.version}>{appVersion}</span>
               </div>
             ) : null}
