@@ -34,6 +34,7 @@ const customerSignatureRequestRoutes = require('./modules/service-orders/public-
 const settingsRoutes = require('./modules/settings/routes')
 const userSignatureRequestRoutes = require('./modules/user-signature/public-routes')
 const userRoutes = require('./modules/users/routes')
+const techIntelRoutes = require('./modules/tech-intel/routes')
 
 const developmentOrigins = env.nodeEnv === 'production' ? [] : [
   'http://localhost:5173',
@@ -101,6 +102,7 @@ app.use('/api/v1/announcements', auditLogger, authenticate, announcementRoutes)
 if (!env.featureModulesDisabled.has('attendance')) app.use('/api/v1/attendance', auditLogger, authenticate, requireEngineerOnboardingComplete, attendanceRoutes)
 app.use('/api/v1/users', auditLogger, authenticate, userRoutes)
 app.use('/api/v1/customers', auditLogger, authenticate, requireEngineerOnboardingComplete, customerRoutes)
+app.use('/api/v1/tech-intel', auditLogger, authenticate, requireEngineerOnboardingComplete, techIntelRoutes)
 app.use('/api/v1/devices', auditLogger, authenticate, requireEngineerOnboardingComplete, deviceRoutes)
 app.use('/api/v1/device-model-catalog', authenticate, requireEngineerOnboardingComplete, deviceModelCatalogRoutes)
 app.use('/api/v1/skill', auditLogger, authenticate, skillRoutes)

@@ -29,6 +29,16 @@ import { ProgressPanel, type ProgressState } from "@/components/ProgressPanel";
 import { Skeleton } from "@/components/Skeleton";
 import { EmptyState } from "@/components/EmptyState";
 import { Sparkline } from "@/components/Sparkline";
+import {
+  TechIntelCard,
+  TechIntelDetailDrawer,
+  TechIntelMarquee,
+  TechIntelSubscriptionsDrawer,
+  isEngineerIntelRole,
+  type TechIntelItem,
+  type TechIntelSubscription,
+  type TechIntelSummary,
+} from "@/components/TechIntelPanel";
 import { api, fetchSummaryStream } from "@/services/api";
 import { formatCount, formatDate, formatDateTime, formatDateRange, formatLocalDate } from "@/lib/format";
 
@@ -765,11 +775,15 @@ export function Dashboard() {
   const { user, hasPermission } = useAuth();
   const t = I18N[lang];
   const userRole = String(user?.role || "");
+  const isEngineerFeedDefault = isEngineerIntelRole(userRole);
+  const canSwitchIntelFeed = ["admin", "operations_director", "engineering_supervisor"].includes(userRole);
+  const canRefreshTechIntel = ["admin", "operations_director", "engineering_supervisor"].includes(userRole);
   const canUseWorkSummary = userRole !== "assistant";
   const useOwnScope = hasPermission("order.engineer.own") && !hasPermission("order.view");
   const canSelectReportSalesperson = canUseWorkSummary && userRole !== "sales" && !useOwnScope;
   const canSelectReportEngineer = canUseWorkSummary && !useOwnScope;
   const [summary, setSummary] = useState<Summary>({});
+  const [feedMode, setFeedMode] = useState<"intel" | "news">(isEngineerFeedDefault ? "intel" : "news");
   const [customerNews, setCustomerNews] = useState<Array<{
     id: number; customerId: number; customerName: string; customerNames: string | null; customerLevel: string;
     title: string; url: string | null; source: string; sourceName: string | null;
@@ -778,6 +792,14 @@ export function Dashboard() {
   const [newsLoading, setNewsLoading] = useState(false);
   const [newsOnlyMine, setNewsOnlyMine] = useState(false);
   const [newsExpanded, setNewsExpanded] = useState(false);
+  const [techIntel, setTechIntel] = useState<TechIntelItem[]>([]);
+  const [techIntelSummary, setTechIntelSummary] = useState<TechIntelSummary | null>(null);
+  const [techIntelLoading, setTechIntelLoading] = useState(false);
+  const [techIntelRefreshing, setTechIntelRefreshing] = useState(false);
+  const [selectedIntel, setSelectedIntel] = useState<TechIntelItem | null>(null);
+  const [subscriptionsOpen, setSubscriptionsOpen] = useState(false);
+  const [subscriptions, setSubscriptions] = useState<TechIntelSubscription[]>([]);
+  const [subscriptionsLoading, setSubscriptionsLoading] = useState(false);
   // 当前用户的客户名列表（用于「只看我的客户」过滤）
   const [myCustomerNames, setMyCustomerNames] = useState<Set<string>>(new Set());
   const [trend, setTrend] = useState<Array<{ date: string; total: number }>>([]);
@@ -816,6 +838,70 @@ export function Dashboard() {
   }, []);
 
   useEffect(() => {
+    setFeedMode(isEngineerFeedDefault ? "intel" : "news");
+  }, [isEngineerFeedDefault]);
+
+  const loadTechIntel = async () => {
+    setTechIntelLoading(true);
+    try {
+      const res: any = await api.get("/tech-intel?limit=40");
+      setTechIntel(Array.isArray(res?.items) ? res.items : []);
+      setTechIntelSummary(res?.summary || null);
+    } catch {
+      // 独立加载失败不阻断首页主数据
+    } finally {
+      setTechIntelLoading(false);
+    }
+  };
+
+  const loadCustomerNews = async () => {
+    setNewsLoading(true);
+    try {
+      const newsRes: any = await api.get("/customers/news?days=90&limit=30");
+      setCustomerNews(Array.isArray(newsRes?.items) ? newsRes.items : []);
+    } catch {
+      // 独立加载失败不阻断首页主数据
+    } finally {
+      setNewsLoading(false);
+    }
+  };
+
+  const handleOpenSubscriptions = async () => {
+    setSubscriptionsOpen(true);
+    setSubscriptionsLoading(true);
+    try {
+      const res: any = await api.get("/tech-intel/subscriptions");
+      setSubscriptions(Array.isArray(res?.items) ? res.items : []);
+    } catch {
+      setSubscriptions([]);
+    } finally {
+      setSubscriptionsLoading(false);
+    }
+  };
+
+  const handleRefreshTechIntel = async () => {
+    if (techIntelRefreshing) return;
+    setTechIntelRefreshing(true);
+    try {
+      await api.post("/tech-intel/refresh", {});
+      await loadTechIntel();
+    } catch (err: any) {
+      setError(err?.message || "刷新产品与漏洞情报失败");
+    } finally {
+      setTechIntelRefreshing(false);
+    }
+  };
+
+  const handleSwitchFeedMode = (next: "intel" | "news") => {
+    setFeedMode(next);
+    if (next === "intel" && techIntel.length === 0 && !techIntelLoading) {
+      void loadTechIntel();
+    } else if (next === "news" && customerNews.length === 0 && !newsLoading) {
+      void loadCustomerNews();
+    }
+  };
+
+  useEffect(() => {
     let cancelled = false;
     const load = async () => {
       setLoading(true);
@@ -826,11 +912,21 @@ export function Dashboard() {
           api.get(`/service-orders?pageSize=20&sortBy=createdAt&sortDir=desc${useOwnScope ? "&mine=1" : ""}`),
           api.get("/customers?pageSize=200").catch(() => null),
         ]);
-        // 客户动态（独立加载，不阻塞主数据）
-        setNewsLoading(true)
-        api.get("/customers/news?days=90&limit=30").then((newsRes: any) => {
-          if (!cancelled) setCustomerNews(newsRes?.items || [])
-        }).catch(() => {}).finally(() => { if (!cancelled) setNewsLoading(false) })
+        // 按角色分流加载顶部跑马灯与底部情报/动态源（独立异步，不阻塞主数据）
+        if (isEngineerFeedDefault) {
+          setTechIntelLoading(true);
+          api.get("/tech-intel?limit=40").then((intelRes: any) => {
+            if (!cancelled) {
+              setTechIntel(Array.isArray(intelRes?.items) ? intelRes.items : []);
+              setTechIntelSummary(intelRes?.summary || null);
+            }
+          }).catch(() => {}).finally(() => { if (!cancelled) setTechIntelLoading(false); });
+        } else {
+          setNewsLoading(true);
+          api.get("/customers/news?days=90&limit=30").then((newsRes: any) => {
+            if (!cancelled) setCustomerNews(newsRes?.items || []);
+          }).catch(() => {}).finally(() => { if (!cancelled) setNewsLoading(false); });
+        }
         if (cancelled) return;
         setSummary(stats?.summary || {});
         setTrend(Array.isArray(stats?.trend) ? stats.trend : []);
@@ -869,7 +965,7 @@ export function Dashboard() {
     };
     load();
     return () => { cancelled = true; };
-  }, [t.errors.loadFailed, useOwnScope]);
+  }, [t.errors.loadFailed, useOwnScope, isEngineerFeedDefault]);
 
   useEffect(() => {
     if (!canUseWorkSummary) return;
@@ -1057,8 +1153,17 @@ export function Dashboard() {
 
       <ErrorToast message={error} />
 
-      {/* 客户动态轻量跑马灯：白底融入卡片体系 + 左右边缘淡出，hover/focus 暂停，点击跳原文或直达底部完整列表 */}
-      {customerNews.length > 0 && (
+      {/* 顶部跑马灯按角色分流：工程师看产品与漏洞情报，销售/非工程师看客户动态 */}
+      {feedMode === "intel" ? (
+        <TechIntelMarquee
+          items={techIntel}
+          summary={techIntelSummary}
+          onSelect={setSelectedIntel}
+          onScrollToList={() => newsCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+          canSwitchFeed={canSwitchIntelFeed}
+          onSwitchToNews={() => handleSwitchFeedMode("news")}
+        />
+      ) : customerNews.length > 0 ? (
         <div className="news-marquee flex h-9 items-center gap-1.5 rounded-xl border border-border/80 bg-card px-2 shadow-xs sm:h-10 sm:gap-2 sm:px-3">
           <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary-soft px-1.5 py-0.5 text-[11px] font-medium text-primary sm:gap-1.5 sm:px-2 sm:py-1 sm:text-xs">
             <Radio className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
@@ -1095,6 +1200,16 @@ export function Dashboard() {
               ))}
             </div>
           </div>
+          {canSwitchIntelFeed ? (
+            <button
+              type="button"
+              onClick={() => handleSwitchFeedMode("intel")}
+              className="hidden shrink-0 items-center rounded-md border border-border/80 bg-muted/50 px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-primary md:inline-flex"
+              title="预览工程师视角的漏洞与产品情报"
+            >
+              切漏洞情报
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => newsCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
@@ -1106,7 +1221,7 @@ export function Dashboard() {
             <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
-      )}
+      ) : null}
 
       <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-2 lg:grid-cols-4 lg:gap-6">
         {stats.map((stat, statIndex) => {
@@ -1393,8 +1508,24 @@ export function Dashboard() {
         </section>
       </div>
 
-      {/* 客户动态（有新闻时才显示卡片） */}
-      {customerNews.length > 0 && (() => {
+      {/* 底部动态/情报区：工程师看「产品与漏洞情报」，销售/非工程师看「客户动态」 */}
+      {feedMode === "intel" ? (
+        <div ref={newsCardRef} className="scroll-mt-4">
+          <TechIntelCard
+            items={techIntel}
+            summary={techIntelSummary}
+            loading={techIntelLoading}
+            refreshing={techIntelRefreshing}
+            isCompactViewport={isCompactViewport}
+            canRefresh={canRefreshTechIntel}
+            canSwitchFeed={canSwitchIntelFeed}
+            onSelect={setSelectedIntel}
+            onRefresh={handleRefreshTechIntel}
+            onOpenSubscriptions={handleOpenSubscriptions}
+            onSwitchToNews={() => handleSwitchFeedMode("news")}
+          />
+        </div>
+      ) : customerNews.length > 0 && (() => {
         const filteredNews = newsOnlyMine
           ? customerNews.filter((item) => {
               const names = String(item.customerNames || item.customerName || "").split("、");
@@ -1412,17 +1543,24 @@ export function Dashboard() {
                 <CardTitle className="text-base sm:text-lg">客户动态</CardTitle>
                 <CardDescription className="text-xs sm:text-sm">近 3 个月客户相关新闻与公告</CardDescription>
               </div>
-              {(user?.role === 'sales' || user?.role === 'sales_supervisor') && myCustomerNames.size > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setNewsOnlyMine(!newsOnlyMine)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                    newsOnlyMine ? 'bg-primary text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
-                  }`}
-                >
-                  {newsOnlyMine ? '✓ 只看我的客户' : '只看我的客户'}
-                </button>
-              ) : null}
+              <div className="flex items-center gap-1.5">
+                {canSwitchIntelFeed ? (
+                  <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => handleSwitchFeedMode("intel")}>
+                    切至漏洞情报
+                  </Button>
+                ) : null}
+                {(user?.role === 'sales' || user?.role === 'sales_supervisor') && myCustomerNames.size > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setNewsOnlyMine(!newsOnlyMine)}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
+                      newsOnlyMine ? 'bg-primary text-white' : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                    }`}
+                  >
+                    {newsOnlyMine ? '✓ 只看我的客户' : '只看我的客户'}
+                  </button>
+                ) : null}
+              </div>
             </div>
           </CardHeader>
           <CardContent className="px-3 pb-3 [&:last-child]:pb-3 sm:px-6 sm:pb-4 sm:[&:last-child]:pb-4">
@@ -1758,6 +1896,17 @@ export function Dashboard() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <TechIntelDetailDrawer
+        item={selectedIntel}
+        onClose={() => setSelectedIntel(null)}
+      />
+      <TechIntelSubscriptionsDrawer
+        open={subscriptionsOpen}
+        onClose={() => setSubscriptionsOpen(false)}
+        subscriptions={subscriptions}
+        loading={subscriptionsLoading}
+      />
     </div>
   );
 }
