@@ -42,13 +42,13 @@ function buildSalesCustomerScope(user, customerAlias = 'c', prefix = 'salesScope
 function assertSalesCanUseSalesperson(salesperson, user, forbidden) {
   if (user?.role !== 'sales') return
   if (salesCanAccessSalesperson(salesperson, user)) return
-  throw forbidden('普通业务只能选择自己作为对应销售，或保持未分配销售')
+  throw forbidden('普通业务只能选择自己作为对应业务，或保持未分配业务')
 }
 
 function assertSalesCanAccessSalesperson(salesperson, user, forbidden) {
   if (user?.role !== 'sales') return
   if (salesCanAccessSalesperson(salesperson, user)) return
-  throw forbidden('无权访问该销售归属的数据')
+  throw forbidden('无权访问该业务归属的数据')
 }
 
 module.exports = {

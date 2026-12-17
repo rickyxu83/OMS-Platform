@@ -554,7 +554,7 @@ export function SmartReport() {
           <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-sm text-muted-foreground">
             <Sparkles className="h-8 w-8 text-primary/40" />
             <p>描述想看的报表，这里会实时出结果</p>
-            <p className="text-xs">支持工单、工时、考勤、巡检计划、设备、订购申请（MR）六类数据</p>
+            <p className="text-xs">支持工单、工时、假勤、巡检计划、设备、订购申请（MR）六类数据</p>
           </div>
         ) : (
           <>

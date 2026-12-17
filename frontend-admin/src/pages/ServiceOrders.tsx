@@ -243,11 +243,11 @@ const I18N = {
     },
     list: {
       title: "工单列表",
-      help: "工单状态流转：草稿 → 已派发 → 进行中 → 待确认 → 待客户签署 → 已结案；审批通过后为已审核，归档后为已归档。工程师提交或修改工单后，系统按设置的延迟分钟数邮件通知客户关联销售（系统设置中可开关）。",
+      help: "工单状态流转：草稿 → 已派发 → 进行中 → 待确认 → 待客户签署 → 已结案；审批通过后为已审核，归档后为已归档。工程师提交或修改工单后，系统按设置的延迟分钟数邮件通知客户对应业务（系统设置中可开关）。",
       loading: "正在加载…",
       empty: "暂无工单",
       listEnd: "已加载全部工单",
-      colCaseCustomer: "客户 / Case ID",
+      colCaseCustomer: "客户 / 工单编号",
       colServiceItems: "服务事项",
       colMainContent: "主要内容",
       colEngineer: "工程师",
@@ -335,7 +335,7 @@ const I18N = {
       device: "设备",
       noDevice: "不指定设备",
       serviceModeLabel: "服务方式",
-      serviceModeHelp: "现场服务需选择服务类型并可关联设备；远程服务、内勤工作不关联设备，改为填写工时类别，提交后计入工时统计与月度汇总。",
+      serviceModeHelp: "现场服务需选择服务类型；远程服务与内勤工作需选择工时类别，均可按需关联设备，提交后计入工时统计与月度汇总。",
       serviceTypeLabel: "服务类型",
       timesheetCategoryLabel: "工时类别",
       timesheetRemotePlaceholder: "排障 / 调配 / 协调 / 会议 / 其他",
@@ -353,7 +353,7 @@ const I18N = {
       createRequired: "请选择客户、服务类型并填写问题描述",
       creating: "创建中…",
       createSubmit: "创建工单",
-      assignDesc: "选择工程师后，工单会进入已派发状态并同步到工程师端。",
+      assignDesc: "选择工程师后，工单会进入已派发状态并同步到 OMS「工单填写」页面。",
       engineerLabel: "工程师",
       primaryBadge: "主",
       assignMultiHint: "可选择多位工程师；第一位选中的工程师作为主工程师。",
@@ -388,7 +388,7 @@ const I18N = {
       sumSignatures: "签署请求",
       sumDrafts: "编辑草稿",
       secReport: "服务记录",
-      reportBody: "服务记录正文、处理结果、客户确认信息",
+      reportBody: "服务/工作记录正文及关联填报信息",
       workEntryEngineer: "工程师",
       workEntryContent: "工时明细",
       secParts: "备件与硬件部件记录",
@@ -505,11 +505,11 @@ const I18N = {
     },
     list: {
       title: "工單列表",
-      help: "工單狀態流轉：草稿 → 已派發 → 進行中 → 待確認 → 待客戶簽署 → 已結案；審批通過後為已審核，歸檔後為已歸檔。工程師提交或修改工單後，系統按設定的延遲分鐘數郵件通知客戶關聯銷售（系統設定中可開關）。",
+      help: "工單狀態流轉：草稿 → 已派發 → 進行中 → 待確認 → 待客戶簽署 → 已結案；審批通過後為已審核，歸檔後為已歸檔。工程師提交或修改工單後，系統按設定的延遲分鐘數郵件通知客戶對應業務（系統設定中可開關）。",
       loading: "正在載入…",
       empty: "暫無工單",
       listEnd: "已載入全部工單",
-      colCaseCustomer: "客戶 / Case ID",
+      colCaseCustomer: "客戶 / 工單編號",
       colServiceItems: "服務事項",
       colMainContent: "主要內容",
       colEngineer: "工程師",
@@ -597,7 +597,7 @@ const I18N = {
       device: "設備",
       noDevice: "不指定設備",
       serviceModeLabel: "服務方式",
-      serviceModeHelp: "現場服務需選擇服務類型並可關聯設備；遠端服務、內勤工作不關聯設備，改為填寫工時類別，提交後計入工時統計與月度彙總。",
+      serviceModeHelp: "現場服務需選擇服務類型；遠端服務與內勤工作需選擇工時類別，均可按需關聯設備，提交後計入工時統計與月度彙總。",
       serviceTypeLabel: "服務類型",
       timesheetCategoryLabel: "工時類別",
       timesheetRemotePlaceholder: "排障 / 調配 / 協調 / 會議 / 其他",
@@ -615,7 +615,7 @@ const I18N = {
       createRequired: "請選擇客戶、服務類型並填寫問題描述",
       creating: "建立中…",
       createSubmit: "建立工單",
-      assignDesc: "選擇工程師後，工單會進入已派發狀態並同步到工程師端。",
+      assignDesc: "選擇工程師後，工單會進入已派發狀態並同步到 OMS「工單填寫」頁面。",
       engineerLabel: "工程師",
       primaryBadge: "主",
       assignMultiHint: "可選擇多位工程師；第一位選中的工程師作為主工程師。",
@@ -650,7 +650,7 @@ const I18N = {
       sumSignatures: "簽署請求",
       sumDrafts: "編輯草稿",
       secReport: "服務記錄",
-      reportBody: "服務記錄正文、處理結果、客戶確認資訊",
+      reportBody: "服務/工作記錄正文及關聯填報資訊",
       workEntryEngineer: "工程師",
       workEntryContent: "工時明細",
       secParts: "備件與硬體部件記錄",
@@ -2292,12 +2292,18 @@ export function ServiceOrders() {
                               })()}</div>
                               {(serviceTime.start || serviceTime.end) ? (
                                 <div className="pointer-events-none absolute left-0 top-full z-50 mt-1 hidden min-w-[190px] rounded-lg border border-border bg-popover text-popover-foreground p-2.5 text-xs shadow-lg group-hover:block">
-                                  {([
-                                    { key: "departure", label: "出发", at: order.report?.departureAt, dot: "bg-sky-100 text-sky-700" },
-                                    { key: "arrive", label: "到达", at: order.report?.actualStartAt, dot: "bg-emerald-100 text-emerald-700" },
-                                    { key: "leave", label: "完成", at: order.report?.actualEndAt, dot: "bg-amber-100 text-amber-700" },
-                                    { key: "return", label: "返回", at: order.report?.returnAt, dot: "bg-muted text-muted-foreground" },
-                                  ] as const).filter((seg) => seg.at).map((seg, i, arr) => (
+                                  {((!order.serviceMode || order.serviceMode === "onsite")
+                                    ? [
+                                        { key: "departure", label: "出发", at: order.report?.departureAt, dot: "bg-sky-100 text-sky-700" },
+                                        { key: "arrive", label: "到达", at: order.report?.actualStartAt, dot: "bg-emerald-100 text-emerald-700" },
+                                        { key: "leave", label: "完成", at: order.report?.actualEndAt, dot: "bg-amber-100 text-amber-700" },
+                                        { key: "return", label: "返回", at: order.report?.returnAt, dot: "bg-muted text-muted-foreground" },
+                                      ]
+                                    : [
+                                        { key: "arrive", label: "开始", at: order.report?.actualStartAt, dot: "bg-emerald-100 text-emerald-700" },
+                                        { key: "leave", label: "完成", at: order.report?.actualEndAt, dot: "bg-amber-100 text-amber-700" },
+                                      ]
+                                  ).filter((seg) => seg.at).map((seg, i, arr) => (
                                     <div key={seg.key}>
                                       <div className="flex items-center gap-1.5 text-muted-foreground">
                                         <span className={`inline-flex h-4 w-4 items-center justify-center rounded-full ${seg.dot}`}><CircleDot className="h-2.5 w-2.5" /></span>

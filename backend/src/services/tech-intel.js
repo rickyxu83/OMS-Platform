@@ -1,0 +1,1043 @@
+// 工程师产品与漏洞情报抓取、库存匹配与动态订阅扩充服务
+// 数据源：CISA KEV 在野利用库 + NIST NVD CVE 2.0 API + Cisco PSIRT RSS + VMware Security RSS + Red Hat Security API + Ubuntu USN RSS + Debian DSA RSS
+
+const crypto = require('crypto')
+const { query } = require('../config/db')
+const {
+  BUILTIN_SUBSCRIPTIONS,
+  SEVERITY_LABELS,
+  CATEGORY_LABELS,
+  normalizeVendorKey,
+  cvssToSeverity,
+  inferVendorsFromModelText,
+  extractDeviceFamilyTokens,
+  extractOrderKeywords,
+  parseRssXml,
+  parseNvdCve,
+  matchIntelAgainstInventory,
+} = require('./tech-intel-catalog')
+
+let tablesReady = false
+let refreshInFlight = null
+
+// ========== 基础设施 ==========
+
+async function ensureTables() {
+  if (tablesReady) return
+  await query(
+    `CREATE TABLE IF NOT EXISTS tech_intel_subscriptions (
+      id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      keyword VARCHAR(128) NOT NULL,
+      display_name VARCHAR(128) NOT NULL,
+      category ENUM('hardware', 'virtualization', 'os', 'backup', 'software') NOT NULL DEFAULT 'hardware',
+      source ENUM('builtin', 'catalog', 'device', 'order') NOT NULL DEFAULT 'builtin',
+      nvd_query VARCHAR(160) DEFAULT NULL,
+      aliases_json TEXT DEFAULT NULL,
+      match_count INT NOT NULL DEFAULT 0,
+      sample_context VARCHAR(255) DEFAULT NULL,
+      enabled TINYINT(1) NOT NULL DEFAULT 1,
+      last_seen_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uk_intel_sub_keyword (keyword),
+      KEY idx_intel_sub_cat_enabled (category, enabled)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  )
+
+  await query(
+    `CREATE TABLE IF NOT EXISTS tech_intel_items (
+      id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      dedup_key VARCHAR(191) NOT NULL,
+      cve_id VARCHAR(64) DEFAULT NULL,
+      intel_type ENUM('vulnerability', 'advisory', 'release') NOT NULL DEFAULT 'vulnerability',
+      vendor VARCHAR(128) NOT NULL,
+      vendor_key VARCHAR(128) NOT NULL,
+      category ENUM('hardware', 'virtualization', 'os', 'backup', 'software') NOT NULL DEFAULT 'hardware',
+      title VARCHAR(500) NOT NULL,
+      summary TEXT DEFAULT NULL,
+      cvss_score DECIMAL(3,1) DEFAULT NULL,
+      severity ENUM('critical', 'high', 'medium', 'low', 'info') NOT NULL DEFAULT 'info',
+      is_kev TINYINT(1) NOT NULL DEFAULT 0,
+      affected_models_json TEXT DEFAULT NULL,
+      fixed_versions VARCHAR(500) DEFAULT NULL,
+      vendor_url VARCHAR(1000) DEFAULT NULL,
+      source VARCHAR(64) NOT NULL,
+      source_name VARCHAR(128) DEFAULT NULL,
+      matched_catalog_models_json TEXT DEFAULT NULL,
+      affected_customers_json TEXT DEFAULT NULL,
+      affected_customer_count INT NOT NULL DEFAULT 0,
+      match_scope ENUM('customer_model', 'customer_vendor', 'catalog', 'order_software') NOT NULL DEFAULT 'catalog',
+      matched_keywords_json TEXT DEFAULT NULL,
+      published_at DATETIME DEFAULT NULL,
+      fetched_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uk_intel_dedup_key (dedup_key),
+      KEY idx_intel_severity_pub (severity, is_kev, cvss_score, published_at),
+      KEY idx_intel_published (published_at),
+      KEY idx_intel_vendor (vendor_key)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  )
+  tablesReady = true
+}
+
+function parseJsonSafe(value, fallback) {
+  if (value == null || value === '') return fallback
+  if (typeof value === 'object') return value
+  try {
+    return JSON.parse(value)
+  } catch {
+    return fallback
+  }
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function fetchText(url, { headers = {}, timeoutMs = 10000 } = {}) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'OMS-Platform/1.0 (+https://oms.starkgrp.com)',
+        Accept: 'application/json, application/xml, text/xml, */*',
+        ...headers,
+      },
+    })
+    const text = await res.text()
+    return { status: res.status, text }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function formatIsoNvd(date) {
+  return date.toISOString().replace(/\.\d{3}Z$/, '.000')
+}
+
+function toMysqlDatetime(value) {
+  if (!value) return null
+  const d = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(d.getTime())) return null
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`
+}
+
+async function getIntelSettings() {
+  try {
+    const rows = await query(
+      "SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('intel.enabled', 'intel.nvdApiKey')",
+    )
+    const map = {}
+    for (const r of rows) map[r.setting_key] = r.setting_value
+    return map
+  } catch {
+    return {}
+  }
+}
+
+// ========== 1. 动态扩充订阅池 & 加载在用库存 ==========
+
+async function loadInventoryAndSyncSubscriptions() {
+  await ensureTables()
+
+  // 1) 读型号库
+  let catalogRows = []
+  try {
+    catalogRows = await query(
+      'SELECT brand, category, canonical_model AS model FROM device_model_catalog WHERE is_active = 1',
+    )
+  } catch {
+    catalogRows = []
+  }
+
+  // 2) 读客户在用设备
+  let deviceRows = []
+  try {
+    deviceRows = await query(
+      `SELECT d.id, d.customer_id AS customerId, c.name AS customerName, d.name AS deviceName, d.model
+       FROM devices d
+       JOIN customers c ON c.id = d.customer_id
+       WHERE d.model IS NOT NULL AND LENGTH(TRIM(d.model)) > 0`,
+    )
+  } catch {
+    deviceRows = []
+  }
+
+  // 3) 读工程师历史工单（近 1200 条，提取产品/软件关键词以动态扩充订阅范围）
+  let orderRows = []
+  try {
+    orderRows = await query(
+      `SELECT so.customer_id AS customerId,
+              c.name AS customerName,
+              so.issue_description AS issueDescription,
+              so.device_model AS deviceModel,
+              sr.work_content AS workContent
+       FROM service_orders so
+       LEFT JOIN customers c ON c.id = so.customer_id
+       LEFT JOIN service_reports sr ON sr.service_order_id = so.id
+       WHERE so.status != 'cancelled'
+       ORDER BY so.id DESC
+       LIMIT 1200`,
+    )
+  } catch {
+    orderRows = []
+  }
+
+  // 构造型号库结构 & 品牌计数
+  const catalogBrandCounts = new Map()
+  const catalogModels = []
+  for (const row of catalogRows) {
+    const brandKey = normalizeVendorKey(row.brand)
+    if (!brandKey) continue
+    catalogModels.push({
+      brand: row.brand,
+      brandKey,
+      category: row.category,
+      model: row.model,
+    })
+    const prev = catalogBrandCounts.get(brandKey) || { brand: row.brand, count: 0 }
+    prev.count += 1
+    catalogBrandCounts.set(brandKey, prev)
+  }
+
+  // 构造客户在用设备结构 & 厂商计数
+  const deviceVendorCounts = new Map()
+  const customerDevices = []
+  for (const dev of deviceRows) {
+    const modelText = [dev.model, dev.deviceName].filter(Boolean).join(' ')
+    const vendorKeys = inferVendorsFromModelText(modelText)
+    const familyTokens = extractDeviceFamilyTokens(dev.model || dev.deviceName)
+    customerDevices.push({
+      customerId: Number(dev.customerId),
+      customerName: String(dev.customerName || ''),
+      model: String(dev.model || dev.deviceName || '').trim(),
+      vendorKeys,
+      familyTokens,
+    })
+    for (const vk of vendorKeys) {
+      deviceVendorCounts.set(vk, (deviceVendorCounts.get(vk) || 0) + 1)
+    }
+  }
+
+  // 从历史工单提取产品/软件关键词
+  const orderDiscoveries = extractOrderKeywords(orderRows)
+  const orderKeywordCustomers = new Map()
+  const orderDiscoveryByKey = new Map()
+  for (const item of orderDiscoveries) {
+    orderKeywordCustomers.set(item.keyword, item.customers)
+    orderDiscoveryByKey.set(item.keyword, item)
+  }
+
+  // 汇总写入 tech_intel_subscriptions
+  const builtinByKey = new Map(BUILTIN_SUBSCRIPTIONS.map((s) => [s.keyword, s]))
+  const upsertEntries = new Map()
+
+  // A. 内置主力厂商与软件（硬件厂商仅在型号库/在用设备/工单有出现时提高 match_count，但主力软件始终开启）
+  for (const sub of BUILTIN_SUBSCRIPTIONS) {
+    const catCnt = catalogBrandCounts.get(sub.keyword)?.count || 0
+    const devCnt = deviceVendorCounts.get(sub.keyword) || 0
+    const ord = orderDiscoveryByKey.get(sub.keyword)
+    const ordCnt = ord?.count || 0
+    let source = 'builtin'
+    const hints = []
+    if (devCnt > 0) {
+      source = 'device'
+      hints.push(`客户在用 ${devCnt} 台`)
+    }
+    if (catCnt > 0) {
+      if (source === 'builtin') source = 'catalog'
+      hints.push(`型号库 ${catCnt} 款`)
+    }
+    if (ordCnt > 0) {
+      hints.push(`历史工单提及 ${ordCnt} 次`)
+    }
+    upsertEntries.set(sub.keyword, {
+      keyword: sub.keyword,
+      displayName: sub.displayName,
+      category: sub.category,
+      source,
+      nvdQuery: sub.nvdQuery || sub.displayName,
+      aliases: sub.aliases,
+      matchCount: devCnt * 10 + catCnt + ordCnt * 2,
+      sampleContext: hints.join(' · ') || (sub.category === 'hardware' ? '主力硬件厂商基线' : '基础软件基线'),
+    })
+  }
+
+  // B. 型号库中新增的未知品牌自动加入
+  for (const [brandKey, info] of catalogBrandCounts.entries()) {
+    if (upsertEntries.has(brandKey)) continue
+    const devCnt = deviceVendorCounts.get(brandKey) || 0
+    upsertEntries.set(brandKey, {
+      keyword: brandKey,
+      displayName: info.brand,
+      category: 'hardware',
+      source: devCnt > 0 ? 'device' : 'catalog',
+      nvdQuery: info.brand,
+      aliases: [brandKey, String(info.brand).toLowerCase()],
+      matchCount: devCnt * 10 + info.count,
+      sampleContext: devCnt > 0 ? `客户在用 ${devCnt} 台 · 型号库 ${info.count} 款` : `来自型号库 ${info.count} 款`,
+    })
+  }
+
+  // C. 工程师历史工单动态发现的新产品/软件关键词自动增补
+  for (const item of orderDiscoveries) {
+    if (upsertEntries.has(item.keyword)) continue
+    upsertEntries.set(item.keyword, {
+      keyword: item.keyword,
+      displayName: item.displayName,
+      category: item.category,
+      source: 'order',
+      nvdQuery: item.nvdQuery || item.displayName,
+      aliases: item.aliases,
+      matchCount: item.count * 3,
+      sampleContext: `工单自动发现 ${item.count} 次（如：${item.sampleContext.slice(0, 40)}）`,
+    })
+  }
+
+  for (const entry of upsertEntries.values()) {
+    await query(
+      `INSERT INTO tech_intel_subscriptions
+         (keyword, display_name, category, source, nvd_query, aliases_json, match_count, sample_context, enabled, last_seen_at)
+       VALUES
+         (:keyword, :displayName, :category, :source, :nvdQuery, :aliasesJson, :matchCount, :sampleContext, 1, NOW())
+       ON DUPLICATE KEY UPDATE
+         display_name = VALUES(display_name),
+         category = VALUES(category),
+         source = CASE WHEN source = 'order' AND VALUES(source) = 'builtin' THEN 'order' ELSE VALUES(source) END,
+         nvd_query = COALESCE(VALUES(nvd_query), nvd_query),
+         aliases_json = VALUES(aliases_json),
+         match_count = VALUES(match_count),
+         sample_context = VALUES(sample_context),
+         last_seen_at = NOW()`,
+      {
+        keyword: entry.keyword.slice(0, 128),
+        displayName: entry.displayName.slice(0, 128),
+        category: entry.category,
+        source: entry.source,
+        nvdQuery: entry.nvdQuery ? entry.nvdQuery.slice(0, 160) : null,
+        aliasesJson: JSON.stringify(entry.aliases || [entry.keyword]),
+        matchCount: entry.matchCount || 0,
+        sampleContext: entry.sampleContext ? entry.sampleContext.slice(0, 255) : null,
+      },
+    )
+  }
+
+  const subRows = await query(
+    `SELECT id, keyword, display_name AS displayName, category, source, nvd_query AS nvdQuery,
+            aliases_json AS aliasesJson, match_count AS matchCount, sample_context AS sampleContext,
+            enabled, last_seen_at AS lastSeenAt
+     FROM tech_intel_subscriptions
+     WHERE enabled = 1
+     ORDER BY match_count DESC, id ASC`,
+  )
+
+  const subscriptions = subRows.map((row) => ({
+    ...row,
+    aliases: parseJsonSafe(row.aliasesJson, builtinByKey.get(row.keyword)?.aliases || [row.keyword]),
+  }))
+
+  return {
+    subscriptions,
+    catalogModels,
+    customerDevices,
+    orderKeywordCustomers,
+    autoDiscoveredCount: subscriptions.filter((s) => s.source === 'order').length,
+  }
+}
+
+// ========== 2. 多源抓取器 ==========
+
+// Source 1: CISA KEV 在野利用漏洞库（单次 JSON 请求，覆盖全部主力硬件/软件厂商）
+async function fetchCisaKevItems() {
+  const results = []
+  try {
+    const { status, text } = await fetchText(
+      'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json',
+      { timeoutMs: 12000 },
+    )
+    if (status !== 200) return results
+    const json = JSON.parse(text)
+    const vulns = Array.isArray(json?.vulnerabilities) ? json.vulnerabilities : []
+    // 按 dateAdded 倒序取近 400 条（覆盖近 2 年高危在野利用漏洞，避免一次扫描过多陈年数据）
+    const sorted = [...vulns].sort((a, b) => String(b.dateAdded || '').localeCompare(String(a.dateAdded || '')))
+    for (const v of sorted.slice(0, 350)) {
+      if (!v.cveID) continue
+      const urlMatch = String(v.notes || '').match(/https?:\/\/[^\s;)]+/)
+      const vendorUrl = urlMatch ? urlMatch[0] : `https://nvd.nist.gov/vuln/detail/${v.cveID}`
+      const isRansomware = String(v.knownRansomwareCampaignUse || '').toLowerCase() === 'known'
+      const productLabel = [v.vendorProject, v.product].filter(Boolean).join(' ')
+      results.push({
+        dedupKey: v.cveID,
+        cveId: v.cveID,
+        intelType: 'vulnerability',
+        vendorHint: v.vendorProject || '',
+        productHint: v.product || '',
+        title: `${v.cveID} · ${v.vulnerabilityName || productLabel}`,
+        summary: [v.shortDescription, v.requiredAction ? `修复建议：${v.requiredAction}` : ''].filter(Boolean).join(' '),
+        cvssScore: null,
+        severity: isRansomware ? 'critical' : 'high',
+        isKev: true,
+        affectedModels: productLabel ? [productLabel] : [],
+        fixedVersions: v.requiredAction ? String(v.requiredAction).slice(0, 480) : null,
+        vendorUrl,
+        source: 'cisa_kev',
+        sourceName: 'CISA KEV 在野利用库',
+        publishedAt: v.dateAdded ? new Date(`${v.dateAdded}T00:00:00Z`) : null,
+      })
+    }
+  } catch (err) {
+    console.warn('[tech-intel] CISA KEV fetch failed:', err.message)
+  }
+  return results
+}
+
+// Source 2: NIST NVD CVE 2.0 API（按厂商/软件关键词抓近期 CVE，自带精确 CVSS、CPE 受影响版本、修复版本、厂商通告链接）
+async function fetchNvdKeywordItems(keywordQuery, { apiKey = '', days = 90, resultsPerPage = 10 } = {}) {
+  const results = []
+  try {
+    const end = new Date()
+    const start = new Date(end.getTime() - days * 24 * 3600 * 1000)
+    const params = new URLSearchParams({
+      keywordSearch: keywordQuery,
+      pubStartDate: formatIsoNvd(start),
+      pubEndDate: formatIsoNvd(end),
+      resultsPerPage: String(resultsPerPage),
+    })
+    const headers = apiKey ? { apiKey } : {}
+    const { status, text } = await fetchText(
+      `https://services.nvd.nist.gov/rest/json/cves/2.0?${params.toString()}`,
+      { headers, timeoutMs: 10000 },
+    )
+    if (status !== 200) return results
+    const json = JSON.parse(text)
+    const list = Array.isArray(json?.vulnerabilities) ? json.vulnerabilities : []
+    for (const wrapper of list) {
+      const parsed = parseNvdCve(wrapper)
+      if (!parsed) continue
+      // 保留中危及以上（或有明确 CVSS >= 4.0）避免噪音
+      if (parsed.cvssScore != null && parsed.cvssScore < 4.0) continue
+      results.push({ ...parsed, vendorHint: keywordQuery })
+    }
+  } catch (err) {
+    console.warn(`[tech-intel] NVD query "${keywordQuery}" failed:`, err.message)
+  }
+  return results
+}
+
+// 用 NVD 单 CVE 查询给 KEV 补齐精确 CVSS 分数与修复版本
+async function enrichCveFromNvd(cveId, apiKey = '') {
+  try {
+    const headers = apiKey ? { apiKey } : {}
+    const { status, text } = await fetchText(
+      `https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${encodeURIComponent(cveId)}`,
+      { headers, timeoutMs: 8000 },
+    )
+    if (status !== 200) return null
+    const json = JSON.parse(text)
+    const wrapper = json?.vulnerabilities?.[0]
+    return wrapper ? parseNvdCve(wrapper) : null
+  } catch {
+    return null
+  }
+}
+
+// Source 3: Cisco PSIRT 官方 RSS
+async function fetchCiscoRssItems() {
+  const results = []
+  try {
+    const { status, text } = await fetchText(
+      'https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml',
+      { timeoutMs: 10000 },
+    )
+    if (status !== 200) return results
+    const items = parseRssXml(text).slice(0, 20)
+    for (const item of items) {
+      const cveId = item.cves[0] || null
+      const sevMatch = item.summary.match(/\b(Critical|High|Medium|Low)\b/i)
+      const cvssMatch = item.summary.match(/CVSS[^0-9]{0,12}(\d{1,2}\.\d)/i)
+      const cvssScore = cvssMatch ? Number(cvssMatch[1]) : null
+      const hash = crypto.createHash('sha1').update(item.url || item.guid).digest('hex').slice(0, 16)
+      results.push({
+        dedupKey: cveId || `cisco:${hash}`,
+        cveId,
+        intelType: 'advisory',
+        vendorHint: 'Cisco',
+        productHint: item.title,
+        title: item.title,
+        summary: item.summary,
+        cvssScore,
+        severity: cvssToSeverity(cvssScore, sevMatch?.[1] || 'high'),
+        isKev: false,
+        affectedModels: ['Cisco Security Advisory'],
+        fixedVersions: '请参见 Cisco 官方安全通告中的 Fixed Releases',
+        vendorUrl: item.url,
+        source: 'cisco_rss',
+        sourceName: 'Cisco PSIRT 官方通告',
+        publishedAt: item.publishedAt,
+      })
+    }
+  } catch (err) {
+    console.warn('[tech-intel] Cisco RSS fetch failed:', err.message)
+  }
+  return results
+}
+
+// Source 4: VMware Security Blog / Advisory RSS
+async function fetchVmwareRssItems() {
+  const results = []
+  try {
+    const { status, text } = await fetchText('https://blogs.vmware.com/security/feed', { timeoutMs: 10000 })
+    if (status !== 200) return results
+    const items = parseRssXml(text).slice(0, 12)
+    for (const item of items) {
+      const cveId = item.cves[0] || null
+      const isAdvisory = /vmsa-|cve-|vulnerabilit|security|patch|esxi|vcenter|vsphere/i.test(`${item.title} ${item.summary}`)
+      if (!isAdvisory) continue
+      const hash = crypto.createHash('sha1').update(item.url || item.guid).digest('hex').slice(0, 16)
+      results.push({
+        dedupKey: cveId || `vmware:${hash}`,
+        cveId,
+        intelType: cveId ? 'vulnerability' : 'advisory',
+        vendorHint: 'VMware',
+        productHint: item.title,
+        title: item.title,
+        summary: item.summary,
+        cvssScore: null,
+        severity: /critical|vmsa-/i.test(item.title) ? 'high' : 'medium',
+        isKev: false,
+        affectedModels: ['VMware vSphere / ESXi / vCenter'],
+        fixedVersions: '请参见 VMware / Broadcom 官方安全通告更新补丁',
+        vendorUrl: item.url,
+        source: 'vmware_rss',
+        sourceName: 'VMware 安全公告',
+        publishedAt: item.publishedAt,
+      })
+    }
+  } catch (err) {
+    console.warn('[tech-intel] VMware RSS fetch failed:', err.message)
+  }
+  return results
+}
+
+// Source 5: Red Hat Security Data CVE JSON API
+async function fetchRedhatApiItems() {
+  const results = []
+  try {
+    const { status, text } = await fetchText(
+      'https://access.redhat.com/hydra/rest/securitydata/cve.json?per_page=25',
+      { timeoutMs: 10000 },
+    )
+    if (status !== 200) return results
+    const list = JSON.parse(text)
+    if (!Array.isArray(list)) return results
+    for (const item of list) {
+      if (!item.CVE) continue
+      const score = item.cvss3_score != null ? Number(item.cvss3_score) : null
+      const sev = cvssToSeverity(score, item.severity)
+      // Red Hat 流较密，只保留高危/严重条目避免刷屏
+      if (sev !== 'critical' && sev !== 'high') continue
+      const pkgs = Array.isArray(item.affected_packages) ? item.affected_packages.slice(0, 6) : []
+      results.push({
+        dedupKey: item.CVE,
+        cveId: item.CVE,
+        intelType: 'vulnerability',
+        vendorHint: 'Red Hat',
+        productHint: 'Red Hat Enterprise Linux',
+        title: `${item.CVE} · ${item.bugzilla_description || 'Red Hat Enterprise Linux 安全漏洞'}`,
+        summary: item.bugzilla_description || '',
+        cvssScore: score,
+        severity: sev,
+        isKev: false,
+        affectedModels: pkgs.length ? pkgs : ['Red Hat Enterprise Linux'],
+        fixedVersions: Array.isArray(item.advisories) && item.advisories.length ? `参见 RHSA 通告：${item.advisories.slice(0, 4).join('、')}` : '请通过 yum/dnf 升级至官方修复包',
+        vendorUrl: `https://access.redhat.com/security/cve/${item.CVE}`,
+        source: 'redhat_api',
+        sourceName: 'Red Hat 安全通告',
+        publishedAt: item.public_date ? new Date(item.public_date) : null,
+      })
+    }
+  } catch (err) {
+    console.warn('[tech-intel] Red Hat API fetch failed:', err.message)
+  }
+  return results
+}
+
+// Source 6: Ubuntu Security Notices (USN) RSS
+async function fetchUbuntuRssItems() {
+  const results = []
+  try {
+    const { status, text } = await fetchText('https://ubuntu.com/security/notices/rss.xml', { timeoutMs: 10000 })
+    if (status !== 200) return results
+    const items = parseRssXml(text).slice(0, 10)
+    for (const item of items) {
+      const cveId = item.cves[0] || null
+      // 仅关注服务器/内核/核心基础组件相关通告
+      if (!/linux|kernel|openssl|openssh|systemd|sudo|glibc|nginx|apache|postgresql|mysql|docker|qemu|kvm|samba|bind/i.test(`${item.title} ${item.summary}`)) {
+        continue
+      }
+      const hash = crypto.createHash('sha1').update(item.url || item.guid).digest('hex').slice(0, 16)
+      results.push({
+        dedupKey: cveId || `ubuntu:${hash}`,
+        cveId,
+        intelType: 'advisory',
+        vendorHint: 'Ubuntu',
+        productHint: 'Ubuntu Linux',
+        title: item.title,
+        summary: item.summary,
+        cvssScore: null,
+        severity: /kernel|linux|openssh|openssl|sudo/i.test(item.title) ? 'high' : 'medium',
+        isKev: false,
+        affectedModels: ['Ubuntu Server / LTS'],
+        fixedVersions: '请执行 apt update && apt upgrade 更新至 USN 指定版本',
+        vendorUrl: item.url,
+        source: 'ubuntu_rss',
+        sourceName: 'Ubuntu USN 安全通告',
+        publishedAt: item.publishedAt,
+      })
+    }
+  } catch (err) {
+    console.warn('[tech-intel] Ubuntu RSS fetch failed:', err.message)
+  }
+  return results
+}
+
+// Source 7: Debian Security Advisories (DSA) RSS
+async function fetchDebianRssItems() {
+  const results = []
+  try {
+    const { status, text } = await fetchText('https://www.debian.org/security/dsa-long', { timeoutMs: 10000 })
+    if (status !== 200) return results
+    const items = parseRssXml(text).slice(0, 8)
+    for (const item of items) {
+      if (!/linux|kernel|openssl|openssh|postgresql|mysql|mariadb|nginx|apache|qemu|samba|bind|sudo/i.test(`${item.title} ${item.summary}`)) {
+        continue
+      }
+      const cveId = item.cves[0] || null
+      const hash = crypto.createHash('sha1').update(item.url || item.guid).digest('hex').slice(0, 16)
+      results.push({
+        dedupKey: cveId || `debian:${hash}`,
+        cveId,
+        intelType: 'advisory',
+        vendorHint: 'Debian',
+        productHint: 'Debian Linux',
+        title: item.title,
+        summary: item.summary,
+        cvssScore: null,
+        severity: /linux|kernel|openssh|openssl/i.test(item.title) ? 'high' : 'medium',
+        isKev: false,
+        affectedModels: ['Debian Linux'],
+        fixedVersions: '请参见 Debian DSA 升级至对应安全版本',
+        vendorUrl: item.url,
+        source: 'debian_rss',
+        sourceName: 'Debian DSA 安全通告',
+        publishedAt: item.publishedAt,
+      })
+    }
+  } catch (err) {
+    console.warn('[tech-intel] Debian RSS fetch failed:', err.message)
+  }
+  return results
+}
+
+// ========== 3. 主刷新流程（去重合并 + 库存匹配 + 严格命中才推） ==========
+
+function mergeCandidateItems(items) {
+  const byKey = new Map()
+  for (const item of items) {
+    if (!item?.dedupKey) continue
+    const prev = byKey.get(item.dedupKey)
+    if (!prev) {
+      byKey.set(item.dedupKey, { ...item })
+      continue
+    }
+    // 合并同 CVE 的多源数据：保留 KEV 标、更高 CVSS、更详尽的受影响型号/修复版本、官方厂商链接
+    const prevScore = prev.cvssScore != null ? Number(prev.cvssScore) : -1
+    const nextScore = item.cvssScore != null ? Number(item.cvssScore) : -1
+    const bestScore = nextScore > prevScore ? item.cvssScore : prev.cvssScore
+    const mergedModels = [...new Set([...(prev.affectedModels || []), ...(item.affectedModels || [])])].slice(0, 12)
+    const preferNextUrl = item.vendorUrl && (!prev.vendorUrl || prev.vendorUrl.includes('nvd.nist.gov'))
+    const mergedKev = Boolean(prev.isKev || item.isKev)
+    const mergedSeverity = bestScore != null
+      ? cvssToSeverity(bestScore, prev.severity)
+      : (cvssToSeverity(null, item.severity) === 'critical' || prev.severity === 'critical' ? 'critical' : prev.severity)
+
+    byKey.set(item.dedupKey, {
+      ...prev,
+      title: prev.source === 'cisa_kev' ? prev.title : (item.title || prev.title),
+      summary: (item.summary && item.summary.length > (prev.summary || '').length) ? item.summary : prev.summary,
+      cvssScore: bestScore,
+      severity: mergedSeverity,
+      isKev: mergedKev,
+      affectedModels: mergedModels,
+      fixedVersions: item.fixedVersions && item.source === 'nvd'
+        ? item.fixedVersions
+        : (prev.fixedVersions || item.fixedVersions),
+      vendorUrl: preferNextUrl ? item.vendorUrl : prev.vendorUrl,
+      sourceName: mergedKev && prev.source !== item.source
+        ? `${prev.sourceName || prev.source} + ${item.sourceName || item.source}`.slice(0, 128)
+        : prev.sourceName,
+      publishedAt: item.publishedAt && (!prev.publishedAt || item.publishedAt > prev.publishedAt) ? item.publishedAt : prev.publishedAt,
+    })
+  }
+  return [...byKey.values()]
+}
+
+async function refreshTechIntel() {
+  if (refreshInFlight) return refreshInFlight
+  refreshInFlight = (async () => {
+    const startedAt = Date.now()
+    await ensureTables()
+    const settings = await getIntelSettings()
+    if (settings['intel.enabled'] === 'false') {
+      return { skipped: true, reason: 'intel_disabled' }
+    }
+    const nvdApiKey = String(settings['intel.nvdApiKey'] || '').trim()
+
+    // 1) 同步订阅范围（型号库 + 在用设备 + 历史工单动态扩充）
+    const inventory = await loadInventoryAndSyncSubscriptions()
+
+    // 2) 并行抓取 CISA KEV + 厂商官方 RSS / API
+    const [kevItems, ciscoItems, vmwareItems, redhatItems, ubuntuItems, debianItems] = await Promise.all([
+      fetchCisaKevItems(),
+      fetchCiscoRssItems(),
+      fetchVmwareRssItems(),
+      fetchRedhatApiItems(),
+      fetchUbuntuRssItems(),
+      fetchDebianRssItems(),
+    ])
+
+    // 3) 精选高优先级订阅关键词抓取 NIST NVD 2.0（主力硬件厂商 + 核心软件 + 工单自动发现词）
+    // 优先保证客户在用硬件厂商（NetApp/Dell/HPE/Brocade/Huawei/IBM/Fortinet/Cisco/Palo Alto）+ 虚拟化/备份/OS 核心项
+    const priorityKeywords = [
+      'netapp', 'dell', 'hpe', 'brocade', 'huawei', 'ibm', 'fortinet', 'palo alto',
+      'vmware', 'veeam', 'veritas', 'windows server',
+    ]
+    const nvdTargets = []
+    const seenNvd = new Set()
+    // 先纳入工单自动发现的新词（最多 3 个），再纳入有客户在用设备的厂商，再补足主力词
+    const orderedSubs = [
+      ...inventory.subscriptions.filter((s) => s.source === 'order').slice(0, 3),
+      ...inventory.subscriptions.filter((s) => s.source === 'device'),
+      ...inventory.subscriptions.filter((s) => priorityKeywords.includes(s.keyword)),
+    ]
+    for (const sub of orderedSubs) {
+      const q = String(sub.nvdQuery || sub.displayName || sub.keyword).trim()
+      if (!q || seenNvd.has(sub.keyword)) continue
+      seenNvd.add(sub.keyword)
+      nvdTargets.push({ keyword: sub.keyword, query: q })
+      if (nvdTargets.length >= 12) break
+    }
+
+    const nvdItems = []
+    const nvdDelayMs = nvdApiKey ? 250 : 950
+    for (let i = 0; i < nvdTargets.length; i++) {
+      if (i > 0) await sleep(nvdDelayMs)
+      const batch = await fetchNvdKeywordItems(nvdTargets[i].query, {
+        apiKey: nvdApiKey,
+        days: 90,
+        resultsPerPage: 8,
+      })
+      nvdItems.push(...batch)
+    }
+
+    const allRaw = [
+      ...kevItems,
+      ...nvdItems,
+      ...ciscoItems,
+      ...vmwareItems,
+      ...redhatItems,
+      ...ubuntuItems,
+      ...debianItems,
+    ]
+    const merged = mergeCandidateItems(allRaw)
+
+    // 4) 严格「命中才推」匹配库存 + 给前 6 条缺 CVSS 的已命中 KEV 漏洞补拉 NVD 精确分数
+    const matchedEntries = []
+    let kevEnriched = 0
+    for (const item of merged) {
+      const match = matchIntelAgainstInventory(item, inventory)
+      if (!match.matched) continue
+
+      let enrichedItem = item
+      if (item.isKev && item.cveId && item.cvssScore == null && kevEnriched < 6) {
+        kevEnriched += 1
+        await sleep(nvdDelayMs)
+        const nvdDetail = await enrichCveFromNvd(item.cveId, nvdApiKey)
+        if (nvdDetail) {
+          enrichedItem = mergeCandidateItems([item, nvdDetail])[0]
+        }
+      }
+
+      matchedEntries.push({ item: enrichedItem, match })
+    }
+
+    // 5) 入库 upsert
+    let inserted = 0
+    let updated = 0
+    for (const { item, match } of matchedEntries) {
+      const res = await query(
+        `INSERT INTO tech_intel_items
+           (dedup_key, cve_id, intel_type, vendor, vendor_key, category, title, summary,
+            cvss_score, severity, is_kev, affected_models_json, fixed_versions, vendor_url,
+            source, source_name, matched_catalog_models_json, affected_customers_json,
+            affected_customer_count, match_scope, matched_keywords_json, published_at, fetched_at)
+         VALUES
+           (:dedupKey, :cveId, :intelType, :vendor, :vendorKey, :category, :title, :summary,
+            :cvssScore, :severity, :isKev, :affectedModelsJson, :fixedVersions, :vendorUrl,
+            :source, :sourceName, :matchedCatalogModelsJson, :affectedCustomersJson,
+            :affectedCustomerCount, :matchScope, :matchedKeywordsJson, :publishedAt, NOW())
+         ON DUPLICATE KEY UPDATE
+           cve_id = COALESCE(VALUES(cve_id), cve_id),
+           vendor = VALUES(vendor),
+           vendor_key = VALUES(vendor_key),
+           category = VALUES(category),
+           title = VALUES(title),
+           summary = CASE WHEN LENGTH(COALESCE(VALUES(summary), '')) >= LENGTH(COALESCE(summary, '')) THEN VALUES(summary) ELSE summary END,
+           cvss_score = COALESCE(GREATEST(COALESCE(cvss_score, 0), COALESCE(VALUES(cvss_score), 0)), VALUES(cvss_score), cvss_score),
+           severity = CASE
+             WHEN FIELD(VALUES(severity), 'info', 'low', 'medium', 'high', 'critical') >= FIELD(severity, 'info', 'low', 'medium', 'high', 'critical')
+             THEN VALUES(severity) ELSE severity END,
+           is_kev = GREATEST(is_kev, VALUES(is_kev)),
+           affected_models_json = VALUES(affected_models_json),
+           fixed_versions = COALESCE(VALUES(fixed_versions), fixed_versions),
+           vendor_url = CASE
+             WHEN VALUES(vendor_url) IS NOT NULL AND (vendor_url IS NULL OR vendor_url LIKE '%nvd.nist.gov%')
+             THEN VALUES(vendor_url) ELSE vendor_url END,
+           matched_catalog_models_json = VALUES(matched_catalog_models_json),
+           affected_customers_json = VALUES(affected_customers_json),
+           affected_customer_count = VALUES(affected_customer_count),
+           match_scope = VALUES(match_scope),
+           matched_keywords_json = VALUES(matched_keywords_json),
+           published_at = COALESCE(VALUES(published_at), published_at),
+           fetched_at = NOW()`,
+        {
+          dedupKey: String(item.dedupKey).slice(0, 191),
+          cveId: item.cveId ? String(item.cveId).slice(0, 64) : null,
+          intelType: item.intelType || 'vulnerability',
+          vendor: String(match.vendor || '未知厂商').slice(0, 128),
+          vendorKey: String(match.vendorKey || 'unknown').slice(0, 128),
+          category: match.category || 'hardware',
+          title: String(item.title || item.cveId || '').slice(0, 500),
+          summary: item.summary ? String(item.summary).slice(0, 2000) : null,
+          cvssScore: item.cvssScore != null && Number.isFinite(Number(item.cvssScore)) ? Number(item.cvssScore) : null,
+          severity: item.severity || 'info',
+          isKev: item.isKev ? 1 : 0,
+          affectedModelsJson: JSON.stringify(item.affectedModels || []),
+          fixedVersions: item.fixedVersions ? String(item.fixedVersions).slice(0, 500) : null,
+          vendorUrl: item.vendorUrl ? String(item.vendorUrl).slice(0, 1000) : null,
+          source: String(item.source || 'nvd').slice(0, 64),
+          sourceName: item.sourceName ? String(item.sourceName).slice(0, 128) : null,
+          matchedCatalogModelsJson: JSON.stringify(match.matchedCatalogModels || []),
+          affectedCustomersJson: JSON.stringify(match.affectedCustomers || []),
+          affectedCustomerCount: (match.affectedCustomers || []).length,
+          matchScope: match.matchScope || 'catalog',
+          matchedKeywordsJson: JSON.stringify(match.matchedKeywords || []),
+          publishedAt: toMysqlDatetime(item.publishedAt),
+        },
+      )
+      if (res.affectedRows === 1) inserted += 1
+      else if (res.affectedRows >= 2) updated += 1
+    }
+
+    // 清理过旧的非高危历史情报（非严重/非 KEV 保留 180 天，严重/KEV 保留 365 天）
+    await query(
+      `DELETE FROM tech_intel_items
+       WHERE (severity NOT IN ('critical') AND is_kev = 0 AND fetched_at < DATE_SUB(NOW(), INTERVAL 180 DAY))
+          OR (fetched_at < DATE_SUB(NOW(), INTERVAL 365 DAY))`,
+    )
+
+    const elapsedMs = Date.now() - startedAt
+    const result = {
+      rawFetched: allRaw.length,
+      matched: matchedEntries.length,
+      inserted,
+      updated,
+      subscriptionCount: inventory.subscriptions.length,
+      autoDiscoveredCount: inventory.autoDiscoveredCount,
+      elapsedMs,
+    }
+    console.log('[tech-intel] 刷新完成:', JSON.stringify(result))
+    return result
+  })().finally(() => {
+    refreshInFlight = null
+  })
+  return refreshInFlight
+}
+
+// ========== 4. 查询接口 ==========
+
+function formatIntelRow(row) {
+  const affectedModels = parseJsonSafe(row.affectedModelsJson, [])
+  const matchedCatalogModels = parseJsonSafe(row.matchedCatalogModelsJson, [])
+  const affectedCustomers = parseJsonSafe(row.affectedCustomersJson, [])
+  const matchedKeywords = parseJsonSafe(row.matchedKeywordsJson, [])
+  return {
+    id: Number(row.id),
+    dedupKey: row.dedupKey,
+    cveId: row.cveId || null,
+    intelType: row.intelType,
+    vendor: row.vendor,
+    vendorKey: row.vendorKey,
+    category: row.category,
+    categoryLabel: CATEGORY_LABELS[row.category] || row.category,
+    title: row.title,
+    summary: row.summary || null,
+    cvssScore: row.cvssScore != null ? Number(row.cvssScore) : null,
+    severity: row.severity,
+    severityLabel: SEVERITY_LABELS[row.severity] || row.severity,
+    isKev: Boolean(row.isKev),
+    affectedModels: Array.isArray(affectedModels) ? affectedModels : [],
+    fixedVersions: row.fixedVersions || null,
+    vendorUrl: row.vendorUrl || null,
+    source: row.source,
+    sourceName: row.sourceName || row.source,
+    matchedCatalogModels: Array.isArray(matchedCatalogModels) ? matchedCatalogModels : [],
+    affectedCustomers: Array.isArray(affectedCustomers) ? affectedCustomers : [],
+    affectedCustomerCount: Number(row.affectedCustomerCount || affectedCustomers.length || 0),
+    matchScope: row.matchScope,
+    matchedKeywords: Array.isArray(matchedKeywords) ? matchedKeywords : [],
+    publishedAt: row.publishedAt || null,
+    fetchedAt: row.fetchedAt || null,
+  }
+}
+
+async function listTechIntel({ limit = 30, severity = '', category = '', vendor = '', onlyAffected = false } = {}) {
+  await ensureTables()
+  const safeLimit = Math.min(80, Math.max(1, Number(limit) || 30))
+  const clauses = []
+  const params = {}
+
+  if (severity && ['critical', 'high', 'medium', 'low', 'info'].includes(severity)) {
+    clauses.push('severity = :severity')
+    params.severity = severity
+  } else if (severity === 'critical_high') {
+    clauses.push("severity IN ('critical', 'high')")
+  }
+  if (category && ['hardware', 'virtualization', 'os', 'backup', 'software'].includes(category)) {
+    clauses.push('category = :category')
+    params.category = category
+  } else if (category === 'software_all') {
+    clauses.push("category IN ('virtualization', 'os', 'backup', 'software')")
+  }
+  if (vendor) {
+    clauses.push('(vendor_key = :vendor OR vendor LIKE :vendorLike)')
+    params.vendor = normalizeVendorKey(vendor)
+    params.vendorLike = `%${vendor}%`
+  }
+  if (onlyAffected) {
+    clauses.push('affected_customer_count > 0')
+  }
+
+  const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''
+  // 严重置顶 > KEV 在野利用 > 命中我方客户 > CVSS 高分 > 最新发布
+  const rows = await query(
+    `SELECT id, dedup_key AS dedupKey, cve_id AS cveId, intel_type AS intelType,
+            vendor, vendor_key AS vendorKey, category, title, summary,
+            cvss_score AS cvssScore, severity, is_kev AS isKev,
+            affected_models_json AS affectedModelsJson, fixed_versions AS fixedVersions,
+            vendor_url AS vendorUrl, source, source_name AS sourceName,
+            matched_catalog_models_json AS matchedCatalogModelsJson,
+            affected_customers_json AS affectedCustomersJson,
+            affected_customer_count AS affectedCustomerCount,
+            match_scope AS matchScope, matched_keywords_json AS matchedKeywordsJson,
+            published_at AS publishedAt, fetched_at AS fetchedAt
+     FROM tech_intel_items
+     ${whereSql}
+     ORDER BY
+       CASE severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END DESC,
+       is_kev DESC,
+       (affected_customer_count > 0) DESC,
+       COALESCE(cvss_score, 0) DESC,
+       COALESCE(published_at, fetched_at) DESC,
+       id DESC
+     LIMIT ${safeLimit}`,
+    params,
+  )
+
+  const [statsRow] = await query(
+    `SELECT COUNT(*) AS total,
+            SUM(CASE WHEN severity = 'critical' THEN 1 ELSE 0 END) AS criticalCount,
+            SUM(CASE WHEN severity = 'high' THEN 1 ELSE 0 END) AS highCount,
+            SUM(CASE WHEN is_kev = 1 THEN 1 ELSE 0 END) AS kevCount,
+            SUM(CASE WHEN affected_customer_count > 0 THEN 1 ELSE 0 END) AS affectedItemCount,
+            MAX(fetched_at) AS lastFetchedAt
+     FROM tech_intel_items`,
+  )
+  const [subStats] = await query(
+    `SELECT COUNT(*) AS total,
+            SUM(CASE WHEN source = 'order' THEN 1 ELSE 0 END) AS autoDiscoveredCount
+     FROM tech_intel_subscriptions
+     WHERE enabled = 1`,
+  )
+
+  return {
+    items: rows.map(formatIntelRow),
+    summary: {
+      total: Number(statsRow?.total || 0),
+      criticalCount: Number(statsRow?.criticalCount || 0),
+      highCount: Number(statsRow?.highCount || 0),
+      kevCount: Number(statsRow?.kevCount || 0),
+      affectedItemCount: Number(statsRow?.affectedItemCount || 0),
+      subscriptionCount: Number(subStats?.total || 0),
+      autoDiscoveredCount: Number(subStats?.autoDiscoveredCount || 0),
+      lastFetchedAt: statsRow?.lastFetchedAt || null,
+    },
+  }
+}
+
+async function getTechIntelDetail(id) {
+  await ensureTables()
+  const rows = await query(
+    `SELECT id, dedup_key AS dedupKey, cve_id AS cveId, intel_type AS intelType,
+            vendor, vendor_key AS vendorKey, category, title, summary,
+            cvss_score AS cvssScore, severity, is_kev AS isKev,
+            affected_models_json AS affectedModelsJson, fixed_versions AS fixedVersions,
+            vendor_url AS vendorUrl, source, source_name AS sourceName,
+            matched_catalog_models_json AS matchedCatalogModelsJson,
+            affected_customers_json AS affectedCustomersJson,
+            affected_customer_count AS affectedCustomerCount,
+            match_scope AS matchScope, matched_keywords_json AS matchedKeywordsJson,
+            published_at AS publishedAt, fetched_at AS fetchedAt
+     FROM tech_intel_items
+     WHERE id = :id
+     LIMIT 1`,
+    { id: Number(id) },
+  )
+  return rows[0] ? formatIntelRow(rows[0]) : null
+}
+
+async function listSubscriptions() {
+  await ensureTables()
+  const rows = await query(
+    `SELECT id, keyword, display_name AS displayName, category, source,
+            aliases_json AS aliasesJson, match_count AS matchCount,
+            sample_context AS sampleContext, enabled, last_seen_at AS lastSeenAt
+     FROM tech_intel_subscriptions
+     WHERE enabled = 1
+     ORDER BY FIELD(source, 'device', 'order', 'catalog', 'builtin'), match_count DESC, id ASC`,
+  )
+  return rows.map((row) => ({
+    id: Number(row.id),
+    keyword: row.keyword,
+    displayName: row.displayName,
+    category: row.category,
+    categoryLabel: CATEGORY_LABELS[row.category] || row.category,
+    source: row.source,
+    aliases: parseJsonSafe(row.aliasesJson, []),
+    matchCount: Number(row.matchCount || 0),
+    sampleContext: row.sampleContext || '',
+    lastSeenAt: row.lastSeenAt || null,
+  }))
+}
+
+module.exports = {
+  ensureTables,
+  loadInventoryAndSyncSubscriptions,
+  refreshTechIntel,
+  listTechIntel,
+  getTechIntelDetail,
+  listSubscriptions,
+}

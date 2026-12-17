@@ -568,6 +568,19 @@ function startScheduler() {
     })
   }
 
+  // 工程师产品与漏洞情报刷新：每天 07:30 和 15:30 各一次（同步设备库/工单关键词 + 抓取安全通告与 CVE）
+  for (const cronExpr of ['30 7 * * *', '30 15 * * *']) {
+    scheduleCron(cronExpr, async () => {
+      try {
+        const { refreshTechIntel } = require('./tech-intel')
+        const result = await refreshTechIntel()
+        if (result?.matched) console.log(`[scheduler] Tech intel: matched=${result.matched}, inserted=${result.inserted}, updated=${result.updated}`)
+      } catch (error) {
+        console.error('[scheduler] Tech intel refresh failed', error?.message)
+      }
+    })
+  }
+
   // 客户资讯（天眼查公司基本资料）：每天 09:00 批量轮询（免费额度 ~10 次/天，分 9 天一轮）
   scheduleCron('0 9 * * *', async () => {
     try {

@@ -147,7 +147,7 @@ const { HttpError } = require('../../../utils/http-error')
   assert.ok(text.includes('工单'))
   assert.ok(text.includes('工程师'))
   assert.ok(text.includes('单数'))
-  assert.ok(text.includes('状态=已结案'))
+  assert.ok(text.includes('状态=已审核'))
 }
 
 // ---- 新增数据集（批次 1：备件/值班/假期余额/采购任务） ----

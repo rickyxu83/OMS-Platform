@@ -281,14 +281,18 @@ export function ServiceOrderDetailDialog({
     ? workContent
     : samePreviewText(order?.issueDescription, workContent) ? "" : workContent;
 
+  const mode = order?.serviceMode || "onsite";
+  const isOnsite = mode === "onsite";
+  const isOffice = mode === "office";
+
   const resultText = serviceResultLabel(order?.report?.result);
-  const customerSignatureText = order?.serviceMode === "onsite"
-    ? order.report?.customerSignatureFileId
+  const customerSignatureText = isOnsite
+    ? order?.report?.customerSignatureFileId
       ? "已使用历史签名"
-      : order.report?.customerSignature
+      : order?.report?.customerSignature
         ? "已完成现场签名"
         : ""
-    : order?.serviceMode === "remote" ? "远程服务无需客户手写签名" : "";
+    : "";
 
   const inspectionDocuments = (order?.files || []).filter((file) => file.purpose === "inspection_document");
   const attachments = (order?.files || []).filter((file) => file.purpose !== "inspection_document");
@@ -299,15 +303,21 @@ export function ServiceOrderDetailDialog({
   const actualEndAt = order?.report?.actualEndAt ?? order?.actualEndAt;
   const returnAt = order?.report?.returnAt ?? order?.returnAt;
 
-  const timelineNodes = [
-    { key: "departure", label: "出发", raw: departureAt, text: formatDateTime(departureAt) },
-    { key: "start", label: "到达", raw: actualStartAt, text: formatDateTime(actualStartAt) },
-    { key: "end", label: "完成", raw: actualEndAt, text: formatDateTime(actualEndAt) },
-    { key: "return", label: "返回", raw: returnAt, text: formatDateTime(returnAt) },
-  ].filter((node) => !isEmptyDetailValue(node.text));
+  const timelineNodes = (isOnsite
+    ? [
+        { key: "departure", label: "出发", raw: departureAt, text: formatDateTime(departureAt) },
+        { key: "start", label: "到达", raw: actualStartAt, text: formatDateTime(actualStartAt) },
+        { key: "end", label: "完成", raw: actualEndAt, text: formatDateTime(actualEndAt) },
+        { key: "return", label: "返回", raw: returnAt, text: formatDateTime(returnAt) },
+      ]
+    : [
+        { key: "start", label: "开始", raw: actualStartAt, text: formatDateTime(actualStartAt) },
+        { key: "end", label: "完成", raw: actualEndAt, text: formatDateTime(actualEndAt) },
+      ]
+  ).filter((node) => !isEmptyDetailValue(node.text));
 
   const onsiteDuration = formatDurationSummary(actualStartAt, actualEndAt);
-  const totalDuration = formatDurationSummary(departureAt, returnAt);
+  const totalDuration = isOnsite ? formatDurationSummary(departureAt, returnAt) : "";
 
   const phoneHref = buildTelHref(order?.contactPhone);
   const mapHref = buildAmapSearchUrl(order?.customerAddress, order?.customerName);
@@ -322,7 +332,7 @@ export function ServiceOrderDetailDialog({
 
   const issueText = compactText(order?.issueDescription);
   const hasResultSection = Boolean(
-    resultText || order?.report?.resultDescription || order?.report?.customerConfirmName || order?.report?.customerName || customerSignatureText,
+    resultText || order?.report?.resultDescription || (isOnsite && (order?.report?.customerConfirmName || order?.report?.customerName || customerSignatureText)),
   );
   const hasTargetDeviceMeta = Boolean(order?.deviceModel || order?.devicePn || order?.deviceSerialNo || order?.deviceRemark);
   const hasReportedTimes = Boolean(order?.reportedDepartureAt || order?.reportedReturnAt);
@@ -403,10 +413,10 @@ export function ServiceOrderDetailDialog({
                 </div>
               ) : null}
 
-              {/* 区块 1：可视化往返与作业时间线（横向 4 节点卡片 + 自动计算耗时） */}
+              {/* 区块 1：可视化时间线（现场 4 节点，远程/内勤 2 节点 + 自动计算耗时） */}
               {(timelineNodes.length > 0 || hasReportedTimes) ? (
                 <DetailDrawerSection
-                  title="往返与作业时间线"
+                  title={isOnsite ? "往返与作业时间线" : "作业时间线"}
                   extra={
                     (onsiteDuration || totalDuration) ? (
                       <span className="inline-flex flex-wrap items-center gap-2">
@@ -415,7 +425,7 @@ export function ServiceOrderDetailDialog({
                             作业 {onsiteDuration}
                           </span>
                         ) : null}
-                        {totalDuration && totalDuration !== onsiteDuration ? (
+                        {isOnsite && totalDuration && totalDuration !== onsiteDuration ? (
                           <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                             全程 {totalDuration}
                           </span>
@@ -425,7 +435,10 @@ export function ServiceOrderDetailDialog({
                   }
                 >
                   {timelineNodes.length > 0 ? (
-                    <ol className="relative space-y-3 pl-5 before:absolute before:top-2 before:bottom-2 before:left-[7px] before:w-px before:bg-border sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-2 sm:space-y-0 sm:rounded-xl sm:border sm:border-border/70 sm:bg-table-header/60 sm:p-2.5 sm:pl-2.5 sm:before:hidden">
+                    <ol className={cn(
+                      "relative space-y-3 pl-5 before:absolute before:top-2 before:bottom-2 before:left-[7px] before:w-px before:bg-border sm:grid sm:grid-cols-2 sm:gap-2 sm:space-y-0 sm:rounded-xl sm:border sm:border-border/70 sm:bg-table-header/60 sm:p-2.5 sm:pl-2.5 sm:before:hidden",
+                      timelineNodes.length > 2 && "lg:grid-cols-4",
+                    )}>
                       {timelineNodes.map((node, index) => (
                         <li key={node.key} className="relative flex items-baseline justify-between gap-2 sm:flex-col sm:gap-1 sm:rounded-lg sm:border sm:border-border/60 sm:bg-popover sm:px-2.5 sm:py-2">
                           <span
@@ -459,7 +472,7 @@ export function ServiceOrderDetailDialog({
 
               {/* 区块 2：服务需求与处理记录（去套娃卡片，左紫线轻强调） */}
               {(issueText || displayWorkContent) ? (
-                <DetailDrawerSection title="服务与处理内容">
+                <DetailDrawerSection title={isOffice ? "工作内容" : "服务与处理内容"}>
                   <div className="space-y-4">
                     {issueText ? (
                       <div>
@@ -582,7 +595,7 @@ export function ServiceOrderDetailDialog({
                     />
                   ) : null}
                   <DetailDrawerField label="目标设备" value={order.deviceName} fullWidth />
-                  <DetailDrawerField label="业务人员" value={order.timesheetSalesperson} />
+                  <DetailDrawerField label="对应业务" value={order.timesheetSalesperson} />
                   <DetailDrawerField label="工时类别" value={order.timesheetCategory} />
                   {!isEmptyDetailValue(order.customerAddress) ? (
                     <DetailDrawerField
@@ -611,11 +624,11 @@ export function ServiceOrderDetailDialog({
               </DetailDrawerSection>
 
               {hasResultSection ? (
-                <DetailDrawerSection title="处理结果与确认" className="md:px-5">
+                <DetailDrawerSection title={isOnsite ? "处理结果与确认" : "处理结果"} className="md:px-5">
                   <DetailDrawerGrid cols={2}>
                     <DetailDrawerField label="处理结果" value={resultText} />
-                    <DetailDrawerField label="客户签名" value={customerSignatureText} />
-                    <DetailDrawerField label="客户确认人" value={order.report?.customerConfirmName || order.report?.customerName} fullWidth />
+                    {isOnsite ? <DetailDrawerField label="客户签名" value={customerSignatureText} /> : null}
+                    {isOnsite ? <DetailDrawerField label="客户确认人" value={order.report?.customerConfirmName || order.report?.customerName} fullWidth /> : null}
                     <DetailDrawerField label="结果说明" value={order.report?.resultDescription} fullWidth />
                   </DetailDrawerGrid>
                 </DetailDrawerSection>
@@ -624,8 +637,8 @@ export function ServiceOrderDetailDialog({
               {(hasAnyTimeMeta || order.reviewedAt || order.reviewComment) ? (
                 <DetailDrawerSection title="记录时间与审核" className="md:px-5">
                   <DetailDrawerGrid cols={2}>
-                    <DetailDrawerField label="服务时段" value={serviceTimeDisplay} tabular fullWidth />
-                    <DetailDrawerField label="服务日期" value={serviceAtDisplay} tabular />
+                    <DetailDrawerField label={isOffice ? "工作时间" : "服务时段"} value={serviceTimeDisplay} tabular fullWidth />
+                    <DetailDrawerField label={isOffice ? "工作日期" : "服务日期"} value={serviceAtDisplay} tabular />
                     <DetailDrawerField label="创建时间" value={createdAtDisplay} tabular />
                     <DetailDrawerField label="结案时间" value={submittedAtDisplay} tabular />
                     <DetailDrawerField label="更新时间" value={updatedAtDisplay} tabular />

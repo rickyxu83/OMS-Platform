@@ -223,7 +223,7 @@ function LinkedOrderChip({ order, onPreview }: { order: ServiceOrderSummary; onP
   const orderLabel = order.orderNo || `#${order.id}`;
   const typeLabel = serviceOrderTypeLabel(order);
   const rows = [
-    { label: "工单号", value: orderLabel },
+    { label: "工单编号", value: orderLabel },
     { label: "客户", value: order.customerName },
     { label: "设备", value: order.deviceName },
     { label: "类型", value: typeLabel === "- / -" ? "" : typeLabel },

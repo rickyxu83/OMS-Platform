@@ -1156,7 +1156,7 @@ async function createLeave(bodyOverrides = {}, loadOptions = {}, userRole = 'eng
       thrown = error
     }
     assert.equal(thrown?.status, 400)
-    assert.match(thrown?.message || '', /回程返回时间不能早于工单完工时间/)
+    assert.match(thrown?.message || '', /回程返回时间不能早于工单完成时间/)
   }
 
   // 历史 work 段占用兼容：早期申请的 source_detail 为中文「工单加班」，排除法口径下同样拦截 work 段重复申请

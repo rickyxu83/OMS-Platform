@@ -17,20 +17,20 @@
 const ORDER_STATUS_LABELS = {
   draft: '草稿',
   pending_confirmation: '待确认',
-  awaiting_customer_signature: '待客户签章',
-  assigned: '已派单',
-  in_progress: '处理中',
-  submitted: '已提交',
+  awaiting_customer_signature: '待客户签署',
+  assigned: '已派发',
+  in_progress: '进行中',
+  submitted: '已结案',
   rejected: '已退回',
-  approved: '已结案',
+  approved: '已审核',
   archived: '已归档',
-  cancelled: '已取消',
+  cancelled: '已作废',
 }
 
 const SERVICE_TYPE_LABELS = {
   install: '安装',
-  repair: '维修',
-  maintain: '保养',
+  repair: '技术处理',
+  maintain: '调优',
   inspect: '巡检',
   training: '培训',
   other: '其他',
@@ -67,10 +67,10 @@ const MAINTENANCE_TYPE_LABELS = {
   our_maintenance: '我方维保',
 }
 
-const PART_ACTION_LABELS = { general: '一般记录', replacement: '更换备件', installation: '安装备件' }
+const PART_ACTION_LABELS = { general: '部件记录', replacement: '备件更换', installation: '硬件部件安装' }
 const DUTY_TYPE_LABELS = { weekend_on_call: '7×24 值班', legal_holiday_on_call: '法定节假日值班' }
 const DUTY_BATCH_STATUS_LABELS = { draft: '草稿', pending_admin: '待行政审批', approved: '已批准', rejected: '已退回' }
-const BALANCE_TYPE_LABELS = { annual_leave: '年假', comp_time: '调休' }
+const BALANCE_TYPE_LABELS = { annual_leave: '特休', comp_time: '调休' }
 const PURCHASE_TASK_STATUS_LABELS = { pending: '待处理', done: '已完成', cancelled: '已取消' }
 const PURCHASE_TASK_TYPE_LABELS = { purchase: '采购填写', contract_no: '合同编号补填' }
 
@@ -87,13 +87,13 @@ const DATASETS = {
   service_orders: {
     key: 'service_orders',
     label: '工单',
-    description: '服务工单（安装/维修/保养/巡检/培训等），可统计单量、未结单数、结案时长',
+    description: '服务工单（安装/技术处理[含维修排障]/调优[含保养]/巡检/培训等），可统计单量、未结单数、结案时长',
     baseSql: 'FROM service_orders so JOIN customers c ON c.id = so.customer_id LEFT JOIN users eng ON eng.id = so.assigned_engineer_id',
     timeFields: {
       created_at: { label: '创建时间', column: 'so.created_at' },
-      submitted_at: { label: '提交时间', column: 'so.submitted_at' },
-      reviewed_at: { label: '审批时间', column: 'so.reviewed_at' },
-      closed_at: { label: '结案时间', column: 'COALESCE(so.reviewed_at, so.submitted_at)' },
+      submitted_at: { label: '结案时间', column: 'so.submitted_at' },
+      reviewed_at: { label: '审核时间', column: 'so.reviewed_at' },
+      closed_at: { label: '结案/审核时间', column: 'COALESCE(so.reviewed_at, so.submitted_at)' },
     },
     defaultTimeField: 'created_at',
     dimensions: {
@@ -181,7 +181,7 @@ const DATASETS = {
              CASE WHEN so.service_mode = 'office' THEN COALESCE(NULLIF(so.timesheet_category, ''), '其他')
                   WHEN so.service_mode = 'remote' THEN COALESCE(NULLIF(so.timesheet_category, ''), '排障')
                   WHEN so.service_type = 'install' THEN '安装'
-                  WHEN so.service_type = 'repair' THEN '排障'
+                  WHEN so.service_type = 'repair' THEN '技术处理'
                   WHEN so.service_type = 'maintain' THEN '调优'
                   WHEN so.service_type = 'inspect' THEN '巡检'
                   WHEN so.service_type = 'training' THEN '培训'
@@ -190,7 +190,7 @@ const DATASETS = {
              CASE WHEN so.service_mode = 'office' THEN COALESCE(so.internal_note, '') ELSE COALESCE(NULLIF(CONCAT_WS(' / ', NULLIF(dev.model, ''), NULLIF(dev.serial_no, '')), ''), dev.name, '') END AS product,
              CONCAT_WS('\n', NULLIF(we.work_content, ''), NULLIF(sr.work_content, ''), NULLIF(sr.result_description, ''), NULLIF(so.issue_description, '')) AS work_content,
              COALESCE(so.issue_description, '') AS main_content,
-             CASE sr.result WHEN 'resolved' THEN '已完成' WHEN 'unresolved' THEN '未完成' WHEN 'follow_up_required' THEN '搁置中' ELSE '已完成' END AS progress,
+             CASE sr.result WHEN 'resolved' THEN '已完成' WHEN 'unresolved' THEN '未完成' WHEN 'follow_up_required' THEN '需后续跟进' ELSE '已完成' END AS progress,
              so.order_no AS remark,
              '工单' AS source
       FROM service_orders so
@@ -255,8 +255,8 @@ const DATASETS = {
 
   attendance: {
     key: 'attendance',
-    label: '考勤',
-    description: '考勤申请（请假/加班/调休），可统计申请数与小时数',
+    label: '假勤',
+    description: '假勤申请（请假/加班/调休，含原考勤口径），可统计申请数与小时数',
     baseSql: 'FROM attendance_requests ar JOIN users u ON u.id = ar.employee_id',
     timeFields: {
       start_at: { label: '开始时间', column: 'ar.start_at' },
@@ -424,7 +424,7 @@ const DATASETS = {
   leave_balance: {
     key: 'leave_balance',
     label: '假期余额',
-    description: '年假/调休余额台账变动记录。查当前剩余余额：时间范围选「全部时间」，按员工分组看变动小时数合计（正数为增加、负数为扣减，合计即当前余额）',
+    description: '特休（年假）/调休余额台账变动记录。查当前剩余余额：时间范围选「全部时间」，按员工分组看变动小时数合计（正数为增加、负数为扣减，合计即当前余额）',
     baseSql: 'FROM attendance_balance_ledger bl JOIN attendance_employee_profiles p ON p.id = bl.employee_id',
     timeFields: {
       created_at: { label: '变动时间', column: 'bl.created_at' },

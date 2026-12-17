@@ -1847,7 +1847,7 @@ const allowedPricingModes = constants.pricingModes.filter((mode) => activeCompan
                 </Field>
                 <Field label="交付地点" editable={editable} readonlyText={textValue(calculated.deliveryLocation)} className="sm:col-span-3" help="仅填写收货地址；收货人与联系电话见上方">
                   <AutoFill active={autoFilled.includes('deliveryLocation')}>
-                  <Input list="mr-delivery-location-options" value={calculated.deliveryLocation || ''} placeholder="选择销售或工程服务地址，也可直接输入" onChange={(e) => patch({ deliveryLocation: e.target.value })} />
+                  <Input list="mr-delivery-location-options" value={calculated.deliveryLocation || ''} placeholder="选择业务交付或工程服务地址，也可直接输入" onChange={(e) => patch({ deliveryLocation: e.target.value })} />
                   </AutoFill>
                 </Field>
               </div>

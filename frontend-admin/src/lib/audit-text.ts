@@ -90,7 +90,7 @@ const DETAIL_KEY_LABELS: Record<string, string> = {
   status: "状态",
   reason: "原因",
   note: "备注",
-  orderNo: "工单号",
+  orderNo: "工单编号",
   source: "操作来源",
   primaryEngineerId: "主责工程师 ID",
   engineerId: "工程师 ID",
@@ -124,9 +124,9 @@ const LOGIN_METHOD_LABELS: Record<string, string> = {
 
 const SOURCE_LABELS: Record<string, string> = {
   public_link: "公开链接",
-  engineer: "工程师端",
-  engineer_rc: "工程师端",
-  ops: "运营端",
+  engineer: "工单填写",
+  engineer_rc: "工单填写",
+  ops: "管理端",
 };
 
 export function auditActionLabel(action?: string) {

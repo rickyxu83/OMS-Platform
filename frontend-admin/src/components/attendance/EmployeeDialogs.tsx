@@ -169,7 +169,7 @@ export function EmployeeManageDialog({ employee, onClose, onSaved }: EmployeeDia
                     ))}
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-muted-foreground">默认随籍别（陆籍 / 台籍·常规）；个别台籍特批由行政在此指定，档位天数在考勤设置「特休档位表」维护</p>
+                <p className="text-xs text-muted-foreground">默认随籍别（陆籍 / 台籍·常规）；个别台籍特批由行政在此指定，档位天数在假勤设置「特休档位表」维护</p>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">

@@ -57,7 +57,7 @@ function serviceModeLabel(mode) {
 function serviceTypeLabel(type) {
   const labels = {
     install: '安装',
-    repair: '排障',
+    repair: '技术处理',
     maintain: '调优',
     inspect: '巡检',
     training: '培训',
@@ -72,13 +72,13 @@ function statusLabel(status) {
     draft: '草稿',
     pending_confirmation: '待确认',
     awaiting_customer_signature: '待客户签署',
-    assigned: '已派单',
-    in_progress: '处理中',
-    submitted: '待审核',
+    assigned: '已派发',
+    in_progress: '进行中',
+    submitted: '已结案',
     rejected: '已退回',
     approved: '已审核',
     archived: '已归档',
-    cancelled: '已取消',
+    cancelled: '已作废',
   }
   return labels[status] || status || '-'
 }
@@ -86,7 +86,7 @@ function statusLabel(status) {
 function maintenanceTypeLabel(type) {
   if (type === 'pending_confirmation') return '待确认'
   if (type === 'original_manufacturer') return '原厂维保'
-  if (type === 'our_maintenance') return '自维保'
+  if (type === 'our_maintenance') return '我方维保'
   if (type === 'none') return '无维保'
   return '-'
 }
@@ -187,9 +187,9 @@ async function sendAssignmentMail(order, engineers = []) {
   const html = `
     <div style="font-family:Arial,'Microsoft YaHei',sans-serif;line-height:1.7;color:#1f2937">
       <h2 style="margin:0 0 12px">新工单派发</h2>
-      <p>你有一张新的服务工单，请登录工程师端查看并处理。</p>
+      <p>你有一张新的服务工单，请登录 OMS「工单填写」页面查看并处理。</p>
       <table style="border-collapse:collapse;width:100%;max-width:680px">
-        <tr><td style="padding:6px 0;color:#64748b;width:96px">Case ID</td><td>${htmlEscape(order.order_no || order.orderNo || order.id)}</td></tr>
+        <tr><td style="padding:6px 0;color:#64748b;width:96px">工单编号</td><td>${htmlEscape(order.order_no || order.orderNo || order.id)}</td></tr>
         <tr><td style="padding:6px 0;color:#64748b">客户</td><td>${htmlEscape(order.customer_name || order.customerName || '-')}</td></tr>
         <tr><td style="padding:6px 0;color:#64748b">服务时间</td><td>${htmlEscape(formatTime(order.planned_start_at || order.plannedStartAt))} 至 ${htmlEscape(formatTime(order.planned_end_at || order.plannedEndAt))}</td></tr>
         <tr><td style="padding:6px 0;color:#64748b">服务需求</td><td>${htmlEscape(order.issue_description || order.issueDescription || '-')}</td></tr>
@@ -241,13 +241,13 @@ async function sendInspectionConfirmationMail(order, recipients = []) {
       <p>系统已根据巡检计划生成待确认工单，请登录管理端确认并派发。</p>
       ${linkBlock}
       <table style="border-collapse:collapse;width:100%;max-width:680px">
-        <tr><td style="padding:6px 0;color:#64748b;width:96px">Case ID</td><td>${htmlEscape(order.order_no || order.orderNo || order.id)}</td></tr>
+        <tr><td style="padding:6px 0;color:#64748b;width:96px">工单编号</td><td>${htmlEscape(order.order_no || order.orderNo || order.id)}</td></tr>
         <tr><td style="padding:6px 0;color:#64748b">客户</td><td>${htmlEscape(order.customer_name || order.customerName || '-')}</td></tr>
         <tr><td style="padding:6px 0;color:#64748b">设备</td><td>${htmlEscape(order.device_name || order.deviceName || '-')}</td></tr>
         <tr><td style="padding:6px 0;color:#64748b">计划时间</td><td>${htmlEscape(formatTime(order.planned_start_at || order.plannedStartAt))} 至 ${htmlEscape(formatTime(order.planned_end_at || order.plannedEndAt))}</td></tr>
         <tr><td style="padding:6px 0;color:#64748b">巡检说明</td><td>${htmlEscape(order.issue_description || order.issueDescription || '-')}</td></tr>
       </table>
-      <p style="color:#64748b">确认后，该巡检工单会派发到工程师端。</p>
+      <p style="color:#64748b">确认后，该巡检工单会派发到 OMS「工单填写」页面。</p>
       ${mailFooter()}
     </div>
   `
@@ -349,7 +349,7 @@ async function sendNoMaintenanceDevicesMail(devices = [], recipients = [], detai
 
   const audienceNote = options.audience === 'engineer'
     ? '该提醒发送给设备安装工单的工程师，用于补齐所装设备的维保信息。系统每周一检查并提醒一次，相关信息补齐后将自动停止提醒。'
-    : '该提醒仅针对客户关联销售发送，用于补齐客户设备维保信息。系统每周一检查并提醒一次，相关信息补齐后将自动停止提醒。'
+    : '该提醒仅针对客户对应业务发送，用于补齐客户设备维保信息。系统每周一检查并提醒一次，相关信息补齐后将自动停止提醒。'
   const subject = `维保信息待完善提醒：${devices.length} 台客户设备需补齐维保资料`
   const html = `
     <div style="font-family:Arial,'Microsoft YaHei',sans-serif;line-height:1.7;color:#1f2937">
@@ -436,7 +436,7 @@ async function sendInspectionScheduleDateMissingMail(schedules = [], recipients 
         </thead>
         <tbody>${rows}</tbody>
       </table>
-      <p style="margin-top:16px;color:#64748b;font-size:13px">该提醒仅针对客户关联销售发送，用于补齐客户巡检计划日期。系统每周一检查并提醒一次，相关信息补齐后将自动停止提醒。</p>
+      <p style="margin-top:16px;color:#64748b;font-size:13px">该提醒仅针对客户对应业务发送，用于补齐客户巡检计划日期。系统每周一检查并提醒一次，相关信息补齐后将自动停止提醒。</p>
       ${mailFooter()}
     </div>
   `
@@ -474,11 +474,11 @@ async function sendMissingCustomerSalespersonMail(customers = [], recipients = [
     )
     .join('')
 
-  const subject = `客户缺少销售提醒：${customers.length} 个客户未填写销售`
+  const subject = `客户缺少业务提醒：${customers.length} 个客户未填写对应业务`
   const html = `
     <div style="font-family:Arial,'Microsoft YaHei',sans-serif;line-height:1.7;color:#1f2937">
-      <h2 style="margin:0 0 12px">客户缺少销售提醒</h2>
-      <p>以下客户档案尚未填写销售人员，请补齐客户销售归属，避免后续通知无法送达对应销售。</p>
+      <h2 style="margin:0 0 12px">客户缺少业务提醒</h2>
+      <p>以下客户档案尚未填写对应业务，请补齐客户业务归属，避免后续通知无法送达对应业务。</p>
       ${linkBlock}
       <table style="border-collapse:collapse;width:100%;max-width:920px;font-size:14px">
         <thead>
@@ -492,7 +492,7 @@ async function sendMissingCustomerSalespersonMail(customers = [], recipients = [
         </thead>
         <tbody>${rows}</tbody>
       </table>
-      <p style="margin-top:16px;color:#64748b;font-size:13px">该提醒发送给助理，用于补齐客户销售归属。</p>
+      <p style="margin-top:16px;color:#64748b;font-size:13px">该提醒发送给助理，用于补齐客户业务归属。</p>
       ${mailFooter()}
     </div>
   `
@@ -543,7 +543,7 @@ async function sendInspectionReminderMail(schedules = [], recipients = []) {
         </thead>
         <tbody>${rows}</tbody>
       </table>
-      <p style="margin-top:16px;color:#64748b;font-size:13px">该提醒会发送给执行工程师；系统设置开启后，也会同步给客户关联销售和指定管理收件人。</p>
+      <p style="margin-top:16px;color:#64748b;font-size:13px">该提醒会发送给执行工程师；系统设置开启后，也会同步给客户对应业务和指定管理收件人。</p>
       ${mailFooter()}
     </div>
   `
@@ -879,7 +879,7 @@ async function sendSalesServiceOrderMail(order, recipients = [], detailUrl = '')
       <p>你负责的客户有一张服务单已由工程师提交或更新，请查看服务进展。</p>
       ${linkBlock}
       <table style="border-collapse:collapse;width:100%;max-width:760px">
-        <tr><td style="padding:6px 0;color:#64748b;width:96px">Case ID</td><td>${htmlEscape(orderNo)}</td></tr>
+        <tr><td style="padding:6px 0;color:#64748b;width:96px">工单编号</td><td>${htmlEscape(orderNo)}</td></tr>
         <tr><td style="padding:6px 0;color:#64748b">客户</td><td>${htmlEscape(customerName)}</td></tr>
         <tr><td style="padding:6px 0;color:#64748b">联系人</td><td>${htmlEscape(order.contact_name || order.contactName || '-')}</td></tr>
         <tr><td style="padding:6px 0;color:#64748b">服务方式</td><td>${htmlEscape(serviceModeLabel(order.service_mode || order.serviceMode))}</td></tr>
@@ -969,10 +969,10 @@ async function sendInstallSupervisorMail(order, installDevices = [], installPart
       <p>工程师提交了一张现场安装工单，请核对「安装设备」与「安装配件」栏位的填写情况${!devicesFilled || !partsFilled ? '，<strong style="color:#b91c1c">存在未填写项</strong>' : ''}。</p>
       ${linkBlock}
       <table style="border-collapse:collapse;width:100%;max-width:760px">
-        <tr><td style="padding:6px 0;color:#64748b;width:96px">Case ID</td><td>${htmlEscape(orderNo)}</td></tr>
+        <tr><td style="padding:6px 0;color:#64748b;width:96px">工单编号</td><td>${htmlEscape(orderNo)}</td></tr>
         <tr><td style="padding:6px 0;color:#64748b">客户</td><td>${htmlEscape(customerName)}</td></tr>
         <tr><td style="padding:6px 0;color:#64748b">工程师</td><td>${htmlEscape(order.engineer_name || '-')}</td></tr>
-        <tr><td style="padding:6px 0;color:#64748b">提交时间</td><td>${htmlEscape(formatTime(order.submitted_at || order.updated_at))}</td></tr>
+        <tr><td style="padding:6px 0;color:#64748b">结案时间</td><td>${htmlEscape(formatTime(order.submitted_at || order.updated_at))}</td></tr>
         <tr><td style="padding:6px 0;color:#64748b">安装设备栏位</td><td style="${installFieldStatusStyle(devicesFilled)}">${htmlEscape(devicesText)}</td></tr>
         <tr><td style="padding:6px 0;color:#64748b">安装配件栏位</td><td style="${installFieldStatusStyle(partsFilled)}">${htmlEscape(partsText)}</td></tr>
         <tr><td style="padding:6px 0;color:#64748b;vertical-align:top">问题/事项</td><td>${htmlEscape(order.issue_description || '-')}</td></tr>
@@ -1014,7 +1014,7 @@ async function sendCustomerSignatureRequestMail(order, recipientEmail, signUrl, 
       <p>工程师已提交本次现场服务记录。请打开下方链接核对服务内容，并在页面中完成签字确认。</p>
       <p style="margin:18px 0"><a href="${htmlEscape(signUrl)}" style="${MAIL_BUTTON_STYLE}">查看并签字确认</a></p>
       <table style="border-collapse:collapse;width:100%;max-width:760px">
-        <tr><td style="padding:6px 0;color:#64748b;width:96px">Case ID</td><td>${htmlEscape(orderNo)}</td></tr>
+        <tr><td style="padding:6px 0;color:#64748b;width:96px">工单编号</td><td>${htmlEscape(orderNo)}</td></tr>
         <tr><td style="padding:6px 0;color:#64748b">客户</td><td>${htmlEscape(customerName)}</td></tr>
         <tr><td style="padding:6px 0;color:#64748b">联系人</td><td>${htmlEscape(order.contactName || order.contact_name || '-')}</td></tr>
         <tr><td style="padding:6px 0;color:#64748b">服务方式</td><td>${htmlEscape(serviceModeLabel(order.serviceMode || order.service_mode))}</td></tr>
@@ -1036,7 +1036,7 @@ async function sendCustomerSignatureRequestMail(order, recipientEmail, signUrl, 
 // 假别 label：优先提交时快照（spec 004），历史数据回退写死映射
 function attendanceLeaveTypeLabel(type, snapshotLabel) {
   return snapshotLabel || {
-    annual: '年假',
+    annual: '特休',
     sick: '病假',
     personal: '事假',
     marriage: '婚假',
