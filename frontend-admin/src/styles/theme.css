@@ -133,7 +133,7 @@
  * - 默认与 5 套共用高质感浅色变量基座；各套覆盖独立底色/磨砂透明度/边框高光
  * - baseline 还原原版纯白（:root 默认值）并关闭高级材质与微交互
  * ============================================================================ */
-:root[data-page-effect]:not([data-page-effect="baseline"]) {
+:root:where([data-page-effect]:not([data-page-effect="baseline"])) {
   --background: #f6f7fb;
   --sidebar: rgba(251, 251, 253, 0.86);
   --card: rgba(255, 255, 255, 0.94);
