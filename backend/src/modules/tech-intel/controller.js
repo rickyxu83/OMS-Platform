@@ -6,6 +6,7 @@ const {
   updateSubscriptionReview,
   createManualSubscription,
 } = require('../../services/tech-intel')
+const { query } = require('../../config/db')
 const { badRequest, notFound } = require('../../utils/http-error')
 
 async function list(req, res) {
@@ -25,9 +26,27 @@ async function detail(req, res) {
   res.json({ item })
 }
 
+// 单条误报反馈（2026-12-17 佬拍板）：工程师在情报详情页点「误报/不适用」，沉淀排除词表
+async function feedback(req, res) {
+  const id = Number(req.params.id)
+  const action = String(req.body?.action || '').trim()
+  const note = String(req.body?.note || '').trim().slice(0, 500)
+  if (!['false_positive', 'not_applicable'].includes(action)) throw badRequest('反馈类型不正确')
+  const item = await getTechIntelDetail(id)
+  if (!item) throw notFound('情报记录不存在')
+  await query(
+    `INSERT INTO tech_intel_feedback (item_id, user_id, action, note)
+     VALUES (:id, :userId, :action, :note)
+     ON DUPLICATE KEY UPDATE action = VALUES(action), note = VALUES(note), created_at = NOW()`,
+    { id, userId: req.user.id, action, note },
+  )
+  res.json({ ok: true })
+}
+
 async function subscriptions(_req, res) {
   const items = await listSubscriptions()
-  res.json({ items })
+  const sourceHealth = await listSourceHealth()
+  res.json({ items, sourceHealth })
 }
 
 async function createSubscription(req, res) {
@@ -61,6 +80,7 @@ async function refresh(_req, res) {
 module.exports = {
   list,
   detail,
+  feedback,
   subscriptions,
   createSubscription,
   reviewSubscription,
