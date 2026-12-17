@@ -249,4 +249,41 @@ assert.strictEqual(matchIntelAgainstInventory({
   affectedModels: [],
 }, ibmInventory).matched, false, '第三方 Makunet 不应误命中华为')
 
+// 7h. 回归测试：Dell Command / FortiPAM Chrome Extension 分类为 software；Nexus 9000 ACI 不误命中 Nexus 5548P
+const nexusInventory = {
+  subscriptions: [
+    { keyword: 'dell', displayName: 'Dell / EMC', category: 'hardware', aliases: ['dell'], enabled: true, source: 'device' },
+    { keyword: 'fortinet', displayName: 'Fortinet', category: 'hardware', aliases: ['fortinet', 'fortipam'], enabled: true, source: 'device' },
+    { keyword: 'cisco', displayName: 'Cisco', category: 'hardware', aliases: ['cisco', 'nexus', 'nx-os'], enabled: true, source: 'device' },
+  ],
+  catalogModels: [{ brandKey: 'dell' }, { brandKey: 'fortinet' }],
+  customerDevices: [
+    { customerId: 50, customerName: '世正科技', model: 'Cisco Nexus 5548P', vendorKeys: ['cisco'], familyTokens: extractDeviceFamilyTokens('Cisco Nexus 5548P') },
+    { customerId: 51, customerName: '新客网络', model: 'Cisco Nexus 93180YC', vendorKeys: ['cisco'], familyTokens: extractDeviceFamilyTokens('Cisco Nexus 93180YC') },
+  ],
+  orderKeywordCustomers: new Map(),
+}
+assert.strictEqual(matchIntelAgainstInventory({
+  source: 'nvd',
+  title: 'CVE-2026-49811: Dell Command | Monitor (DCM), versions prior to 10.13.2',
+  affectedModels: [],
+}, nexusInventory).category, 'software')
+assert.strictEqual(matchIntelAgainstInventory({
+  source: 'nvd',
+  title: 'CVE-2026-84388: vulnerability in Fortinet FortiPAM Chrome Extension 8.0',
+  affectedModels: [],
+}, nexusInventory).category, 'software')
+const nexus9kMatch = matchIntelAgainstInventory({
+  source: 'nvd',
+  title: 'CVE-2026-20038: A vulnerability in the EPG contract of Cisco Nexus 9000 Series Fabric Switches in ACI Mode',
+  affectedModels: [],
+}, nexusInventory)
+assert.deepStrictEqual(nexus9kMatch.affectedCustomers.map((c) => c.customerId), [51], 'Nexus 9000 ACI 仅命中 Nexus 9xxx，不误命中 Nexus 5548P')
+const nxosMatch = matchIntelAgainstInventory({
+  source: 'nvd',
+  title: 'CVE-2026-20173: A vulnerability in Cisco NX-OS Software',
+  affectedModels: [],
+}, nexusInventory)
+assert.strictEqual(nxosMatch.affectedCustomers.length, 2, '通用 Cisco NX-OS 漏洞同时命中 Nexus 5548P 与 Nexus 93180YC')
+
 console.log('tech-intel.test.js PASSED (all precision & regression suites)')

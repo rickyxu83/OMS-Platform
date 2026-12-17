@@ -464,7 +464,11 @@ function extractDeviceFamilyTokens(modelText) {
     // Catalyst 交换机只匹配 IOS XE / Catalyst 交换机系列，绝不用裸词 "catalyst" 或 "ios" 防止误命中 SD-WAN Manager / Apple iOS
     [/catalyst/, ['ios xe', 'cisco ios', 'catalyst 9', 'catalyst 2960', 'catalyst 3850', 'catalyst 3650']],
     [/\bucs\b/, ['cisco ucs', 'ucs manager', 'ucs central', 'cisco imc']],
-    [/nexus/, ['nx-os', 'cisco nexus']],
+    [/nexus\s*9/, ['nx-os', 'cisco nexus 9000', 'nexus 9000']],
+    [/nexus\s*7/, ['nx-os', 'cisco nexus 7000', 'nexus 7000']],
+    [/nexus\s*5/, ['nx-os', 'cisco nexus 5000', 'nexus 5000']],
+    [/nexus\s*3/, ['nx-os', 'cisco nexus 3000', 'nexus 3000']],
+    [/\bnexus\b(?!\s*[3579])/, ['nx-os', 'cisco nexus']],
     [/\basa\b|firepower|\bftd\b/, ['cisco asa', 'firepower', 'cisco ftd']],
     [/pa-\d{3,4}/, ['pan-os', 'panos', 'globalprotect']],
     [/storwize|v3700|v5000|v7000|flashsystem/, ['storwize', 'spectrum virtualize', 'flashsystem']],
@@ -784,6 +788,7 @@ function classifyIntelCategory(item, fallbackCategory = 'hardware') {
   const text = [
     item.productHint || '',
     item.title || '',
+    item.summary || '',
     ...(Array.isArray(item.affectedModels) ? item.affectedModels : []),
   ].join(' ').toLowerCase()
 
@@ -799,13 +804,13 @@ function classifyIntelCategory(item, fallbackCategory = 'hardware') {
   if (/\b(?:windows\s+server|microsoft\s+windows|red\s*hat|rhel|ubuntu|debian|suse|sles|oracle\s+linux|ibm\s+aix|euleros|linux\s+kernel)\b/.test(text)) {
     return 'os'
   }
-  // 4) 明确的软件/客户端/管理平台/网关应用（即使厂商是 IBM/Cisco/Fortinet/Dell/HPE 也不得标为硬件设备！）
-  const softwareProductRe = /\b(?:licensing\s+agent|common\s+licensing|websphere|db2|qradar|cognos|maximo|spss|ibm\s+mq|sd-wan\s+manager|catalyst\s+center|dna\s+center|management\s+center|cisco\s+ise|jabber|anyconnect|secure\s+client|fortimail|fortiweb|forticlient|fortimanager|fortianalyzer|fortisiem|fortisoar|fortiproxy|openmanage|supportassist|oneview|sannav|clearpass|active\s+iq|snapcenter|panorama|cortex|zabbix|docker|kubernetes|nginx|tomcat|apache|mysql|mariadb|postgresql|redis|mongodb|kafka|rabbitmq|harbor|openvpn|gitlab|jenkins|splunk|solarwinds|ivanti|software\s+agent|desktop\s+client|web\s+application|portal|plugin|sdk)\b/
+  // 4) 明确的软件/客户端/管理平台/网关应用/浏览器插件（即使厂商是 IBM/Cisco/Fortinet/Dell/HPE 也不得标为硬件设备！）
+  const softwareProductRe = /\b(?:licensing\s+agent|common\s+licensing|websphere|db2|qradar|cognos|maximo|spss|ibm\s+mq|sd-wan\s+manager|catalyst\s+center|dna\s+center|management\s+center|cisco\s+ise|license\s+on-prem|smart\s+software\s+manager|application\s+policy\s+infrastructure\s+controller|\bapic\b|jabber|anyconnect|secure\s+client|fortimail|fortiweb|forticlient|fortimanager|fortianalyzer|fortisiem|fortisoar|fortiproxy|fortipam|fortisandbox|fortiems|fortiauthenticator|fortiportal|fortivoice|fortirecorder|fortiappsec|fortindr|openmanage|supportassist|dell\s+command|inventory\s+collector|secure\s+connect\s+gateway|powersh(?:e|a)ll\s+provider|integration\s+suite|oneview|sannav|clearpass|migration\s+tool|active\s+iq|snapcenter|panorama|cortex|zabbix|docker|kubernetes|nginx|tomcat|apache|mysql|mariadb|postgresql|redis|mongodb|kafka|rabbitmq|harbor|openvpn|gitlab|jenkins|splunk|solarwinds|ivanti|chrome\s+extension|browser\s+extension|software\s+agent|desktop\s+client|web\s+application|portal|plugin|sdk)\b/
   if (softwareProductRe.test(text)) {
     return 'software'
   }
   // 5) 真正的硬件设备或嵌入式网络/存储/服务器固件 OS
-  const hardwareApplianceRe = /\b(?:fortios|fortigate|fortiswitch|nx-os|ios\s*xe|cisco\s+ios|cisco\s+ucs|cisco\s+asa|firepower|cisco\s+ftd|pan-os|panos|ontap|santricity|fabric\s+os|arubaos|comware|idrac|ilo\s*\d?|poweredge|powervault|powerstore|powerscale|vnx|proliant|nimble|alletra|primera|3par|storwize|flashsystem|oceanstor|fusionserver|cloudengine|thinksystem|synology\s+dsm|qnap\s+qts|big-ip|gaia\s+os)\b/
+  const hardwareApplianceRe = /\b(?:fortios|fortigate|fortiswitch|nx-os|ios\s*xe|cisco\s+ios|cisco\s+ucs|cisco\s+asa|firepower|cisco\s+ftd|pan-os|panos|ontap|santricity|fabric\s+os|arubaos|comware|idrac|ilo\s*\d?|openubmc|ibmc|poweredge|powervault|powerstore|powerscale|vnx|proliant|nimble|alletra|primera|3par|storwize|flashsystem|oceanstor|fusionserver|cloudengine|thinksystem|synology\s+dsm|qnap\s+qts|big-ip|gaia\s+os)\b/
   if (hardwareApplianceRe.test(text)) {
     return 'hardware'
   }
