@@ -332,7 +332,7 @@ export function ServiceOrderDetailDialog({
 
   const issueText = compactText(order?.issueDescription);
   const hasResultSection = Boolean(
-    resultText || order?.report?.resultDescription || order?.report?.customerConfirmName || order?.report?.customerName || customerSignatureText,
+    resultText || order?.report?.resultDescription || (isOnsite && (order?.report?.customerConfirmName || order?.report?.customerName || customerSignatureText)),
   );
   const hasTargetDeviceMeta = Boolean(order?.deviceModel || order?.devicePn || order?.deviceSerialNo || order?.deviceRemark);
   const hasReportedTimes = Boolean(order?.reportedDepartureAt || order?.reportedReturnAt);
