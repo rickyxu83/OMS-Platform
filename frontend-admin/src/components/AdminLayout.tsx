@@ -25,7 +25,6 @@ import {
   Menu,
   Check,
   X,
-  ChevronDown,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Textarea } from "./ui/textarea";
@@ -428,7 +427,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const [announcementOpen, setAnnouncementOpen] = useState(false);
   const [announcementSubmitting, setAnnouncementSubmitting] = useState(false);
   const [mobileNavVisible, setMobileNavVisible] = useState(true);
-  const [mobileFooterPanel, setMobileFooterPanel] = useState<"lang" | "style" | "user" | null>(null);
+  const [mobileFooterPanel, setMobileFooterPanel] = useState<"style" | "user" | null>(null);
   const [mySettingsOpen, setMySettingsOpen] = useState(false);
   const drawerTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [pendingDeviceCode, setPendingDeviceCode] = useState("");
@@ -767,6 +766,9 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             }
             .oms-mobile-footer-label {
               display: none !important;
+            }
+            .oms-mobile-lang-btn {
+              justify-content: center !important;
             }
             .oms-mobile-footer-sub {
               display: none !important;
@@ -1120,115 +1122,30 @@ export function AdminLayout({ children }: AdminLayoutProps) {
 
           {/* 移动端底部（<1024px 专用：三个按钮统一 44px 高 / rounded-xl / px-2.5 py-1.5，全部向上弹菜单；横屏合并一行） */}
           <div className="oms-mobile-footer shrink-0 space-y-1.5 border-t border-sidebar-border/80 px-2 pt-2 pb-[max(0.7rem,env(safe-area-inset-bottom,0px))] lg:hidden">
-            {/* 语言 + 页面风格：竖屏两行全宽，横屏与用户卡片合并一行；三个按钮统一内联展开面板（手风琴单开） */}
-            <div className="oms-mobile-footer-row space-y-1.5">
-              <button
-                type="button"
-                data-testid="mobile-sidebar-lang-trigger"
-                data-expanded={mobileFooterPanel === "lang" ? "true" : "false"}
-                aria-expanded={mobileFooterPanel === "lang"}
-                onClick={() => setMobileFooterPanel((p) => (p === "lang" ? null : "lang"))}
-                className="oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12.5px] font-medium transition-colors active:scale-[0.98]"
-                aria-label={`切换语言，当前${strings.common.langShort}`}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <Languages className="h-4 w-4 shrink-0 opacity-80" />
-                  <span className="oms-mobile-footer-label truncate">语言</span>
-                </span>
-                <span className="flex shrink-0 items-center gap-1">
-                  <span className="text-[12px] opacity-80">{strings.common.langShort}</span>
-                  <ChevronDown className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-200 ${mobileFooterPanel === "lang" ? "rotate-180" : ""}`} />
-                </span>
-              </button>
-              {mobileFooterPanel === "lang" ? (
-                <div data-testid="mobile-lang-panel" className="oms-mobile-drawer-panel grid grid-cols-2 gap-1 rounded-xl p-1.5">
-                  {(["zh-CN", "zh-TW"] as const).map((option) => (
+            {/* 向上展开面板槽位：风格 / 用户面板位于按钮区上方 */}
+            {mobileFooterPanel === "style" ? (
+              <div data-testid="mobile-page-effect-grid" className="oms-mobile-drawer-panel grid grid-cols-2 gap-1 rounded-xl p-1.5">
+                {PAGE_EFFECT_OPTIONS.map(({ key, shortLabel }) => {
+                  const selected = pageEffect === key;
+                  return (
                     <button
-                      key={option}
+                      key={key}
                       type="button"
-                      data-testid={`mobile-lang-option-${option}`}
-                      data-selected={lang === option ? "true" : "false"}
-                      onClick={() => {
-                        if (lang !== option) {
-                          setLang(option);
-                          toast.success(option === "zh-TW" ? STRINGS[option].common.switchedToTw : STRINGS[option].common.switchedToCn);
-                        }
-                      }}
+                      data-testid={`mobile-page-effect-option-${key}`}
+                      data-selected={selected ? "true" : "false"}
+                      onClick={() => setPageEffect(key)}
                       className="oms-mobile-swatch-btn flex min-h-[44px] min-w-0 items-center justify-between gap-1 rounded-lg px-1.5 text-left text-[11.5px] font-medium transition-colors active:scale-[0.98]"
                     >
-                      <span className="truncate">{option === "zh-CN" ? "简体中文" : "繁體中文"}</span>
-                      {lang === option ? <Check className="h-3 w-3 shrink-0" /> : null}
+                      <span className="flex min-w-0 items-center gap-1">
+                        <span className={`oms-swatch-dot oms-swatch-dot--${key}`} aria-hidden="true" />
+                        <span className="truncate">{key === "baseline" ? "纯白" : shortLabel}</span>
+                      </span>
+                      {selected ? <Check className="h-3 w-3 shrink-0" /> : null}
                     </button>
-                  ))}
-                </div>
-              ) : null}
-              <button
-                type="button"
-                data-testid="mobile-sidebar-page-effect-trigger"
-                data-expanded={mobileFooterPanel === "style" ? "true" : "false"}
-                aria-expanded={mobileFooterPanel === "style"}
-                onClick={() => setMobileFooterPanel((p) => (p === "style" ? null : "style"))}
-                className="oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12.5px] font-medium transition-colors active:scale-[0.98]"
-                aria-label={`切换页面风格，当前${currentPageEffectOption.label}`}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className={`oms-swatch-dot oms-swatch-dot--${pageEffect}`} aria-hidden="true" />
-                  <span className="oms-mobile-footer-label truncate">风格 · {currentPageEffectOption.shortLabel}</span>
-                </span>
-                <ChevronDown className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-200 ${mobileFooterPanel === "style" ? "rotate-180" : ""}`} />
-              </button>
-              {mobileFooterPanel === "style" ? (
-                <div data-testid="mobile-page-effect-grid" className="oms-mobile-drawer-panel grid grid-cols-2 gap-1 rounded-xl p-1.5">
-                  {PAGE_EFFECT_OPTIONS.map(({ key, shortLabel }) => {
-                    const selected = pageEffect === key;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        data-testid={`mobile-page-effect-option-${key}`}
-                        data-selected={selected ? "true" : "false"}
-                        onClick={() => setPageEffect(key)}
-                        className="oms-mobile-swatch-btn flex min-h-[44px] min-w-0 items-center justify-between gap-1 rounded-lg px-1.5 text-left text-[11.5px] font-medium transition-colors active:scale-[0.98]"
-                      >
-                        <span className="flex min-w-0 items-center gap-1">
-                          <span className={`oms-swatch-dot oms-swatch-dot--${key}`} aria-hidden="true" />
-                          <span className="truncate">{key === "baseline" ? "纯白" : shortLabel}</span>
-                        </span>
-                        {selected ? <Check className="h-3 w-3 shrink-0" /> : null}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null}
-            </div>
-
-            {/* 移动端用户按钮：与前两个按钮同结构同高同圆角同内边距，内联展开账号面板 */}
-            <button
-              type="button"
-              data-testid="mobile-sidebar-user-trigger"
-              data-expanded={mobileFooterPanel === "user" ? "true" : "false"}
-              aria-expanded={mobileFooterPanel === "user"}
-              title={`${currentDisplayName}${currentRoleLabel ? ` · ${currentRoleLabel}` : ""}`}
-              onClick={() => setMobileFooterPanel((p) => (p === "user" ? null : "user"))}
-              className="oms-mobile-drawer-card oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-              aria-label="打开我的账号面板"
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="relative shrink-0">
-                  <UserAvatar user={currentUser} className="oms-mobile-footer-avatar h-[24px] w-[24px] shrink-0" textClassName="text-[11px]" />
-                  <span className="oms-online-dot" aria-hidden="true" />
-                </span>
-                <span className="min-w-0">
-                  <span title={currentDisplayName} className="block truncate text-[12.5px] font-medium leading-tight text-sidebar-foreground">
-                    {currentDisplayName}
-                  </span>
-                  <span title={currentRoleLabel} className="oms-mobile-footer-sub mt-0.5 block truncate text-[10.5px] leading-snug text-muted-foreground">
-                    {currentRoleLabel || strings.common.systemName}
-                  </span>
-                </span>
-              </span>
-              <ChevronDown className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-200 ${mobileFooterPanel === "user" ? "rotate-180" : ""}`} />
-            </button>
+                  );
+                })}
+              </div>
+            ) : null}
             {mobileFooterPanel === "user" ? (
               <div data-testid="mobile-user-panel" className="oms-mobile-drawer-panel space-y-1 rounded-xl p-1.5">
                 <button
@@ -1272,6 +1189,66 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                 </button>
               </div>
             ) : null}
+
+            {/* 语言 + 页面风格：语言点击直接切换简繁（无菜单）；风格/用户面板向上展开 */}
+            <div className="oms-mobile-footer-row space-y-1.5">
+              <button
+                type="button"
+                data-testid="mobile-sidebar-lang-trigger"
+                onClick={handleLangToggle}
+                className="oms-mobile-lang-btn oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12.5px] font-medium transition-colors active:scale-[0.98]"
+                aria-label={`切换语言，当前${strings.common.langShort}`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <Languages className="h-4 w-4 shrink-0 opacity-80" />
+                  <span className="oms-mobile-footer-label truncate">语言</span>
+                </span>
+                <span className="oms-mobile-footer-label shrink-0 text-[12px] opacity-80">{strings.common.langShort}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="mobile-sidebar-page-effect-trigger"
+                data-expanded={mobileFooterPanel === "style" ? "true" : "false"}
+                aria-expanded={mobileFooterPanel === "style"}
+                onClick={() => setMobileFooterPanel((p) => (p === "style" ? null : "style"))}
+                className="oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12.5px] font-medium transition-colors active:scale-[0.98]"
+                aria-label={`切换页面风格，当前${currentPageEffectOption.label}`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className={`oms-swatch-dot oms-swatch-dot--${pageEffect}`} aria-hidden="true" />
+                  <span className="oms-mobile-footer-label truncate">风格 · {currentPageEffectOption.shortLabel}</span>
+                </span>
+                <ChevronUp className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-200 ${mobileFooterPanel === "style" ? "rotate-180" : ""}`} />
+              </button>
+            </div>
+
+            {/* 移动端用户按钮：与风格按钮同结构同高同圆角同内边距，面板向上展开 */}
+            <button
+              type="button"
+              data-testid="mobile-sidebar-user-trigger"
+              data-expanded={mobileFooterPanel === "user" ? "true" : "false"}
+              aria-expanded={mobileFooterPanel === "user"}
+              title={`${currentDisplayName}${currentRoleLabel ? ` · ${currentRoleLabel}` : ""}`}
+              onClick={() => setMobileFooterPanel((p) => (p === "user" ? null : "user"))}
+              className="oms-mobile-drawer-card oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+              aria-label="打开我的账号面板"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="relative shrink-0">
+                  <UserAvatar user={currentUser} className="oms-mobile-footer-avatar h-[24px] w-[24px] shrink-0" textClassName="text-[11px]" />
+                  <span className="oms-online-dot" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span title={currentDisplayName} className="block truncate text-[12.5px] font-medium leading-tight text-sidebar-foreground">
+                    {currentDisplayName}
+                  </span>
+                  <span title={currentRoleLabel} className="oms-mobile-footer-sub mt-0.5 block truncate text-[10.5px] leading-snug text-muted-foreground">
+                    {currentRoleLabel || strings.common.systemName}
+                  </span>
+                </span>
+              </span>
+              <ChevronUp className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-200 ${mobileFooterPanel === "user" ? "rotate-180" : ""}`} />
+            </button>
 
             <div className="oms-mobile-footer-version flex items-center justify-between px-0.5 text-[10px] text-muted-foreground">
               <span className="truncate">OMS</span>
