@@ -78,6 +78,7 @@ async function ensureTables() {
       source_name VARCHAR(128) DEFAULT NULL,
       matched_catalog_models_json TEXT DEFAULT NULL,
       affected_customers_json TEXT DEFAULT NULL,
+      related_vendor_customers_json TEXT DEFAULT NULL,
       affected_customer_count INT NOT NULL DEFAULT 0,
       match_scope ENUM('customer_model', 'customer_vendor', 'catalog', 'order_software') NOT NULL DEFAULT 'catalog',
       matched_keywords_json TEXT DEFAULT NULL,
@@ -90,6 +91,16 @@ async function ensureTables() {
       KEY idx_intel_vendor (vendor_key)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
   )
+  const relatedCols = await query(
+    `SELECT column_name AS col
+     FROM information_schema.columns
+     WHERE table_schema = DATABASE()
+       AND table_name = 'tech_intel_items'
+       AND column_name = 'related_vendor_customers_json'`,
+  )
+  if (!relatedCols.length) {
+    await query('ALTER TABLE tech_intel_items ADD COLUMN related_vendor_customers_json TEXT DEFAULT NULL AFTER affected_customers_json')
+  }
   tablesReady = true
 }
 
@@ -528,8 +539,9 @@ async function fetchVmwareRssItems() {
     const items = parseRssXml(text).slice(0, 12)
     for (const item of items) {
       const cveId = item.cves[0] || null
-      const isAdvisory = /vmsa-|cve-|vulnerabilit|security|patch|esxi|vcenter|vsphere/i.test(`${item.title} ${item.summary}`)
-      if (!isAdvisory) continue
+      // 仅收真正的 VMSA 安全公告，过滤掉营销科普博文（如 Neutralizing PHP2Shell with vDefend）
+      const isGenuineVmsa = /\bVMSA-\d{4}-\d+\b/i.test(`${item.title} ${item.summary}`)
+      if (!isGenuineVmsa) continue
       const hash = crypto.createHash('sha1').update(item.url || item.guid).digest('hex').slice(0, 16)
       results.push({
         dedupKey: cveId || `vmware:${hash}`,
@@ -817,12 +829,12 @@ async function refreshTechIntel() {
            (dedup_key, cve_id, intel_type, vendor, vendor_key, category, title, summary,
             cvss_score, severity, is_kev, affected_models_json, fixed_versions, vendor_url,
             source, source_name, matched_catalog_models_json, affected_customers_json,
-            affected_customer_count, match_scope, matched_keywords_json, published_at, fetched_at)
+            related_vendor_customers_json, affected_customer_count, match_scope, matched_keywords_json, published_at, fetched_at)
          VALUES
            (:dedupKey, :cveId, :intelType, :vendor, :vendorKey, :category, :title, :summary,
             :cvssScore, :severity, :isKev, :affectedModelsJson, :fixedVersions, :vendorUrl,
             :source, :sourceName, :matchedCatalogModelsJson, :affectedCustomersJson,
-            :affectedCustomerCount, :matchScope, :matchedKeywordsJson, :publishedAt, NOW())
+            :relatedVendorCustomersJson, :affectedCustomerCount, :matchScope, :matchedKeywordsJson, :publishedAt, NOW())
          ON DUPLICATE KEY UPDATE
            cve_id = COALESCE(VALUES(cve_id), cve_id),
            vendor = VALUES(vendor),
@@ -842,6 +854,7 @@ async function refreshTechIntel() {
              THEN VALUES(vendor_url) ELSE vendor_url END,
            matched_catalog_models_json = VALUES(matched_catalog_models_json),
            affected_customers_json = VALUES(affected_customers_json),
+           related_vendor_customers_json = VALUES(related_vendor_customers_json),
            affected_customer_count = VALUES(affected_customer_count),
            match_scope = VALUES(match_scope),
            matched_keywords_json = VALUES(matched_keywords_json),
@@ -853,7 +866,7 @@ async function refreshTechIntel() {
           intelType: item.intelType || 'vulnerability',
           vendor: String(match.vendor || '未知厂商').slice(0, 128),
           vendorKey: String(match.vendorKey || 'unknown').slice(0, 128),
-          category: match.category || 'hardware',
+          category: match.category || 'software',
           title: String(item.title || item.cveId || '').slice(0, 500),
           summary: item.summary ? String(item.summary).slice(0, 2000) : null,
           cvssScore: item.cvssScore != null && Number.isFinite(Number(item.cvssScore)) ? Number(item.cvssScore) : null,
@@ -866,6 +879,7 @@ async function refreshTechIntel() {
           sourceName: item.sourceName ? String(item.sourceName).slice(0, 128) : null,
           matchedCatalogModelsJson: JSON.stringify(match.matchedCatalogModels || []),
           affectedCustomersJson: JSON.stringify(match.affectedCustomers || []),
+          relatedVendorCustomersJson: JSON.stringify(match.relatedVendorCustomers || []),
           affectedCustomerCount: (match.affectedCustomers || []).length,
           matchScope: match.matchScope || 'catalog',
           matchedKeywordsJson: JSON.stringify(match.matchedKeywords || []),
@@ -907,6 +921,7 @@ function formatIntelRow(row) {
   const affectedModels = parseJsonSafe(row.affectedModelsJson, [])
   const matchedCatalogModels = parseJsonSafe(row.matchedCatalogModelsJson, [])
   const affectedCustomers = parseJsonSafe(row.affectedCustomersJson, [])
+  const relatedVendorCustomers = parseJsonSafe(row.relatedVendorCustomersJson, [])
   const matchedKeywords = parseJsonSafe(row.matchedKeywordsJson, [])
   return {
     id: Number(row.id),
@@ -930,6 +945,7 @@ function formatIntelRow(row) {
     sourceName: row.sourceName || row.source,
     matchedCatalogModels: Array.isArray(matchedCatalogModels) ? matchedCatalogModels : [],
     affectedCustomers: Array.isArray(affectedCustomers) ? affectedCustomers : [],
+    relatedVendorCustomers: Array.isArray(relatedVendorCustomers) ? relatedVendorCustomers : [],
     affectedCustomerCount: Number(row.affectedCustomerCount || affectedCustomers.length || 0),
     matchScope: row.matchScope,
     matchedKeywords: Array.isArray(matchedKeywords) ? matchedKeywords : [],
@@ -975,6 +991,7 @@ async function listTechIntel({ limit = 30, severity = '', category = '', vendor 
             vendor_url AS vendorUrl, source, source_name AS sourceName,
             matched_catalog_models_json AS matchedCatalogModelsJson,
             affected_customers_json AS affectedCustomersJson,
+            related_vendor_customers_json AS relatedVendorCustomersJson,
             affected_customer_count AS affectedCustomerCount,
             match_scope AS matchScope, matched_keywords_json AS matchedKeywordsJson,
             published_at AS publishedAt, fetched_at AS fetchedAt
@@ -1033,6 +1050,7 @@ async function getTechIntelDetail(id) {
             vendor_url AS vendorUrl, source, source_name AS sourceName,
             matched_catalog_models_json AS matchedCatalogModelsJson,
             affected_customers_json AS affectedCustomersJson,
+            related_vendor_customers_json AS relatedVendorCustomersJson,
             affected_customer_count AS affectedCustomerCount,
             match_scope AS matchScope, matched_keywords_json AS matchedKeywordsJson,
             published_at AS publishedAt, fetched_at AS fetchedAt

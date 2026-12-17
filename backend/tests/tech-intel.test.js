@@ -166,4 +166,87 @@ assert.strictEqual(vmwMatch.affectedCustomers.length, 1)
 assert.strictEqual(vmwMatch.affectedCustomers[0].customerName, '颀中科技(苏州)有限公司')
 assert.strictEqual(vmwMatch.affectedCustomers[0].matchType, 'order')
 
-console.log('tech-intel.test.js PASSED (all 7 suites)')
+// 7d. 回归测试：IBM Common Licensing Agent 软件漏洞 → 必须归类 software，绝不把 IBM 存储/磁带库客户列为受影响客户！
+const ibmInventory = {
+  ...inventory,
+  catalogModels: [
+    ...inventory.catalogModels,
+    { brand: 'IBM', brandKey: 'ibm', category: 'storage', model: 'Storwize V3700' },
+    { brand: 'Cisco', brandKey: 'cisco', category: 'network', model: 'Catalyst 9300' },
+    { brand: 'Huawei', brandKey: 'huawei', category: 'network', model: 'S5735-S48T4XE-V2' },
+  ],
+  customerDevices: [
+    ...inventory.customerDevices,
+    {
+      customerId: 101,
+      customerName: '启佳通讯',
+      model: 'IBM Storwize V3700',
+      vendorKeys: ['ibm'],
+      familyTokens: extractDeviceFamilyTokens('IBM Storwize V3700'),
+    },
+    {
+      customerId: 102,
+      customerName: '联咏科技',
+      model: 'Cisco Catalyst 9300',
+      vendorKeys: ['cisco'],
+      familyTokens: extractDeviceFamilyTokens('Cisco Catalyst 9300'),
+    },
+    {
+      customerId: 103,
+      customerName: '京隆科技独墅湖厂',
+      model: 'Huawei S5735-S48T4XE-V2',
+      vendorKeys: ['huawei'],
+      familyTokens: extractDeviceFamilyTokens('Huawei S5735-S48T4XE-V2'),
+    },
+  ],
+}
+
+const ibmSoftwareCve = matchIntelAgainstInventory({
+  source: 'nvd',
+  title: 'CVE-2025-15399: IBM Common Licensing Agent 9.0 allows code execution.',
+  summary: 'IBM Common Licensing Agent vulnerability.',
+  affectedModels: ['ibm common licensing agent (9.0)'],
+  cpeParts: ['a'],
+  cpeVendors: ['ibm'],
+}, ibmInventory)
+assert.strictEqual(ibmSoftwareCve.matched, true)
+assert.strictEqual(ibmSoftwareCve.category, 'software', 'IBM Common Licensing Agent 必须归类基础软件，而非硬件设备')
+assert.strictEqual(ibmSoftwareCve.affectedCustomers.length, 0, '同厂商不同产品（IBM 存储）绝不能列入受影响客户')
+assert.strictEqual(ibmSoftwareCve.relatedVendorCustomers.length, 1, '同厂商其他产品只放弱参考列表')
+
+// 7e. 回归测试：Fortinet FortiMail 漏洞绝不能把 FortiGate 防火墙客户标为受影响，且应归类 software
+const fortiMailMatch = matchIntelAgainstInventory({
+  source: 'nvd',
+  title: 'CVE-2026-104286: Fortinet FortiMail Path Traversal Vulnerability',
+  summary: 'Path traversal in FortiMail.',
+  affectedModels: ['fortinet fortimail (7.4.0 ~ < 7.4.9)'],
+  cpeParts: ['a'],
+  cpeVendors: ['fortinet'],
+}, ibmInventory)
+assert.strictEqual(fortiMailMatch.category, 'software')
+assert.strictEqual(fortiMailMatch.affectedCustomers.length, 0, 'FortiGate 客户不受 FortiMail 漏洞影响')
+
+// 7f. 回归测试：Cisco Catalyst SD-WAN Manager 软件不能误命中 Catalyst 9300 交换机
+const sdwanMatch = matchIntelAgainstInventory({
+  source: 'nvd',
+  title: 'CVE-2026-76504: Cisco Catalyst SD-WAN Manager Authentication Bypass',
+  affectedModels: ['cisco catalyst sd-wan manager (< 20.9.10.1)'],
+  cpeParts: ['a'],
+  cpeVendors: ['cisco'],
+}, ibmInventory)
+assert.strictEqual(sdwanMatch.category, 'software')
+assert.strictEqual(sdwanMatch.affectedCustomers.length, 0, 'Catalyst 9300 交换机不受 SD-WAN Manager 漏洞影响')
+
+// 7g. 回归测试：H3C Magic NX15 家用路由器 & Makunet 第三方项目直接过滤丢弃
+assert.strictEqual(matchIntelAgainstInventory({
+  source: 'nvd',
+  title: 'CVE-2026-112370: A vulnerability was found in H3C Magic NX15 100R017.',
+  affectedModels: [],
+}, ibmInventory).matched, false, 'H3C 家用 Magic NX15 应被过滤')
+assert.strictEqual(matchIntelAgainstInventory({
+  source: 'nvd',
+  title: 'CVE-2026-110123: Makunet maku-boot 4.3.0 missing authentication.',
+  affectedModels: [],
+}, ibmInventory).matched, false, '第三方 Makunet 不应误命中华为')
+
+console.log('tech-intel.test.js PASSED (all precision & regression suites)')

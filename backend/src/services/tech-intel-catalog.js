@@ -417,7 +417,7 @@ function inferVendorsFromModelText(modelText) {
   if (/\bpalo\s*alto\b|\bpa-\d{3,4}\b|\bpan-os\b/.test(text)) vendors.add('palo alto')
   if (/\bibm\b|\bstorwize\b|\bflashsystem\b|\b2005-b\d+\b|\b2498-b\d+\b/.test(text)) vendors.add('ibm')
   if (/\bbrocade\b|\b2005-b\d+\b|\b2498-b\d+\b|\bg6\d{2}\b|\bds-\d{4}b\b/.test(text)) vendors.add('brocade')
-  if (/\bh3c\b|\bs3100\b|\bs5\d{3}\b|\bcomware\b|\buniserver\b/.test(text)) vendors.add('h3c')
+  if (/\bh3c\b|新华三|\bcomware\b|\buniserver\b/.test(text) || (/\bs3100\b/.test(text) && !/\bhuawei\b|华为/.test(text))) vendors.add('h3c')
   if (/\bhuawei\b|华为|\boceanstor\b|\bfusionserver\b|\bcloudengine\b/.test(text)) vendors.add('huawei')
   if (/\baruba\b|\bclearpass\b/.test(text)) vendors.add('aruba')
   if (/\blenovo\b|\bthinksystem\b|\bthinkagile\b/.test(text)) vendors.add('lenovo')
@@ -433,52 +433,76 @@ function inferVendorsFromModelText(modelText) {
   return [...vendors]
 }
 
-// 从客户设备型号提取关键产品线/系列词（用于精确比对漏洞受影响型号，如 "Forti Gate FG-100E" → ["fortigate", "fortios", "fg-100e"]）
+// 从客户设备型号提取精确产品线/系列词（严禁写入裸厂商名，防止同厂商不同产品跨线误报）
 function extractDeviceFamilyTokens(modelText) {
   const lower = String(modelText || '').trim().toLowerCase()
   if (!lower) return []
   const tokens = new Set()
-  // 常见产品线映射
+  const isHuawei = /\bhuawei\b|华为/.test(lower)
+  const isH3c = /\bh3c\b|新华三|华三|\bcomware\b/.test(lower)
+
+  // 严格产品线映射（每个 token 必须指向具体产品/设备操作系统，不含泛厂商名）
   const familyRules = [
     [/forti\s*gate|fg-\d+/, ['fortigate', 'fortios']],
-    [/forti\s*switch/, ['fortiswitch']],
+    [/forti\s*switch/, ['fortiswitch', 'fortiswitchos']],
     [/forti\s*manager/, ['fortimanager']],
     [/forti\s*analyzer/, ['fortianalyzer']],
-    [/\bvnx\b/, ['vnx', 'vnx2', 'dell emc vnx']],
+    [/forti\s*mail/, ['fortimail']],
+    [/forti\s*web/, ['fortiweb']],
+    [/\bvnx\b/, ['dell emc vnx', 'vnx oe', 'vnx2', 'vnx5400', 'vnx5500']],
     [/powervault|me4\d{3}|me5\d{3}/, ['powervault', 'me4', 'me5']],
-    [/poweredge|r\d{3,4}x?d?\b/, ['poweredge', 'idrac']],
+    [/poweredge|\br\d{3,4}x?d?\b/, ['poweredge', 'idrac']],
     [/data\s*domain|\bdd\d{3,4}\b/, ['data domain', 'ddos']],
     [/powerstore/, ['powerstore']],
     [/powerscale|isilon/, ['powerscale', 'isilon', 'onefs']],
-    [/\bfas\d{3,4}\b|\baff\b/, ['ontap', 'fas', 'aff']],
+    [/\bfas\d{3,4}\b|\baff\b/, ['ontap', 'netapp fas', 'netapp aff']],
     [/\be28\d{2}\b|\be5\d{3}\b|e-series/, ['e-series', 'santricity']],
-    [/proliant|dl\d{3}\s*gen\d/, ['proliant', 'ilo', 'oneview']],
-    [/nimble/, ['nimble', 'nimbleos']],
+    [/proliant|dl\d{3}\s*gen\d/, ['proliant', 'hpe ilo', 'ilo 4', 'ilo 5', 'ilo 6']],
+    [/nimble/, ['nimbleos', 'nimble storage']],
     [/alletra/, ['alletra']],
     [/primera|3par/, ['primera', '3par']],
-    [/catalyst/, ['catalyst', 'ios xe', 'ios']],
-    [/\bucs\b/, ['ucs', 'cisco ucs']],
-    [/nexus/, ['nexus', 'nx-os']],
-    [/pa-\d{3,4}|palo\s*alto/, ['pan-os', 'globalprotect', 'palo alto']],
-    [/storwize|v3700|v5000|v7000/, ['storwize', 'spectrum virtualize', 'flashsystem']],
-    [/2005-b|2498-b|brocade/, ['fabric os', 'brocade', 'sannav']],
-    [/s3100|s5\d{3}|h3c/, ['comware', 'h3c']],
+    // Catalyst 交换机只匹配 IOS XE / Catalyst 交换机系列，绝不用裸词 "catalyst" 或 "ios" 防止误命中 SD-WAN Manager / Apple iOS
+    [/catalyst/, ['ios xe', 'cisco ios', 'catalyst 9', 'catalyst 2960', 'catalyst 3850', 'catalyst 3650']],
+    [/\bucs\b/, ['cisco ucs', 'ucs manager', 'ucs central', 'cisco imc']],
+    [/nexus/, ['nx-os', 'cisco nexus']],
+    [/\basa\b|firepower|\bftd\b/, ['cisco asa', 'firepower', 'cisco ftd']],
+    [/pa-\d{3,4}/, ['pan-os', 'panos', 'globalprotect']],
+    [/storwize|v3700|v5000|v7000|flashsystem/, ['storwize', 'spectrum virtualize', 'flashsystem']],
+    [/\bts\d{4}\b|\b3573\b|tape\s*library/, ['ibm tape', 'ltfs', 'ts3100', 'ts3200', 'ts4300']],
+    [/2005-b|2498-b|brocade|ds-\d{4}b/, ['fabric os', 'brocade fabric', 'brocade san']],
     [/oceanstor/, ['oceanstor']],
     [/fusionserver/, ['fusionserver', 'ibmc']],
-    [/aruba/, ['arubaos', 'aruba', 'clearpass']],
+    [/cloudengine/, ['cloudengine', 'huawei vrp']],
+    [/aruba/, ['arubaos', 'aruba instant', 'aos-cx']],
     [/thinksystem/, ['thinksystem', 'xclarity']],
-    [/synology/, ['dsm', 'synology']],
-    [/qnap/, ['qts', 'quts', 'qnap']],
+    [/synology|群晖/, ['synology dsm', 'diskstation manager']],
+    [/qnap|威联通/, ['qnap qts', 'quts hero']],
+    [/big-ip|\bf5\b/, ['big-ip', 'f5 tmos']],
+    [/check\s*point|checkpoint/, ['check point gaia', 'security gateway']],
   ]
   for (const [re, familyList] of familyRules) {
     if (re.test(lower)) {
       for (const f of familyList) tokens.add(f)
     }
   }
-  // 同时也提取具体的型号代码（如 FG-100E, FAS2750, VNX5400, DL380, PA-450, ME4012）
+  if (isH3c && /s\d{4}|comware/.test(lower)) {
+    tokens.add('h3c comware')
+    tokens.add('comware')
+  }
+  if (isHuawei && /s\d{4}/.test(lower)) {
+    tokens.add('huawei vrp')
+    tokens.add('cloudengine')
+  }
+  // 同时也提取具体的型号代码（如 FG-100E, FAS2750, VNX5400, DL380, PA-450, ME4012, S5735）
   const modelCodes = lower.match(/[a-z]{2,6}[-]?\d{2,5}[a-z0-9]*/g) || []
   for (const code of modelCodes) {
-    if (code.length >= 4 && !/^gen\d+$/.test(code)) tokens.add(code)
+    if (code.length >= 4 && !/^gen\d+$/.test(code) && !/^s\d{4}$/.test(code)) {
+      tokens.add(code)
+    } else if (/^s\d{4}$/.test(code)) {
+      // 交换机数字型号需带厂商前缀，防华为 S5735 与华三 S5130 串台
+      if (isHuawei) tokens.add(`huawei ${code}`)
+      else if (isH3c) tokens.add(`h3c ${code}`)
+    }
   }
   return [...tokens]
 }
@@ -660,9 +684,11 @@ function parseNvdCve(vulnWrapper) {
   const enDesc = descriptions.find((d) => d.lang === 'en')?.value || descriptions[0]?.value || ''
   const summary = String(zhDesc || enDesc).replace(/\s+/g, ' ').trim()
 
-  // 从 CPE 配置提取受影响产品/版本范围 + 修复版本
+  // 从 CPE 配置提取受影响产品/版本范围 + 修复版本 + CPE 类别（h=硬件/o=系统固件/a=软件应用）与权威厂商
   const affectedModels = []
   const fixedVersions = []
+  const cpeParts = new Set()
+  const cpeVendors = new Set()
   const seenModels = new Set()
   const seenFixes = new Set()
   const configs = Array.isArray(cve.configurations) ? cve.configurations : []
@@ -672,8 +698,10 @@ function parseNvdCve(vulnWrapper) {
         if (match.vulnerable === false) continue
         const parts = String(match.criteria || '').split(':')
         if (parts.length < 6) continue
+        if (parts[2]) cpeParts.add(parts[2].toLowerCase())
         const vendor = parts[3].replace(/_/g, ' ')
         const product = parts[4].replace(/_/g, ' ')
+        if (vendor && vendor !== '*') cpeVendors.add(vendor.toLowerCase())
         const ver = parts[5]
         let rangeText = ''
         if (match.versionStartIncluding && match.versionEndExcluding) {
@@ -725,6 +753,8 @@ function parseNvdCve(vulnWrapper) {
     severity,
     isKev: false,
     affectedModels,
+    cpeParts: [...cpeParts],
+    cpeVendors: [...cpeVendors],
     fixedVersions: fixedVersions.length ? fixedVersions.join('；') : null,
     vendorUrl,
     source: 'nvd',
@@ -733,19 +763,75 @@ function parseNvdCve(vulnWrapper) {
   }
 }
 
+// 过滤消费级/移动端/无关第三方开源噪音（如 H3C 家用 Magic NX、Cisco Jabber for Android、misp-modules、EV 充电栈等）
+const NOISE_EXCLUSION_PATTERNS = [
+  /\bmagic\s+nx\d+/i,
+  /\bjabber\s+for\s+(?:android|ios|iphone|ipad)\b/i,
+  /\bmisp-modules\b/i,
+  /\beverest\b.*\bev\s+charg/i,
+  /\bmaku-boot\b|\bmakunet\b/i,
+  /\bneutralizing\s+php2shell\b/i,
+  /\b(?:android|ios)\s+app\b/i,
+]
+
+function isNoiseIntel(item) {
+  const text = `${item.title || ''} ${(item.affectedModels || []).join(' ')}`
+  return NOISE_EXCLUSION_PATTERNS.some((re) => re.test(text))
+}
+
+// 精准分类：区分「硬件设备」「虚拟化」「操作系统」「备份软件」「基础软件」，防止软件漏洞错标为硬件设备
+function classifyIntelCategory(item, fallbackCategory = 'hardware') {
+  const text = [
+    item.productHint || '',
+    item.title || '',
+    ...(Array.isArray(item.affectedModels) ? item.affectedModels : []),
+  ].join(' ').toLowerCase()
+
+  // 1) 备份软件优先
+  if (/\b(?:veeam|veritas|netbackup|backup\s*exec|commvault|acronis|cohesity|rubrik|data\s*domain|avamar|networker|anybackup|vinchin|storeonce)\b/.test(text)) {
+    return 'backup'
+  }
+  // 2) 虚拟化优先（含 H3C CVM、VMware ESXi/vCenter/vSphere/NSX/vSAN、Citrix、Nutanix、Proxmox、Hyper-V、KVM）
+  if (/\b(?:vmware|esxi|vcenter|vsphere|vsan|nsx|citrix|xenserver|nutanix|proxmox|hyper-v|kvm|qemu|cloud\s+virtualization|h3c\s+cvm)\b/.test(text)) {
+    return 'virtualization'
+  }
+  // 3) 操作系统
+  if (/\b(?:windows\s+server|microsoft\s+windows|red\s*hat|rhel|ubuntu|debian|suse|sles|oracle\s+linux|ibm\s+aix|euleros|linux\s+kernel)\b/.test(text)) {
+    return 'os'
+  }
+  // 4) 明确的软件/客户端/管理平台/网关应用（即使厂商是 IBM/Cisco/Fortinet/Dell/HPE 也不得标为硬件设备！）
+  const softwareProductRe = /\b(?:licensing\s+agent|common\s+licensing|websphere|db2|qradar|cognos|maximo|spss|ibm\s+mq|sd-wan\s+manager|catalyst\s+center|dna\s+center|management\s+center|cisco\s+ise|jabber|anyconnect|secure\s+client|fortimail|fortiweb|forticlient|fortimanager|fortianalyzer|fortisiem|fortisoar|fortiproxy|openmanage|supportassist|oneview|sannav|clearpass|active\s+iq|snapcenter|panorama|cortex|zabbix|docker|kubernetes|nginx|tomcat|apache|mysql|mariadb|postgresql|redis|mongodb|kafka|rabbitmq|harbor|openvpn|gitlab|jenkins|splunk|solarwinds|ivanti|software\s+agent|desktop\s+client|web\s+application|portal|plugin|sdk)\b/
+  if (softwareProductRe.test(text)) {
+    return 'software'
+  }
+  // 5) 真正的硬件设备或嵌入式网络/存储/服务器固件 OS
+  const hardwareApplianceRe = /\b(?:fortios|fortigate|fortiswitch|nx-os|ios\s*xe|cisco\s+ios|cisco\s+ucs|cisco\s+asa|firepower|cisco\s+ftd|pan-os|panos|ontap|santricity|fabric\s+os|arubaos|comware|idrac|ilo\s*\d?|poweredge|powervault|powerstore|powerscale|vnx|proliant|nimble|alletra|primera|3par|storwize|flashsystem|oceanstor|fusionserver|cloudengine|thinksystem|synology\s+dsm|qnap\s+qts|big-ip|gaia\s+os)\b/
+  if (hardwareApplianceRe.test(text)) {
+    return 'hardware'
+  }
+  // 6) 若 NVD CPE 明确全为应用软件（cpe:2.3:a:）且无硬件/固件 CPE，归为基础软件
+  const cpeParts = Array.isArray(item.cpeParts) ? item.cpeParts : []
+  if (cpeParts.length > 0 && cpeParts.every((p) => p === 'a')) {
+    return 'software'
+  }
+  return fallbackCategory || 'software'
+}
+
 /**
- * 严格「命中才推」匹配器：将单条原始情报与订阅池 + 型号库 + 客户在用设备 + 工单软件映射做比对
- * @param {object} item 原始情报
- * @param {object} inventory
- *   - subscriptions: Array<{ keyword, displayName, category, aliases, source }>
- *   - catalogModels: Array<{ brand, brandKey, category, model }>
- *   - customerDevices: Array<{ customerId, customerName, model, vendorKeys, familyTokens }>
- *   - orderKeywordCustomers: Map<keyword, Array<{ customerId, customerName }>>
+ * 严格「命中才推」+「产品级精确受影响客户」匹配器
+ * - affectedCustomers：只收录产品线/型号精确命中客户在用设备（或软件类历史工单命中）的客户；同厂商不同产品绝不列入！
+ * - relatedVendorCustomers：同厂商其他在用设备单独存放，仅作弱参考，不计入 affectedCustomerCount。
  */
 function matchIntelAgainstInventory(item, inventory) {
-  // 优先匹配结构化厂商/产品/标题/CPE，避免长英文摘要中的偶然提及造成误归属（如 Google Brotli 误标 Cisco）
+  if (isNoiseIntel(item)) {
+    return { matched: false }
+  }
+
+  // NVD 条目若带 CPE 权威厂商，只匹配 CPE/产品/标题，绝不因摘要中顺带提到某厂商词而误归属（杜绝 Makunet/EVerest 误标华为）
+  const hasCpeVendors = Array.isArray(item.cpeVendors) && item.cpeVendors.length > 0
   const hasStructuredTarget = Boolean(
     item.source === 'cisa_kev'
+      || item.source === 'nvd'
       || (Array.isArray(item.affectedModels) && item.affectedModels.length > 0),
   )
   const primaryMatchText = [
@@ -753,11 +839,17 @@ function matchIntelAgainstInventory(item, inventory) {
     item.productHint || '',
     item.title || '',
     ...(Array.isArray(item.affectedModels) ? item.affectedModels : []),
+    ...(hasCpeVendors ? item.cpeVendors : []),
   ].join(' ').toLowerCase()
   const haystack = hasStructuredTarget
     ? primaryMatchText
     : `${primaryMatchText} ${item.summary || ''}`.toLowerCase()
-  const fullContextForModel = `${primaryMatchText} ${item.summary || ''}`.toLowerCase()
+  // 产品型号比对仅看结构化产品名与标题（避免长摘要里“such as ...”误命中）
+  const productMatchText = [
+    item.productHint || '',
+    item.title || '',
+    ...(Array.isArray(item.affectedModels) ? item.affectedModels : []),
+  ].join(' ').toLowerCase()
 
   const subscriptions = inventory?.subscriptions || []
   const catalogModels = inventory?.catalogModels || []
@@ -772,9 +864,8 @@ function matchIntelAgainstInventory(item, inventory) {
 
   const matchedSubs = []
   for (const sub of subscriptions) {
-    if (sub.enabled === false || sub.enabled === 0) continue
+    if (sub.enabled === false || sub.enabled === 0 || sub.reviewStatus === 'blocked') continue
     const aliases = Array.isArray(sub.aliases) && sub.aliases.length ? sub.aliases : [sub.keyword, sub.displayName]
-    // 若情报自带明确 vendorHint（如 CISA KEV 的 vendorProject），优先校验
     const hit = aliases.some((alias) => containsToken(haystack, alias))
     if (hit) matchedSubs.push(sub)
   }
@@ -788,7 +879,7 @@ function matchIntelAgainstInventory(item, inventory) {
     const scoreOf = (s) => {
       if (customerVendorSet.has(s.keyword)) return 40
       if (catalogBrandSet.has(s.keyword)) return 30
-      if (s.source === 'order') return 25
+      if (s.source === 'order' || s.source === 'manual') return 25
       if (s.category !== 'hardware') return 20
       return 10
     }
@@ -797,24 +888,25 @@ function matchIntelAgainstInventory(item, inventory) {
 
   const primary = matchedSubs[0]
   const matchedKeywordSet = new Set(matchedSubs.map((s) => s.keyword))
+  const resolvedCategory = classifyIntelCategory(item, primary.category)
 
-  // 硬件类情报：必须在客户在用设备、型号库、或工单发现的硬件关键词中命中才推送（严格「命中才推」）
+  // 硬件类情报：必须在客户在用设备、型号库、或工单/手动订阅中命中才推送
   if (primary.category === 'hardware') {
     const inCustomer = [...matchedKeywordSet].some((k) => customerVendorSet.has(k))
     const inCatalog = [...matchedKeywordSet].some((k) => catalogBrandSet.has(k))
-    const inOrder = matchedSubs.some((s) => s.source === 'order')
-    if (!inCustomer && !inCatalog && !inOrder) {
+    const inOrderOrManual = matchedSubs.some((s) => s.source === 'order' || s.source === 'manual')
+    if (!inCustomer && !inCatalog && !inOrderOrManual) {
       return { matched: false }
     }
   }
 
-  // 1) 匹配设备型号库
+  // 1) 匹配设备型号库（严格产品线比对）
   const matchedCatalog = []
   const seenCatalog = new Set()
   for (const cm of catalogModels) {
     if (!matchedKeywordSet.has(cm.brandKey)) continue
     const familyTokens = extractDeviceFamilyTokens(cm.model)
-    const exactHit = familyTokens.some((tok) => containsToken(fullContextForModel, tok))
+    const exactHit = familyTokens.some((tok) => containsToken(productMatchText, tok))
     if (exactHit && !seenCatalog.has(cm.model)) {
       seenCatalog.add(cm.model)
       matchedCatalog.push({ brand: cm.brand, model: cm.model, category: cm.category, exact: true })
@@ -822,14 +914,17 @@ function matchIntelAgainstInventory(item, inventory) {
     if (matchedCatalog.length >= 8) break
   }
 
-  // 2) 匹配客户在用设备（先按具体产品线/型号精确命中，退而按厂商在用设备兜底标注）
+  // 2) 产品级精确匹配客户在用设备：同厂商不同产品放 relatedVendorCustomers，绝不放入 affectedCustomers！
   const exactCustomerMap = new Map()
-  const vendorCustomerMap = new Map()
+  const relatedVendorCustomerMap = new Map()
+  // 软件管理平台/客户端类（如 IBM Common Licensing Agent、FortiMail、Cisco SD-WAN Manager）不做硬件设备精确匹配
+  const allowHardwareDeviceMatch = resolvedCategory === 'hardware' || resolvedCategory === 'backup'
   for (const dev of customerDevices) {
     const hasVendor = (dev.vendorKeys || []).some((vk) => matchedKeywordSet.has(vk))
     if (!hasVendor) continue
-    const familyHit = (dev.familyTokens || []).some((tok) => containsToken(fullContextForModel, tok))
-    const targetMap = familyHit ? exactCustomerMap : vendorCustomerMap
+    const familyHit = allowHardwareDeviceMatch
+      && (dev.familyTokens || []).some((tok) => containsToken(productMatchText, tok))
+    const targetMap = familyHit ? exactCustomerMap : relatedVendorCustomerMap
     let rec = targetMap.get(dev.customerId)
     if (!rec) {
       rec = {
@@ -837,55 +932,67 @@ function matchIntelAgainstInventory(item, inventory) {
         customerName: dev.customerName,
         deviceCount: 0,
         models: [],
-        matchType: familyHit ? 'model' : 'vendor',
+        matchType: familyHit ? 'model' : 'vendor_ref',
       }
       targetMap.set(dev.customerId, rec)
     }
     rec.deviceCount += 1
     if (dev.model && !rec.models.includes(dev.model)) rec.models.push(dev.model)
   }
+  // 已在精确受影响列表里的客户，不再重复出现在弱参考列表
+  for (const cid of exactCustomerMap.keys()) {
+    relatedVendorCustomerMap.delete(cid)
+  }
 
-  // 软件/虚拟化/OS/备份类：结合历史工单中出现过该软件关键词的客户，提示可能涉及客户
+  // 3) 仅非硬件类订阅（虚拟化/OS/备份/基础软件，且不是借硬件厂商名混入的软件）才按历史工单软件基线关联受影响客户
   const orderCustomerMap = new Map()
-  for (const kw of matchedKeywordSet) {
-    const list = orderKeywordCustomers.get(kw) || []
-    for (const c of list) {
-      if (!orderCustomerMap.has(c.customerId)) {
-        orderCustomerMap.set(c.customerId, {
-          customerId: c.customerId,
-          customerName: c.customerName,
-          deviceCount: 0,
-          models: [`历史工单涉及 ${primary.displayName}`],
-          matchType: 'order',
-        })
+  if (resolvedCategory !== 'hardware') {
+    for (const sub of matchedSubs) {
+      // 关键防误报：硬件厂商订阅（如 ibm/cisco/fortinet）的历史工单记录的是硬件设备，不能拿来给 IBM Common Licensing Agent / FortiMail 标受影响客户！
+      if (sub.category === 'hardware') continue
+      const list = orderKeywordCustomers.get(sub.keyword) || []
+      for (const c of list) {
+        if (!orderCustomerMap.has(c.customerId)) {
+          orderCustomerMap.set(c.customerId, {
+            customerId: c.customerId,
+            customerName: c.customerName,
+            deviceCount: 0,
+            models: [`历史工单涉及 ${sub.displayName}`],
+            matchType: 'order',
+          })
+        }
       }
     }
   }
 
   let affectedCustomers = []
-  let matchScope = primary.category === 'hardware' ? 'catalog' : 'order_software'
+  let matchScope = 'catalog'
   if (exactCustomerMap.size > 0) {
     affectedCustomers = [...exactCustomerMap.values()]
     matchScope = 'customer_model'
-  } else if (vendorCustomerMap.size > 0) {
-    affectedCustomers = [...vendorCustomerMap.values()]
-    matchScope = 'customer_vendor'
   } else if (orderCustomerMap.size > 0) {
     affectedCustomers = [...orderCustomerMap.values()]
     matchScope = 'order_software'
+  } else if (relatedVendorCustomerMap.size > 0) {
+    // 重要：同厂商不同产品不计入 affectedCustomers！仅在 relatedVendorCustomers 保留弱参考
+    matchScope = 'catalog'
   }
 
+  const relatedVendorCustomers = [...relatedVendorCustomerMap.values()]
+    .sort((a, b) => b.deviceCount - a.deviceCount || a.customerName.localeCompare(b.customerName, 'zh-CN'))
+    .slice(0, 12)
   affectedCustomers.sort((a, b) => b.deviceCount - a.deviceCount || a.customerName.localeCompare(b.customerName, 'zh-CN'))
 
   return {
     matched: true,
     vendor: primary.displayName,
     vendorKey: primary.keyword,
-    category: primary.category,
+    category: resolvedCategory,
     matchScope,
     matchedKeywords: matchedSubs.map((s) => s.displayName),
     matchedCatalogModels: matchedCatalog,
     affectedCustomers: affectedCustomers.slice(0, 20),
+    relatedVendorCustomers,
   }
 }
 
@@ -904,5 +1011,7 @@ module.exports = {
   extractOrderKeywords,
   parseRssXml,
   parseNvdCve,
+  isNoiseIntel,
+  classifyIntelCategory,
   matchIntelAgainstInventory,
 }
