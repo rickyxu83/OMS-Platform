@@ -368,7 +368,7 @@ build_admin() {
   # 消除并行线必撞的版本号冲突；登录页/左下角显示的就是部署时刻。
   export VITE_APP_VERSION="${VITE_APP_VERSION:-$(date '+%y.%m%d.%H%M')}"
   info "构建管理端（版本 $VITE_APP_VERSION）"
-  (cd "$ROOT_DIR/frontend-admin" && npm run build)
+  (cd "$ROOT_DIR/frontend-admin" && ./node_modules/.bin/vite build)
 }
 
 deploy_frontend() {
