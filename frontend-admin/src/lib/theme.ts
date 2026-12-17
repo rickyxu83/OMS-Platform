@@ -10,11 +10,11 @@
 export type AppearanceMode = "system" | "light" | "dark";
 export type ResolvedAppearance = "light" | "dark";
 export type PageEffect =
-  | "aurora-top"
-  | "arch-grid"
   | "frosted-glass"
   | "warm-pearl"
-  | "flow-craft"
+  | "nordic-slate"
+  | "sage-tea"
+  | "royal-obsidian"
   | "baseline";
 
 export const APPEARANCE_STORAGE_KEY = "oms-platform-admin-appearance";
@@ -25,7 +25,7 @@ export const LEGACY_BG_EFFECT_STORAGE_KEY = "oms-platform-admin-bg-effect";
 export const LEGACY_SIDEBAR_THEME_STORAGE_KEY = "oms_ui_theme";
 
 export const FIXED_SIDEBAR_THEME = "floating" as const;
-export const DEFAULT_PAGE_EFFECT: PageEffect = "aurora-top";
+export const DEFAULT_PAGE_EFFECT: PageEffect = "frosted-glass";
 
 export const PAGE_EFFECT_OPTIONS: ReadonlyArray<{
   key: PageEffect;
@@ -33,12 +33,12 @@ export const PAGE_EFFECT_OPTIONS: ReadonlyArray<{
   shortLabel: string;
   hint: string;
 }> = [
-  { key: "aurora-top", label: "1. 顶部漫射微光", shortLabel: "微光", hint: "浅冷玉灰 + 顶部静态紫蓝微光" },
-  { key: "arch-grid", label: "2. 工程细网格", shortLabel: "网格", hint: "右上边缘渐隐 28px 工程细网格" },
-  { key: "frosted-glass", label: "3. 莫兰迪磨砂层叠", shortLabel: "磨砂", hint: "莫兰迪柔彩静态层 + 通透浅白卡片" },
-  { key: "warm-pearl", label: "4. 暖珍珠", shortLabel: "暖珠", hint: "温润珍珠暖灰 + 极细哑光纸感微粒" },
-  { key: "flow-craft", label: "5. 流动工艺", shortLabel: "流光", hint: "纯净冷灰底 + 强化卡片紫光交互" },
-  { key: "baseline", label: "基线（原版纯白）", shortLabel: "基线", hint: "右侧纯白对照，关闭纹理与悬浮微动" },
+  { key: "frosted-glass", label: "1. 莫兰迪雾紫", shortLabel: "莫兰迪", hint: "柔彩淡紫画布 + 淡紫瓷卡片 + 雾紫表头" },
+  { key: "warm-pearl", label: "2. 暖珍珠", shortLabel: "暖珠", hint: "温润亚麻暖灰 + 象牙纸感卡片 + 燕麦暖表头" },
+  { key: "nordic-slate", label: "3. 北欧雾蓝", shortLabel: "雾蓝", hint: "冷静冰蓝细网格 + 瓷蓝卡片 + 冰灰蓝表头" },
+  { key: "sage-tea", label: "4. 禅意青瓷", shortLabel: "青瓷", hint: "护眼低疲劳青瓷绿 + 青瓷白卡片 + 淡青表头" },
+  { key: "royal-obsidian", label: "5. 曜紫撞色", shortLabel: "曜紫", hint: "深邃曜紫悬浮岛屿 + 浅丁香工作区 + 紫晶表头" },
+  { key: "baseline", label: "基线（原版纯白）", shortLabel: "基线", hint: "纯白底色与浅灰表头，原版对照" },
 ];
 
 export function normalizeAppearanceMode(value: unknown): AppearanceMode {
@@ -48,11 +48,11 @@ export function normalizeAppearanceMode(value: unknown): AppearanceMode {
 
 export function normalizePageEffect(value: unknown): PageEffect {
   if (
-    value === "aurora-top"
-    || value === "arch-grid"
-    || value === "frosted-glass"
+    value === "frosted-glass"
     || value === "warm-pearl"
-    || value === "flow-craft"
+    || value === "nordic-slate"
+    || value === "sage-tea"
+    || value === "royal-obsidian"
     || value === "baseline"
   ) {
     return value;

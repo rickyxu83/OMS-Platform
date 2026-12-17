@@ -883,7 +883,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent side="right" align="end" sideOffset={8} className="w-60">
-                    <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">右侧页面效果</DropdownMenuLabel>
+                    <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">页面风格</DropdownMenuLabel>
                     <DropdownMenuSeparator />
                     {PAGE_EFFECT_OPTIONS.map(({ key, label, hint }) => (
                       <div key={key}>
@@ -991,7 +991,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-60">
-                      <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">右侧页面效果</DropdownMenuLabel>
+                      <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">页面风格</DropdownMenuLabel>
                       <DropdownMenuSeparator />
                       {PAGE_EFFECT_OPTIONS.map(({ key, label, hint }) => (
                         <div key={key}>

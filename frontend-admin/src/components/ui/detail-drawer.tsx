@@ -9,10 +9,9 @@ import { usePenClick } from "@/lib/pen-click";
 import { isEmptyDetailValue } from "@/lib/detail-links";
 
 /**
- * 响应式详情抽屉组件（基于 Radix Dialog）：
- * - 桌面端（≥1024px）：右侧滑出抽屉（560px / 640px），左侧保留列表上下文
- * - 平板端（768–1023px）：右侧滑出抽屉（约 70vw）
- * - 手机端（<768px）：底部滑出全高/近全高 Bottom Sheet，支持顶部手柄下拉手势关闭与安全区适配
+ * 响应式详情浮层组件（基于 Radix Dialog）：
+ * - 桌面端/平板端（≥768px）：屏幕正中圆角浮卡（740px / 840px，最高 86vh），大屏无需转头看右侧
+ * - 手机端（<768px）：底部滑出近全高 Bottom Sheet，支持顶部手柄下拉手势关闭与安全区适配
  */
 
 interface DetailDrawerContextValue {
@@ -63,7 +62,7 @@ const DetailDrawerOverlay = React.forwardRef<
     ref={ref}
     data-slot="detail-drawer-overlay"
     className={cn(
-      "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/35 backdrop-blur-[1px] duration-200",
+      "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/35 duration-200",
       className,
     )}
     {...props}
@@ -73,7 +72,7 @@ DetailDrawerOverlay.displayName = "DetailDrawerOverlay";
 
 export interface DetailDrawerContentProps
   extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
-  /** 桌面端宽度档位：md=580px（标准详情），lg=640px（复杂多子表详情） */
+  /** 桌面端宽度档位：md=740px（标准详情），lg=840px（复杂多子表详情） */
   size?: "md" | "lg";
   /** 隐藏右上角内置关闭按钮 */
   hideCloseButton?: boolean;
@@ -123,8 +122,8 @@ const DetailDrawerContent = React.forwardRef<
 
   const widthClass =
     size === "lg"
-      ? "md:w-[72vw] md:max-w-[660px] lg:w-[640px] lg:max-w-[52vw]"
-      : "md:w-[68vw] md:max-w-[600px] lg:w-[580px] lg:max-w-[48vw]";
+      ? "md:w-[min(92vw,840px)]"
+      : "md:w-[min(92vw,740px)]";
 
   return (
     <DialogPrimitive.Portal>
@@ -142,15 +141,15 @@ const DetailDrawerContent = React.forwardRef<
             : {}),
         }}
         className={cn(
-          // 公共基础：抽屉用 bg-card，与雾灰/深色画布清晰分层，flex 纵向布局（固定顶/底 + 中间滚动）
+          // 公共基础：使用 bg-card 与画布清晰分层，flex 纵向布局（固定顶/底 + 中间滚动）
           "bg-card text-card-foreground fixed z-50 flex flex-col overflow-hidden shadow-2xl outline-none",
           "data-[state=open]:animate-in data-[state=closed]:animate-out duration-200",
           // 手机端（<768px）：底部滑出近全高 Bottom Sheet
           "max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:h-[92vh] max-md:supports-[height:100dvh]:h-[92dvh] max-md:w-full max-md:rounded-t-2xl max-md:border-t max-md:border-border/80",
           "max-md:data-[state=open]:slide-in-from-bottom max-md:data-[state=closed]:slide-out-to-bottom",
-          // 平板与桌面端（≥768px）：右侧滑出抽屉
-          "md:inset-y-0 md:right-0 md:left-auto md:top-0 md:h-screen md:supports-[height:100dvh]:h-dvh md:rounded-none md:border-l md:border-border/80",
-          "md:data-[state=open]:slide-in-from-right md:data-[state=closed]:slide-out-to-right",
+          // 桌面/平板端（≥768px）：居中大圆角浮卡，大显示器视线居中不转头
+          "md:left-1/2 md:top-1/2 md:right-auto md:bottom-auto md:-translate-x-1/2 md:-translate-y-1/2 md:max-h-[86vh] md:supports-[max-height:86dvh]:max-h-[86dvh] md:rounded-2xl md:border md:border-border/80",
+          "md:data-[state=open]:fade-in-0 md:data-[state=closed]:fade-out-0 md:data-[state=open]:zoom-in-95 md:data-[state=closed]:zoom-out-95",
           widthClass,
           className,
         )}
@@ -192,7 +191,7 @@ function DetailDrawerHeader({ className, ...props }: React.ComponentProps<"div">
     <div
       data-slot="detail-drawer-header"
       className={cn(
-        "shrink-0 border-b border-border/80 bg-card/95 px-4 pt-2 pb-3.5 pr-14 backdrop-blur-sm md:px-6 md:py-4 md:pr-14",
+        "shrink-0 border-b border-border/80 bg-card px-4 pt-2 pb-3.5 pr-14 md:px-6 md:py-4 md:pr-14",
         className,
       )}
       {...props}
@@ -344,7 +343,7 @@ function DetailDrawerFooter({ className, ...props }: React.ComponentProps<"div">
     <div
       data-slot="detail-drawer-footer"
       className={cn(
-        "shrink-0 flex flex-wrap items-center justify-end gap-2 border-t border-border/80 bg-card/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm md:px-6",
+        "shrink-0 flex flex-wrap items-center justify-end gap-2 border-t border-border/80 bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6",
         "[&_button]:min-h-[44px] md:[&_button]:min-h-[36px]",
         className,
       )}

@@ -385,51 +385,152 @@
 }
 
 /* ============================================================================
- * 零 GPU 功耗工作台（右侧 5 套静态页面效果 + baseline）+ 固定左侧悬浮岛屿
+ * 零 GPU 功耗 5 套差异鲜明配色 + baseline 对照（固定左侧悬浮岛屿全套联动）
+ * - 画布、卡片底色、表头背景与文字、行悬停、左侧岛屿全部同步调色，告别全白千篇一律
  * - 全程零 backdrop-filter、零 filter: blur()、零循环 keyframes、零 mousemove 重绘
  * ============================================================================ */
 
-/* 右侧 5 套非基线效果共享 Token */
+/* 非基线公共基座 */
 :root:where([data-page-effect]:not([data-page-effect="baseline"])) {
-  --background: #f5f6fa;
-  --card: #ffffff;
-  --card-border: rgba(15, 23, 42, 0.07);
+  --background: #ebeef8;
+  --card: #f9faff;
+  --card-border: rgba(99, 102, 241, 0.14);
   --card-shadow:
     0 1px 2px rgba(15, 23, 42, 0.03),
-    0 6px 18px rgba(88, 43, 139, 0.03);
-  --border: rgba(15, 23, 42, 0.07);
-  --table-header: #f8fafc;
-  --table-row-hover: rgba(109, 40, 217, 0.025);
+    0 8px 22px rgba(88, 43, 139, 0.045);
+  --border: rgba(99, 102, 241, 0.13);
+  --table-header: #eceff9;
+  --table-header-foreground: #524d70;
+  --table-row-hover: #f2f0fc;
+  --oms-accent-bar: #6d28d9;
 }
 
-:root[data-page-effect="arch-grid"] {
-  --background: #f4f5f8;
-}
-
+/* 1. 莫兰迪雾紫（frosted-glass，默认）：淡紫/雾蓝/柔粉静态画布 + 淡紫瓷卡片 + 雾紫表头 */
 :root[data-page-effect="frosted-glass"] {
-  --background: #f2f4fa;
-  --card: rgba(255, 255, 255, 0.8);
-  --card-border: rgba(255, 255, 255, 0.92);
-  --table-header: rgba(255, 255, 255, 0.65);
+  --background: #ebeef8;
+  --card: rgba(251, 251, 255, 0.88);
+  --card-border: rgba(109, 40, 217, 0.14);
+  --border: rgba(109, 40, 217, 0.12);
+  --table-header: #eceefa;
+  --table-header-foreground: #514a72;
+  --table-row-hover: #f2effd;
+  --oms-accent-bar: #6d28d9;
   --card-shadow:
     0 2px 6px rgba(15, 23, 42, 0.03),
-    0 10px 26px rgba(88, 43, 139, 0.045),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    0 10px 26px rgba(88, 43, 139, 0.055),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
 }
 
+:root[data-page-effect="frosted-glass"] .oms-workbench-shell {
+  background-color: #ebeef8;
+  background-image:
+    radial-gradient(48% 46% at 8% 4%, rgba(196, 181, 253, 0.38), transparent 68%),
+    radial-gradient(46% 44% at 92% 14%, rgba(186, 230, 253, 0.42), transparent 68%),
+    radial-gradient(44% 40% at 54% 96%, rgba(245, 208, 254, 0.3), transparent 68%);
+}
+
+/* 2. 暖珍珠（warm-pearl）：温润亚麻暖灰 + 象牙纸感卡片 + 燕麦暖表头 */
 :root[data-page-effect="warm-pearl"] {
-  --background: #f7f6f4;
-  --card: #fefefd;
-  --card-border: rgba(28, 25, 23, 0.07);
-  --border: rgba(28, 25, 23, 0.07);
-  --table-header: #faf9f7;
-  --table-row-hover: rgba(109, 40, 217, 0.022);
+  --background: #f1ede6;
+  --card: #faf8f4;
+  --card-border: rgba(68, 56, 42, 0.11);
+  --border: rgba(68, 56, 42, 0.1);
+  --table-header: #efeae0;
+  --table-header-foreground: #5f5549;
+  --table-row-hover: #f4efe6;
+  --oms-accent-bar: #7c3aed;
+  --card-shadow:
+    0 1px 2px rgba(45, 36, 24, 0.04),
+    0 8px 22px rgba(110, 90, 65, 0.055);
 }
 
-:root[data-page-effect="flow-craft"] {
-  --background: #f5f6fa;
+:root[data-page-effect="warm-pearl"] .oms-workbench-shell {
+  background-color: #f1ede6;
+  background-image:
+    radial-gradient(58% 45% at 88% 0%, rgba(167, 139, 250, 0.11), transparent 70%),
+    radial-gradient(50% 40% at 15% 100%, rgba(245, 158, 11, 0.09), transparent 70%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
 }
 
+/* 3. 北欧雾蓝（nordic-slate）：冷静冰蓝画布 + 右上渐隐细网格 + 瓷蓝白卡片 + 冰灰蓝表头 */
+:root[data-page-effect="nordic-slate"] {
+  --background: #e4ecf6;
+  --card: #f6faff;
+  --card-border: rgba(30, 64, 120, 0.12);
+  --border: rgba(30, 64, 120, 0.11);
+  --table-header: #e6effa;
+  --table-header-foreground: #364d6b;
+  --table-row-hover: #ecf4fd;
+  --oms-accent-bar: #3b5bdb;
+  --card-shadow:
+    0 1px 2px rgba(15, 35, 70, 0.04),
+    0 8px 22px rgba(30, 64, 120, 0.055);
+}
+
+:root[data-page-effect="nordic-slate"] .oms-workbench-shell {
+  background-color: #e4ecf6;
+  background-image:
+    radial-gradient(52% 40% at 86% 2%, rgba(56, 189, 248, 0.16), rgba(99, 102, 241, 0.07) 52%, transparent 76%);
+}
+
+:root[data-page-effect="nordic-slate"] .oms-workbench-shell::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(30, 64, 120, 0.065) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 64, 120, 0.065) 1px, transparent 1px);
+  background-size: 28px 28px;
+  -webkit-mask-image: radial-gradient(ellipse 88% 72% at 84% 12%, #000 0%, rgba(0, 0, 0, 0.48) 46%, transparent 86%);
+  mask-image: radial-gradient(ellipse 88% 72% at 84% 12%, #000 0%, rgba(0, 0, 0, 0.48) 46%, transparent 86%);
+}
+
+/* 4. 禅意青瓷（sage-tea）：护眼低疲劳青瓷画布 + 青瓷白卡片 + 淡青灰表头 */
+:root[data-page-effect="sage-tea"] {
+  --background: #e6efe9;
+  --card: #f6fbf8;
+  --card-border: rgba(20, 83, 65, 0.11);
+  --border: rgba(20, 83, 65, 0.1);
+  --table-header: #e5f0ea;
+  --table-header-foreground: #335449;
+  --table-row-hover: #edf6f1;
+  --oms-accent-bar: #0f766e;
+  --card-shadow:
+    0 1px 2px rgba(15, 50, 38, 0.035),
+    0 8px 22px rgba(20, 83, 65, 0.05);
+}
+
+:root[data-page-effect="sage-tea"] .oms-workbench-shell {
+  background-color: #e6efe9;
+  background-image:
+    radial-gradient(54% 42% at 80% 0%, rgba(16, 185, 129, 0.11), transparent 72%),
+    radial-gradient(48% 38% at 16% 100%, rgba(139, 92, 246, 0.06), transparent 72%);
+}
+
+/* 5. 曜紫撞色（royal-obsidian）：深邃曜紫悬浮岛屿侧栏 + 浅丁香银工作区 + 淡紫晶表头 */
+:root[data-page-effect="royal-obsidian"] {
+  --background: #ebe8f4;
+  --card: #faf8fe;
+  --card-border: rgba(88, 43, 139, 0.13);
+  --border: rgba(88, 43, 139, 0.11);
+  --table-header: #eeeaf8;
+  --table-header-foreground: #4c3b6e;
+  --table-row-hover: #f3effd;
+  --oms-accent-bar: #6d28d9;
+  --card-shadow:
+    0 1px 3px rgba(46, 16, 101, 0.045),
+    0 10px 26px rgba(88, 43, 139, 0.065);
+}
+
+:root[data-page-effect="royal-obsidian"] .oms-workbench-shell {
+  background-color: #ebe8f4;
+  background-image:
+    radial-gradient(62% 40% at 62% 0%, rgba(124, 58, 237, 0.12), transparent 72%);
+}
+
+/* 基线（baseline）：原版纯白对照 */
 :root[data-page-effect="baseline"] {
   --background: #ffffff;
   --card: #ffffff;
@@ -437,79 +538,26 @@
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   --border: rgba(0, 0, 0, 0.1);
   --table-header: #fafafa;
+  --table-header-foreground: #717182;
   --table-row-hover: #f5f5f7;
+  --oms-accent-bar: #6d28d9;
 }
 
-/* 工作台静态背景壳（全部纯静态渐变，0% GPU 待机占用） */
-.oms-workbench-shell {
-  position: relative;
-  background-color: var(--background);
-}
-
-/* 1. 顶部漫射微光（aurora-top）：静态紫蓝顶部柔光 */
-:root[data-page-effect="aurora-top"] .oms-workbench-shell {
-  background-color: #f5f6fa;
-  background-image:
-    radial-gradient(56% 38% at 24% 0%, rgba(139, 92, 246, 0.11), transparent 72%),
-    radial-gradient(46% 36% at 88% 0%, rgba(56, 189, 248, 0.1), transparent 72%);
-}
-
-/* 2. 工程细网格（arch-grid）：右上渐隐 28px 工程细网格 + 静态柔光 */
-:root[data-page-effect="arch-grid"] .oms-workbench-shell {
-  background-color: #f4f5f8;
-  background-image:
-    radial-gradient(48% 38% at 86% 2%, rgba(109, 40, 217, 0.1), rgba(56, 189, 248, 0.05) 48%, transparent 74%);
-}
-
-:root[data-page-effect="arch-grid"] .oms-workbench-shell::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background-image:
-    linear-gradient(to right, rgba(88, 43, 139, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(88, 43, 139, 0.06) 1px, transparent 1px);
-  background-size: 28px 28px;
-  -webkit-mask-image: radial-gradient(ellipse 88% 72% at 84% 12%, #000 0%, rgba(0, 0, 0, 0.48) 46%, transparent 86%);
-  mask-image: radial-gradient(ellipse 88% 72% at 84% 12%, #000 0%, rgba(0, 0, 0, 0.48) 46%, transparent 86%);
-}
-
-/* 3. 莫兰迪磨砂层叠（frosted-glass）：静态低饱和紫/蓝/粉大柔光 + 通透浅白卡片 */
-:root[data-page-effect="frosted-glass"] .oms-workbench-shell {
-  background-color: #f2f4fa;
-  background-image:
-    radial-gradient(46% 46% at 8% 4%, rgba(196, 181, 253, 0.34), transparent 68%),
-    radial-gradient(44% 44% at 92% 16%, rgba(186, 230, 253, 0.38), transparent 68%),
-    radial-gradient(42% 40% at 54% 96%, rgba(245, 208, 254, 0.26), transparent 68%);
-}
-
-/* 4. 暖珍珠（warm-pearl）：温润暖灰 + 柔光 + 极细纸感微粒 */
-:root[data-page-effect="warm-pearl"] .oms-workbench-shell {
-  background-color: #f7f6f4;
-  background-image:
-    radial-gradient(60% 45% at 88% 0%, rgba(167, 139, 250, 0.11), transparent 70%),
-    radial-gradient(50% 40% at 15% 100%, rgba(251, 191, 36, 0.08), transparent 70%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.028'/%3E%3C/svg%3E");
-}
-
-/* 5. 流动工艺（flow-craft）：极净冷灰底 + 顶部轻紫光 + 强化卡片悬浮交互 */
-:root[data-page-effect="flow-craft"] .oms-workbench-shell {
-  background-color: #f5f6fa;
-  background-image:
-    radial-gradient(80% 45% at 50% -10%, rgba(109, 40, 217, 0.085), transparent 75%);
-}
-
-/* 基线（baseline）：右侧纯白无纹理对照 */
 :root[data-page-effect="baseline"] .oms-workbench-shell {
   background-color: #ffffff;
   background-image: none;
 }
 
-/* 卡片与表格面板（非基线） */
+.oms-workbench-shell {
+  position: relative;
+  background-color: var(--background);
+}
+
+/* 卡片、表格面板与表头统一吃主题色（含 bg-card 表格容器与 TableHeader） */
 :root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="card"],
 :root[data-page-effect]:not([data-page-effect="baseline"]) [data-effect-card="interactive"],
-:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-effect-panel {
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-effect-panel,
+:root[data-page-effect]:not([data-page-effect="baseline"]) .rounded-xl.border.bg-card {
   background-color: var(--card);
   border-color: var(--card-border);
   border-radius: 14px;
@@ -522,33 +570,38 @@
   overflow: hidden;
 }
 
+/* 表头独立配色与文字对比度强化 */
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="table-header"],
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="table-header"] tr {
+  background-color: var(--table-header);
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="table-header"] th {
+  background-color: var(--table-header);
+  color: var(--table-header-foreground);
+  font-weight: 600;
+  border-bottom: 1px solid var(--card-border);
+}
+
 /* 快捷操作卡片轻量 hover（纯 CSS，零 mousemove 重绘） */
 :root[data-page-effect]:not([data-page-effect="baseline"]) [data-effect-card="interactive"] {
-  transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+  transition: transform 0.18s ease, border-color 0.18s ease;
 }
 
 :root[data-page-effect]:not([data-page-effect="baseline"]) [data-effect-card="interactive"]:hover {
   transform: translateY(-2px);
-  border-color: rgba(109, 40, 217, 0.28);
+  border-color: color-mix(in oklab, var(--oms-accent-bar) 36%, transparent);
 }
 
-:root[data-page-effect="flow-craft"] [data-effect-card="interactive"]:hover {
-  border-color: rgba(109, 40, 217, 0.38);
-  background: linear-gradient(180deg, rgba(109, 40, 217, 0.055) 0%, #ffffff 48%);
-  box-shadow:
-    0 8px 22px rgba(88, 43, 139, 0.09),
-    0 2px 6px rgba(15, 23, 42, 0.03);
-}
-
-/* 输入框聚焦：柔和紫色光环 */
+/* 输入框聚焦：柔和主题光环 */
 :root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="input"]:focus-visible,
 :root[data-page-effect]:not([data-page-effect="baseline"]) textarea:focus-visible,
 :root[data-page-effect]:not([data-page-effect="baseline"]) select:focus-visible {
-  border-color: rgba(109, 40, 217, 0.45);
-  box-shadow: 0 0 0 3px rgba(109, 40, 217, 0.1);
+  border-color: color-mix(in oklab, var(--oms-accent-bar) 52%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--oms-accent-bar) 12%, transparent);
 }
 
-/* 表格行 hover 微亮 + 左侧 3px 紫色指示条 */
+/* 表格行 hover 微亮 + 左侧 3px 主题色指示条 */
 :root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="table-body"] [data-slot="table-row"] td:first-child {
   position: relative;
 }
@@ -561,7 +614,7 @@
   bottom: 10px;
   width: 3px;
   border-radius: 0 3px 3px 0;
-  background: #6d28d9;
+  background: var(--oms-accent-bar);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.15s ease;
@@ -651,13 +704,12 @@
 .oms-mode-dot--office { background: #f59e0b; }
 
 /* ============================================================================
- * 固定左侧菜单栏：悬浮岛屿 × 纯白悬浮胶囊 + 鼠标悬停紫色竖线跟随
- * 岛屿造型固定，底色/边框/阴影随 6 套页面效果联动调色，避免冷暖色温打架（零 backdrop-filter）
+ * 固定左侧悬浮岛屿侧边栏（随 6 套配色联动底色、边框与对比度，零 backdrop-filter）
  * ============================================================================ */
 .oms-sidebar {
-  background: linear-gradient(180deg, #eff1f8 0%, #f4f5fb 100%);
+  background: linear-gradient(180deg, #e7eaf6 0%, #eff1fa 100%);
   border-right: 1px solid rgba(15, 23, 42, 0.06);
-  --oms-dot-ring: #f2f3fa;
+  --oms-dot-ring: #eceefa;
   transition: width 0.2s ease, transform 0.22s ease, background 0.22s ease, border-color 0.22s ease;
 }
 
@@ -671,50 +723,136 @@
     border: 1px solid #ffffff;
     box-shadow:
       0 0 0 1px rgba(15, 23, 42, 0.055),
-      0 8px 24px rgba(88, 43, 139, 0.055);
+      0 8px 24px rgba(88, 43, 139, 0.06);
   }
 }
 
-/* 左侧悬浮岛屿随 6 套页面效果联动色温与质感 */
-:root[data-page-effect="arch-grid"] .oms-sidebar {
-  background: linear-gradient(180deg, #eceef5 0%, #f2f4f9 100%);
-  --oms-dot-ring: #f0f2f8;
-}
-
+/* 1. 莫兰迪雾紫：柔紫白岛屿 */
 :root[data-page-effect="frosted-glass"] .oms-sidebar {
-  background: linear-gradient(180deg, rgba(252, 252, 255, 0.84) 0%, rgba(247, 248, 254, 0.8) 100%);
-  --oms-dot-ring: #f8f9fe;
+  background: linear-gradient(180deg, rgba(246, 247, 254, 0.9) 0%, rgba(238, 241, 252, 0.88) 100%);
+  --oms-dot-ring: #f0f2fc;
 }
 
+/* 2. 暖珍珠：温润暖砂岛屿 */
 :root[data-page-effect="warm-pearl"] .oms-sidebar {
-  background: linear-gradient(180deg, #f2efe9 0%, #f6f4ef 100%);
-  border-color: rgba(28, 25, 23, 0.07);
-  --oms-dot-ring: #f4f2ed;
+  background: linear-gradient(180deg, #eae4da 0%, #f1ece3 100%);
+  border-color: rgba(68, 56, 42, 0.09);
+  --oms-dot-ring: #eee9e0;
 }
 
 @media (min-width: 1024px) {
   :root[data-page-effect="warm-pearl"] .oms-sidebar {
-    border: 1px solid #fdfcf9;
+    border: 1px solid #fbf9f5;
     box-shadow:
-      0 0 0 1px rgba(28, 25, 23, 0.06),
-      0 8px 24px rgba(120, 100, 80, 0.06);
+      0 0 0 1px rgba(68, 56, 42, 0.08),
+      0 8px 24px rgba(110, 90, 65, 0.075);
   }
 }
 
 :root[data-page-effect="warm-pearl"] .oms-nav-item[data-active="true"] {
-  background: #fefefd;
-  border-color: rgba(28, 25, 23, 0.06);
+  background: #fcfaf6;
+  border-color: rgba(68, 56, 42, 0.08);
 }
 
 :root[data-page-effect="warm-pearl"] .oms-nav-item:hover {
-  background: rgba(28, 25, 23, 0.04);
+  background: rgba(68, 56, 42, 0.05);
 }
 
-:root[data-page-effect="flow-craft"] .oms-sidebar {
-  background: linear-gradient(180deg, #eef0f7 0%, #f4f5fa 100%);
-  --oms-dot-ring: #f2f3f9;
+/* 3. 北欧雾蓝：冰钢蓝岛屿 */
+:root[data-page-effect="nordic-slate"] .oms-sidebar {
+  background: linear-gradient(180deg, #dce6f3 0%, #e7eff9 100%);
+  border-color: rgba(30, 64, 120, 0.09);
+  --oms-dot-ring: #e2ebf7;
 }
 
+@media (min-width: 1024px) {
+  :root[data-page-effect="nordic-slate"] .oms-sidebar {
+    border: 1px solid #f7fbff;
+    box-shadow:
+      0 0 0 1px rgba(30, 64, 120, 0.08),
+      0 8px 24px rgba(30, 64, 120, 0.07);
+  }
+}
+
+:root[data-page-effect="nordic-slate"] .oms-nav-item[data-active="true"] {
+  background: #f8fbff;
+  color: #2b4494;
+}
+
+:root[data-page-effect="nordic-slate"] .oms-nav-item:hover {
+  background: rgba(30, 64, 120, 0.055);
+}
+
+/* 4. 禅意青瓷：淡青瓷岛屿 */
+:root[data-page-effect="sage-tea"] .oms-sidebar {
+  background: linear-gradient(180deg, #dce8e1 0%, #e7f0eb 100%);
+  border-color: rgba(20, 83, 65, 0.09);
+  --oms-dot-ring: #e2ece6;
+}
+
+@media (min-width: 1024px) {
+  :root[data-page-effect="sage-tea"] .oms-sidebar {
+    border: 1px solid #f6fbf8;
+    box-shadow:
+      0 0 0 1px rgba(20, 83, 65, 0.08),
+      0 8px 24px rgba(20, 83, 65, 0.065);
+  }
+}
+
+:root[data-page-effect="sage-tea"] .oms-nav-item[data-active="true"] {
+  background: #f8fcfa;
+  color: #0f685f;
+}
+
+:root[data-page-effect="sage-tea"] .oms-nav-item:hover {
+  background: rgba(20, 83, 65, 0.055);
+}
+
+/* 5. 曜紫撞色：深邃曜紫悬浮岛屿 + 浅丁香右区 */
+:root[data-page-effect="royal-obsidian"] .oms-sidebar {
+  background:
+    radial-gradient(130% 42% at 0% 0%, rgba(139, 92, 246, 0.24), transparent 62%),
+    linear-gradient(180deg, #181428 0%, #110e1b 100%);
+  border-color: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+  --sidebar-foreground: #e2e8f0;
+  --muted-foreground: #94a3b8;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-accent: rgba(255, 255, 255, 0.08);
+  --sidebar-accent-foreground: #ffffff;
+  --oms-dot-ring: #151123;
+}
+
+@media (min-width: 1024px) {
+  :root[data-page-effect="royal-obsidian"] .oms-sidebar {
+    border: 1px solid rgba(167, 139, 250, 0.18);
+    box-shadow:
+      0 12px 30px rgba(24, 20, 40, 0.22),
+      0 2px 8px rgba(24, 20, 40, 0.12);
+  }
+}
+
+:root[data-page-effect="royal-obsidian"] .oms-nav-group { color: #94a3b8; }
+:root[data-page-effect="royal-obsidian"] .oms-nav-item { color: #cbd5e1; }
+:root[data-page-effect="royal-obsidian"] .oms-nav-item:hover { background: rgba(255, 255, 255, 0.065); color: #ffffff; }
+:root[data-page-effect="royal-obsidian"] .oms-nav-item::before { background: #a78bfa; }
+:root[data-page-effect="royal-obsidian"] .oms-nav-item[data-active="true"] {
+  background: linear-gradient(90deg, rgba(139, 92, 246, 0.28), rgba(109, 40, 217, 0.14));
+  color: #ffffff;
+  border-color: rgba(167, 139, 250, 0.28);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+}
+:root[data-page-effect="royal-obsidian"] .oms-beta-badge {
+  background: rgba(167, 139, 250, 0.18);
+  color: #e9d5ff;
+  border-color: rgba(167, 139, 250, 0.28);
+}
+:root[data-page-effect="royal-obsidian"] .oms-nav-badge--purple {
+  background: rgba(167, 139, 250, 0.22);
+  color: #e9d5ff;
+}
+
+/* 基线（baseline）：原版浅灰岛屿对照 */
 :root[data-page-effect="baseline"] .oms-sidebar {
   background: #fafafa;
   border-color: rgba(0, 0, 0, 0.08);
@@ -778,7 +916,7 @@
   color: #1e293b;
 }
 
-/* 左侧 3px 紫色竖线点缀：选中态常驻，鼠标悬停任意菜单项时随鼠标平滑显现 */
+/* 左侧 3px 主题色竖线点缀：选中态常驻，鼠标悬停任意菜单项时随鼠标平滑显现 */
 .oms-nav-item::before {
   content: "";
   position: absolute;
@@ -787,7 +925,7 @@
   bottom: 8px;
   width: 3px;
   border-radius: 0 3px 3px 0;
-  background: #6d28d9;
+  background: var(--oms-accent-bar, #6d28d9);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.15s ease;
@@ -850,7 +988,7 @@
   left: 0;
   height: 2px;
   border-radius: 9999px;
-  background: #6d28d9;
+  background: var(--oms-accent-bar, #6d28d9);
   pointer-events: none;
   transition: transform 0.22s cubic-bezier(0.25, 0.8, 0.25, 1), width 0.22s cubic-bezier(0.25, 0.8, 0.25, 1);
 }

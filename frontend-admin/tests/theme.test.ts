@@ -26,15 +26,16 @@ test("normalizeAppearanceMode 仅允许 system/light/dark，旧冷灰或非法�
   assert.equal(normalizeAppearanceMode(undefined), "system");
 });
 
-test("固定左侧悬浮岛屿 + 右侧 5 套零功耗页面效果 + baseline 规范化", () => {
+test("固定左侧悬浮岛屿 + 5 套差异鲜明零功耗配色 + baseline 规范化", () => {
   assert.equal(FIXED_SIDEBAR_THEME, "floating");
   assert.deepEqual(
     PAGE_EFFECT_OPTIONS.map((item) => item.key),
-    ["aurora-top", "arch-grid", "frosted-glass", "warm-pearl", "flow-craft", "baseline"],
+    ["frosted-glass", "warm-pearl", "nordic-slate", "sage-tea", "royal-obsidian", "baseline"],
   );
-  for (const key of ["aurora-top", "arch-grid", "frosted-glass", "warm-pearl", "flow-craft", "baseline"]) {
+  for (const key of ["frosted-glass", "warm-pearl", "nordic-slate", "sage-tea", "royal-obsidian", "baseline"]) {
     assert.equal(normalizePageEffect(key), key);
   }
+  assert.equal(normalizePageEffect("aurora-top"), DEFAULT_PAGE_EFFECT);
   assert.equal(normalizePageEffect("unknown"), DEFAULT_PAGE_EFFECT);
   assert.equal(normalizePageEffect(undefined), DEFAULT_PAGE_EFFECT);
 });
