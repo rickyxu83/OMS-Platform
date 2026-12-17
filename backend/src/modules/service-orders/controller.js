@@ -2986,6 +2986,10 @@ async function createSelfReport(req, res) {
     await queueSalesServiceOrderNotificationSafely(created.id)
     await queueInstallSupervisorNotificationSafely(created.id)
   }
+  setImmediate(() => {
+    const { syncOrderKeywordsForOrder } = require('../../services/tech-intel')
+    syncOrderKeywordsForOrder(created.id).catch((err) => console.warn('[tech-intel] 工单增量关键词提取失败:', err?.message))
+  })
   res.status(201).json(created)
 }
 
@@ -4160,6 +4164,10 @@ async function updateSelfReport(req, res) {
     await queueSalesServiceOrderNotificationSafely(req.params.id)
     await queueInstallSupervisorNotificationSafely(req.params.id)
   }
+  setImmediate(() => {
+    const { syncOrderKeywordsForOrder } = require('../../services/tech-intel')
+    syncOrderKeywordsForOrder(req.params.id).catch((err) => console.warn('[tech-intel] 工单增量关键词提取失败:', err?.message))
+  })
   res.status(204).end()
 }
 

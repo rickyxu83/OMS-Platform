@@ -1,18 +1,24 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import {
   AlertTriangle,
+  Ban,
   Building2,
+  Check,
   ChevronDown,
   ExternalLink,
   Flame,
   HardDrive,
   Layers,
+  Plus,
   RefreshCw,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
   Wrench,
 } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -83,6 +89,7 @@ export interface TechIntelSummary {
   affectedItemCount: number;
   subscriptionCount: number;
   autoDiscoveredCount: number;
+  pendingReviewCount?: number;
   lastFetchedAt: string | null;
 }
 
@@ -92,7 +99,9 @@ export interface TechIntelSubscription {
   displayName: string;
   category: string;
   categoryLabel: string;
-  source: "builtin" | "catalog" | "device" | "order";
+  source: "builtin" | "catalog" | "device" | "order" | "manual";
+  reviewStatus: "confirmed" | "pending" | "blocked";
+  enabled: boolean;
   aliases: string[];
   matchCount: number;
   sampleContext: string;
@@ -338,6 +347,11 @@ export function TechIntelCard({
               {summary?.subscriptionCount ? (
                 <span className="rounded bg-muted px-1 py-0.2 text-[10px] tabular-nums">
                   {summary.subscriptionCount}
+                </span>
+              ) : null}
+              {summary?.pendingReviewCount ? (
+                <span className="rounded bg-amber-100 px-1.5 py-0.2 text-[10px] font-semibold text-amber-800 tabular-nums">
+                  待确认 {summary.pendingReviewCount}
                 </span>
               ) : null}
             </Button>
@@ -661,6 +675,9 @@ interface TechIntelSubscriptionsDrawerProps {
   onClose: () => void;
   subscriptions: TechIntelSubscription[];
   loading: boolean;
+  canManage?: boolean;
+  onReview?: (id: number, action: "confirm" | "block" | "enable") => Promise<void>;
+  onAdd?: (payload: { displayName: string; category: string }) => Promise<void>;
 }
 
 export function TechIntelSubscriptionsDrawer({
@@ -668,54 +685,139 @@ export function TechIntelSubscriptionsDrawer({
   onClose,
   subscriptions,
   loading,
+  canManage = false,
+  onReview,
+  onAdd,
 }: TechIntelSubscriptionsDrawerProps) {
+  const [newName, setNewName] = useState("");
+  const [newCategory, setNewCategory] = useState("software");
+  const [submitting, setSubmitting] = useState(false);
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [formErr, setFormErr] = useState("");
+
+  const activeCount = useMemo(
+    () => subscriptions.filter((s) => s.enabled && s.reviewStatus !== "blocked").length,
+    [subscriptions],
+  );
+
   const groups = useMemo(() => {
-    const orderDiscovered = subscriptions.filter((s) => s.source === "order");
-    const deviceVendors = subscriptions.filter((s) => s.source === "device");
-    const catalogVendors = subscriptions.filter((s) => s.source === "catalog");
-    const softwareBaseline = subscriptions.filter((s) => s.source === "builtin");
+    const pendingItems = subscriptions.filter((s) => s.reviewStatus === "pending");
+    const manualItems = subscriptions.filter((s) => s.reviewStatus === "confirmed" && s.source === "manual");
+    const orderConfirmed = subscriptions.filter((s) => s.reviewStatus === "confirmed" && s.source === "order");
+    const deviceVendors = subscriptions.filter((s) => s.reviewStatus === "confirmed" && s.source === "device");
+    const catalogVendors = subscriptions.filter((s) => s.reviewStatus === "confirmed" && s.source === "catalog");
+    const softwareBaseline = subscriptions.filter((s) => s.reviewStatus === "confirmed" && s.source === "builtin");
+    const blockedItems = subscriptions.filter((s) => s.reviewStatus === "blocked");
     return [
       {
-        key: "order",
-        title: "历史工单自动发现（动态扩充）",
-        badge: "自动扩充",
+        key: "pending",
+        title: "工单新发现 · 待人工确认",
         icon: Sparkles,
-        items: orderDiscovered,
+        items: pendingItems,
+      },
+      {
+        key: "manual_order",
+        title: "已确认的工单发现 / 手动监控",
+        icon: Sparkles,
+        items: [...manualItems, ...orderConfirmed],
       },
       {
         key: "device",
         title: "客户在用设备厂商（高优先级）",
-        badge: "在用设备",
         icon: Building2,
         items: deviceVendors,
       },
       {
         key: "catalog",
         title: "设备型号库覆盖厂商",
-        badge: "型号库",
         icon: HardDrive,
         items: catalogVendors,
       },
       {
         key: "builtin",
         title: "虚拟化 / 操作系统 / 备份与主力基线",
-        badge: "基线订阅",
         icon: Wrench,
         items: softwareBaseline,
       },
+      {
+        key: "blocked",
+        title: "已屏蔽（误提取或不关注，不再参与抓取匹配）",
+        icon: Ban,
+        items: blockedItems,
+      },
     ];
   }, [subscriptions]);
+
+  const handleAction = async (id: number, action: "confirm" | "block" | "enable") => {
+    if (!onReview || busyId !== null) return;
+    setBusyId(id);
+    try {
+      await onReview(id, action);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleAddSubmit = async () => {
+    if (!onAdd || submitting) return;
+    const clean = newName.trim();
+    if (clean.length < 2) {
+      setFormErr("请输入至少 2 个字符的厂商或软件名称");
+      return;
+    }
+    setFormErr("");
+    setSubmitting(true);
+    try {
+      await onAdd({ displayName: clean, category: newCategory });
+      setNewName("");
+    } catch (err: any) {
+      setFormErr(err?.message || "添加失败");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <DetailDrawer open={open} onOpenChange={(o) => !o && onClose()}>
       <DetailDrawerContent size="md">
         <DetailDrawerHeader>
-          <DetailDrawerTitle>情报监控与自动订阅范围（{subscriptions.length} 项）</DetailDrawerTitle>
+          <DetailDrawerTitle>情报监控与自动订阅范围（生效 {activeCount} 项）</DetailDrawerTitle>
           <DetailDrawerDescription>
-            系统结合设备型号库、客户在用设备及工程师历史工单内容自动扩充监控清单；外部安全通告仅在命中以下范围时推送。
+            每日 07:30/15:30 定时全量扫描型号库、在用设备与历史工单，工单提交时亦会实时提取新词；误提取词可一键屏蔽并永久忽略。
           </DetailDrawerDescription>
         </DetailDrawerHeader>
         <DetailDrawerBody>
+          {canManage && onAdd ? (
+            <DetailDrawerSection title="手动添加监控关键词" tinted>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="输入新厂商或软件名（如：超聚变、Vinchin、RabbitMQ）"
+                  className="h-9 flex-1 text-sm"
+                  onKeyDown={(e) => e.key === "Enter" && void handleAddSubmit()}
+                />
+                <Select value={newCategory} onValueChange={setNewCategory}>
+                  <SelectTrigger className="h-9 w-full sm:w-32 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="hardware">硬件设备</SelectItem>
+                    <SelectItem value="virtualization">虚拟化</SelectItem>
+                    <SelectItem value="os">操作系统</SelectItem>
+                    <SelectItem value="backup">备份软件</SelectItem>
+                    <SelectItem value="software">基础软件</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button size="sm" className="h-9 shrink-0 gap-1" onClick={() => void handleAddSubmit()} disabled={submitting}>
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  {submitting ? "添加中…" : "添加监控"}
+                </Button>
+              </div>
+              {formErr ? <p className="mt-1.5 text-xs text-destructive">{formErr}</p> : null}
+            </DetailDrawerSection>
+          ) : null}
+
           {loading ? (
             <div className="space-y-3 p-4">
               <Skeleton className="h-14 w-full" />
@@ -727,29 +829,90 @@ export function TechIntelSubscriptionsDrawer({
               .filter((g) => g.items.length > 0)
               .map((group) => {
                 const Icon = group.icon;
+                const isBlockedGroup = group.key === "blocked";
+                const isPendingGroup = group.key === "pending";
                 return (
                   <DetailDrawerSection
                     key={group.key}
                     title={`${group.title}（${group.items.length}）`}
-                    extra={<Icon className="h-4 w-4 text-primary" aria-hidden="true" />}
+                    extra={<Icon className={`h-4 w-4 ${isBlockedGroup ? "text-muted-foreground" : "text-primary"}`} aria-hidden="true" />}
                   >
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {group.items.map((sub) => (
                         <div
                           key={sub.id}
-                          className="rounded-lg border border-border/70 bg-popover px-3 py-2"
+                          className={`rounded-lg border px-3 py-2 ${
+                            isPendingGroup
+                              ? "border-amber-200/80 bg-amber-50/40"
+                              : isBlockedGroup
+                                ? "border-border/60 bg-muted/30 opacity-75"
+                                : "border-border/70 bg-popover"
+                          }`}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="truncate text-sm font-medium text-foreground">
                               {sub.displayName}
                             </span>
-                            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                              {sub.categoryLabel}
-                            </span>
+                            <div className="flex shrink-0 items-center gap-1">
+                              {isPendingGroup ? (
+                                <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${sub.enabled ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                                  {sub.enabled ? "已生效·待确认" : "未启用·待确认"}
+                                </span>
+                              ) : null}
+                              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                                {sub.categoryLabel}
+                              </span>
+                            </div>
                           </div>
                           {sub.sampleContext ? (
                             <div className="mt-1 truncate text-[11px] text-muted-foreground" title={sub.sampleContext}>
                               {sub.sampleContext}
+                            </div>
+                          ) : null}
+                          {canManage && onReview ? (
+                            <div className="mt-2 flex items-center justify-end gap-1.5">
+                              {isPendingGroup ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={busyId === sub.id}
+                                    onClick={() => void handleAction(sub.id, "confirm")}
+                                    className="inline-flex items-center gap-1 rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                                  >
+                                    <Check className="h-3 w-3" aria-hidden="true" />
+                                    确认启用
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busyId === sub.id}
+                                    onClick={() => void handleAction(sub.id, "block")}
+                                    className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:border-destructive/40 hover:text-destructive disabled:opacity-50"
+                                  >
+                                    <Ban className="h-3 w-3" aria-hidden="true" />
+                                    屏蔽
+                                  </button>
+                                </>
+                              ) : isBlockedGroup ? (
+                                <button
+                                  type="button"
+                                  disabled={busyId === sub.id}
+                                  onClick={() => void handleAction(sub.id, "enable")}
+                                  className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-foreground hover:border-primary/40 hover:text-primary disabled:opacity-50"
+                                >
+                                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                                  恢复监控
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={busyId === sub.id}
+                                  onClick={() => void handleAction(sub.id, "block")}
+                                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-destructive disabled:opacity-50"
+                                >
+                                  <Ban className="h-3 w-3" aria-hidden="true" />
+                                  屏蔽
+                                </button>
+                              )}
                             </div>
                           ) : null}
                         </div>

@@ -30,7 +30,8 @@ async function ensureTables() {
       keyword VARCHAR(128) NOT NULL,
       display_name VARCHAR(128) NOT NULL,
       category ENUM('hardware', 'virtualization', 'os', 'backup', 'software') NOT NULL DEFAULT 'hardware',
-      source ENUM('builtin', 'catalog', 'device', 'order') NOT NULL DEFAULT 'builtin',
+      source ENUM('builtin', 'catalog', 'device', 'order', 'manual') NOT NULL DEFAULT 'builtin',
+      review_status ENUM('confirmed', 'pending', 'blocked') NOT NULL DEFAULT 'confirmed',
       nvd_query VARCHAR(160) DEFAULT NULL,
       aliases_json TEXT DEFAULT NULL,
       match_count INT NOT NULL DEFAULT 0,
@@ -43,6 +44,18 @@ async function ensureTables() {
       KEY idx_intel_sub_cat_enabled (category, enabled)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
   )
+  // 存量表惰性补列（支持人工确认/屏蔽治理与手动新增）
+  const reviewCols = await query(
+    `SELECT column_name AS col
+     FROM information_schema.columns
+     WHERE table_schema = DATABASE()
+       AND table_name = 'tech_intel_subscriptions'
+       AND column_name = 'review_status'`,
+  )
+  if (!reviewCols.length) {
+    await query("ALTER TABLE tech_intel_subscriptions ADD COLUMN review_status ENUM('confirmed', 'pending', 'blocked') NOT NULL DEFAULT 'confirmed' AFTER source")
+  }
+  await query("ALTER TABLE tech_intel_subscriptions MODIFY COLUMN source ENUM('builtin', 'catalog', 'device', 'order', 'manual') NOT NULL DEFAULT 'builtin'")
 
   await query(
     `CREATE TABLE IF NOT EXISTS tech_intel_items (
@@ -166,23 +179,30 @@ async function loadInventoryAndSyncSubscriptions() {
     deviceRows = []
   }
 
-  // 3) 读工程师历史工单（近 1200 条，提取产品/软件关键词以动态扩充订阅范围）
+  // 3) 读工程师历史工单（近 1200 条，覆盖标题/描述、处理记录、结果说明、多工程师明细及关联设备型号/名称）
   let orderRows = []
   try {
     orderRows = await query(
       `SELECT so.customer_id AS customerId,
               c.name AS customerName,
               so.issue_description AS issueDescription,
-              so.device_model AS deviceModel,
-              sr.work_content AS workContent
+              d.name AS deviceName,
+              d.model AS deviceModel,
+              sr.work_content AS workContent,
+              sr.result_description AS resultDescription,
+              (SELECT GROUP_CONCAT(we.work_content SEPARATOR ' ')
+               FROM service_report_work_entries we
+               WHERE we.service_order_id = so.id) AS workEntriesText
        FROM service_orders so
        LEFT JOIN customers c ON c.id = so.customer_id
+       LEFT JOIN devices d ON d.id = so.device_id
        LEFT JOIN service_reports sr ON sr.service_order_id = so.id
        WHERE so.status != 'cancelled'
        ORDER BY so.id DESC
        LIMIT 1200`,
     )
-  } catch {
+  } catch (err) {
+    console.error('[tech-intel] 读取历史工单失败:', err.message)
     orderRows = []
   }
 
@@ -283,6 +303,8 @@ async function loadInventoryAndSyncSubscriptions() {
   }
 
   // C. 工程师历史工单动态发现的新产品/软件关键词自动增补
+  // - 扩展词典命中的明确企业产品（如深信服/Zabbix/Docker/爱数等）：自动启用并标 pending 便于人工复核或屏蔽
+  // - 正则猜测的未知「产品+版本」词：先入 pending 且默认不启用（enabled=0），经人工点「确认启用」才纳入抓取，防止误提取噪音
   for (const item of orderDiscoveries) {
     if (upsertEntries.has(item.keyword)) continue
     upsertEntries.set(item.keyword, {
@@ -290,47 +312,59 @@ async function loadInventoryAndSyncSubscriptions() {
       displayName: item.displayName,
       category: item.category,
       source: 'order',
+      reviewStatus: 'pending',
+      enabled: item.isPatternCandidate ? 0 : 1,
       nvdQuery: item.nvdQuery || item.displayName,
       aliases: item.aliases,
       matchCount: item.count * 3,
-      sampleContext: `工单自动发现 ${item.count} 次（如：${item.sampleContext.slice(0, 40)}）`,
+      sampleContext: item.isPatternCandidate
+        ? `工单模式候选 ${item.count} 次（待人工确认，如：${item.sampleContext.slice(0, 34)}）`
+        : `工单自动发现 ${item.count} 次（如：${item.sampleContext.slice(0, 38)}）`,
     })
   }
 
   for (const entry of upsertEntries.values()) {
     await query(
       `INSERT INTO tech_intel_subscriptions
-         (keyword, display_name, category, source, nvd_query, aliases_json, match_count, sample_context, enabled, last_seen_at)
+         (keyword, display_name, category, source, review_status, nvd_query, aliases_json, match_count, sample_context, enabled, last_seen_at)
        VALUES
-         (:keyword, :displayName, :category, :source, :nvdQuery, :aliasesJson, :matchCount, :sampleContext, 1, NOW())
+         (:keyword, :displayName, :category, :source, :reviewStatus, :nvdQuery, :aliasesJson, :matchCount, :sampleContext, :enabled, NOW())
        ON DUPLICATE KEY UPDATE
-         display_name = VALUES(display_name),
-         category = VALUES(category),
-         source = CASE WHEN source = 'order' AND VALUES(source) = 'builtin' THEN 'order' ELSE VALUES(source) END,
+         display_name = CASE WHEN source = 'manual' THEN display_name ELSE VALUES(display_name) END,
+         category = CASE WHEN source = 'manual' THEN category ELSE VALUES(category) END,
+         source = CASE
+           WHEN source = 'manual' THEN 'manual'
+           WHEN source = 'order' AND VALUES(source) = 'builtin' THEN 'order'
+           ELSE VALUES(source) END,
          nvd_query = COALESCE(VALUES(nvd_query), nvd_query),
-         aliases_json = VALUES(aliases_json),
+         aliases_json = CASE WHEN source = 'manual' THEN aliases_json ELSE VALUES(aliases_json) END,
          match_count = VALUES(match_count),
-         sample_context = VALUES(sample_context),
+         sample_context = CASE WHEN source = 'manual' THEN sample_context ELSE VALUES(sample_context) END,
+         -- 人工已屏蔽（blocked）或已确认（confirmed）的状态永久保留，定时扫描不得覆盖
+         review_status = review_status,
+         enabled = enabled,
          last_seen_at = NOW()`,
       {
         keyword: entry.keyword.slice(0, 128),
         displayName: entry.displayName.slice(0, 128),
         category: entry.category,
         source: entry.source,
+        reviewStatus: entry.reviewStatus || 'confirmed',
         nvdQuery: entry.nvdQuery ? entry.nvdQuery.slice(0, 160) : null,
         aliasesJson: JSON.stringify(entry.aliases || [entry.keyword]),
         matchCount: entry.matchCount || 0,
         sampleContext: entry.sampleContext ? entry.sampleContext.slice(0, 255) : null,
+        enabled: entry.enabled === 0 ? 0 : 1,
       },
     )
   }
 
   const subRows = await query(
-    `SELECT id, keyword, display_name AS displayName, category, source, nvd_query AS nvdQuery,
-            aliases_json AS aliasesJson, match_count AS matchCount, sample_context AS sampleContext,
-            enabled, last_seen_at AS lastSeenAt
+    `SELECT id, keyword, display_name AS displayName, category, source, review_status AS reviewStatus,
+            nvd_query AS nvdQuery, aliases_json AS aliasesJson, match_count AS matchCount,
+            sample_context AS sampleContext, enabled, last_seen_at AS lastSeenAt
      FROM tech_intel_subscriptions
-     WHERE enabled = 1
+     WHERE enabled = 1 AND review_status != 'blocked'
      ORDER BY match_count DESC, id ASC`,
   )
 
@@ -717,9 +751,9 @@ async function refreshTechIntel() {
     ]
     const nvdTargets = []
     const seenNvd = new Set()
-    // 先纳入工单自动发现的新词（最多 3 个），再纳入有客户在用设备的厂商，再补足主力词
+    // 先纳入人工新增与工单自动发现的新词（最多 4 个），再纳入有客户在用设备的厂商，再补足主力词
     const orderedSubs = [
-      ...inventory.subscriptions.filter((s) => s.source === 'order').slice(0, 3),
+      ...inventory.subscriptions.filter((s) => s.source === 'manual' || s.source === 'order').slice(0, 4),
       ...inventory.subscriptions.filter((s) => s.source === 'device'),
       ...inventory.subscriptions.filter((s) => priorityKeywords.includes(s.keyword)),
     ]
@@ -967,10 +1001,10 @@ async function listTechIntel({ limit = 30, severity = '', category = '', vendor 
      FROM tech_intel_items`,
   )
   const [subStats] = await query(
-    `SELECT COUNT(*) AS total,
-            SUM(CASE WHEN source = 'order' THEN 1 ELSE 0 END) AS autoDiscoveredCount
-     FROM tech_intel_subscriptions
-     WHERE enabled = 1`,
+    `SELECT SUM(CASE WHEN enabled = 1 AND review_status != 'blocked' THEN 1 ELSE 0 END) AS total,
+            SUM(CASE WHEN source = 'order' AND review_status != 'blocked' THEN 1 ELSE 0 END) AS autoDiscoveredCount,
+            SUM(CASE WHEN review_status = 'pending' THEN 1 ELSE 0 END) AS pendingReviewCount
+     FROM tech_intel_subscriptions`,
   )
 
   return {
@@ -983,6 +1017,7 @@ async function listTechIntel({ limit = 30, severity = '', category = '', vendor 
       affectedItemCount: Number(statsRow?.affectedItemCount || 0),
       subscriptionCount: Number(subStats?.total || 0),
       autoDiscoveredCount: Number(subStats?.autoDiscoveredCount || 0),
+      pendingReviewCount: Number(subStats?.pendingReviewCount || 0),
       lastFetchedAt: statsRow?.lastFetchedAt || null,
     },
   }
@@ -1012,12 +1047,13 @@ async function getTechIntelDetail(id) {
 async function listSubscriptions() {
   await ensureTables()
   const rows = await query(
-    `SELECT id, keyword, display_name AS displayName, category, source,
+    `SELECT id, keyword, display_name AS displayName, category, source, review_status AS reviewStatus,
             aliases_json AS aliasesJson, match_count AS matchCount,
             sample_context AS sampleContext, enabled, last_seen_at AS lastSeenAt
      FROM tech_intel_subscriptions
-     WHERE enabled = 1
-     ORDER BY FIELD(source, 'device', 'order', 'catalog', 'builtin'), match_count DESC, id ASC`,
+     ORDER BY FIELD(review_status, 'pending', 'confirmed', 'blocked'),
+              FIELD(source, 'manual', 'order', 'device', 'catalog', 'builtin'),
+              match_count DESC, id ASC`,
   )
   return rows.map((row) => ({
     id: Number(row.id),
@@ -1026,6 +1062,8 @@ async function listSubscriptions() {
     category: row.category,
     categoryLabel: CATEGORY_LABELS[row.category] || row.category,
     source: row.source,
+    reviewStatus: row.reviewStatus || 'confirmed',
+    enabled: Boolean(row.enabled),
     aliases: parseJsonSafe(row.aliasesJson, []),
     matchCount: Number(row.matchCount || 0),
     sampleContext: row.sampleContext || '',
@@ -1033,11 +1071,138 @@ async function listSubscriptions() {
   }))
 }
 
+// 工单提交/修改后的轻量增量提取（只扫单张工单，异步不阻塞接口；新词入订阅表，待下次定时或手动同步即纳入抓取）
+async function syncOrderKeywordsForOrder(orderId) {
+  const id = Number(orderId)
+  if (!id) return { discovered: 0 }
+  await ensureTables()
+  const rows = await query(
+    `SELECT so.customer_id AS customerId,
+            c.name AS customerName,
+            so.issue_description AS issueDescription,
+            d.name AS deviceName,
+            d.model AS deviceModel,
+            sr.work_content AS workContent,
+            sr.result_description AS resultDescription,
+            (SELECT GROUP_CONCAT(we.work_content SEPARATOR ' ')
+             FROM service_report_work_entries we
+             WHERE we.service_order_id = so.id) AS workEntriesText
+     FROM service_orders so
+     LEFT JOIN customers c ON c.id = so.customer_id
+     LEFT JOIN devices d ON d.id = so.device_id
+     LEFT JOIN service_reports sr ON sr.service_order_id = so.id
+     WHERE so.id = :id AND so.status != 'cancelled'
+     LIMIT 1`,
+    { id },
+  )
+  if (!rows.length) return { discovered: 0 }
+  const found = extractOrderKeywords(rows).filter((item) => !item.isBuiltin)
+  let discovered = 0
+  for (const item of found) {
+    const res = await query(
+      `INSERT INTO tech_intel_subscriptions
+         (keyword, display_name, category, source, review_status, nvd_query, aliases_json, match_count, sample_context, enabled, last_seen_at)
+       VALUES
+         (:keyword, :displayName, :category, 'order', 'pending', :nvdQuery, :aliasesJson, 3, :sampleContext, :enabled, NOW())
+       ON DUPLICATE KEY UPDATE
+         match_count = match_count + 1,
+         last_seen_at = NOW()`,
+      {
+        keyword: item.keyword.slice(0, 128),
+        displayName: item.displayName.slice(0, 128),
+        category: item.category,
+        nvdQuery: (item.nvdQuery || item.displayName).slice(0, 160),
+        aliasesJson: JSON.stringify(item.aliases || [item.keyword]),
+        sampleContext: `工单实时发现（如：${item.sampleContext.slice(0, 38)}）`,
+        enabled: item.isPatternCandidate ? 0 : 1,
+      },
+    )
+    if (res.affectedRows === 1) discovered += 1
+  }
+  return { discovered }
+}
+
+// 人工治理订阅：确认启用 / 屏蔽误提取 / 恢复启用
+async function updateSubscriptionReview(id, action) {
+  await ensureTables()
+  const subId = Number(id)
+  const existing = await query(
+    'SELECT id, keyword, display_name AS displayName, review_status AS reviewStatus, enabled FROM tech_intel_subscriptions WHERE id = :id LIMIT 1',
+    { id: subId },
+  )
+  if (!existing.length) return null
+
+  if (action === 'block') {
+    await query(
+      "UPDATE tech_intel_subscriptions SET review_status = 'blocked', enabled = 0, updated_at = NOW() WHERE id = :id",
+      { id: subId },
+    )
+  } else if (action === 'confirm' || action === 'enable') {
+    await query(
+      "UPDATE tech_intel_subscriptions SET review_status = 'confirmed', enabled = 1, updated_at = NOW() WHERE id = :id",
+      { id: subId },
+    )
+  } else {
+    throw new Error('无效操作，仅支持 confirm / block / enable')
+  }
+
+  const all = await listSubscriptions()
+  return all.find((s) => s.id === subId) || null
+}
+
+// 人工手动新增监控厂商/软件关键词
+async function createManualSubscription({ displayName, category = 'software', aliases = [] }) {
+  await ensureTables()
+  const cleanName = String(displayName || '').trim()
+  if (!cleanName || cleanName.length < 2) {
+    throw new Error('请输入至少 2 个字符的厂商或软件名称')
+  }
+  const allowedCategories = new Set(['hardware', 'virtualization', 'os', 'backup', 'software'])
+  const safeCat = allowedCategories.has(category) ? category : 'software'
+  const keyword = normalizeVendorKey(cleanName).slice(0, 128)
+  const aliasList = [...new Set([
+    keyword,
+    cleanName.toLowerCase(),
+    ...(Array.isArray(aliases) ? aliases : String(aliases || '').split(/[,，、;；\s]+/))
+      .map((s) => String(s || '').trim().toLowerCase())
+      .filter((s) => s.length >= 2),
+  ])].slice(0, 12)
+
+  await query(
+    `INSERT INTO tech_intel_subscriptions
+       (keyword, display_name, category, source, review_status, nvd_query, aliases_json, match_count, sample_context, enabled, last_seen_at)
+     VALUES
+       (:keyword, :displayName, :category, 'manual', 'confirmed', :nvdQuery, :aliasesJson, 5, '管理员手动添加', 1, NOW())
+     ON DUPLICATE KEY UPDATE
+       display_name = VALUES(display_name),
+       category = VALUES(category),
+       source = 'manual',
+       review_status = 'confirmed',
+       nvd_query = VALUES(nvd_query),
+       aliases_json = VALUES(aliases_json),
+       sample_context = '管理员手动添加',
+       enabled = 1,
+       last_seen_at = NOW()`,
+    {
+      keyword,
+      displayName: cleanName.slice(0, 128),
+      category: safeCat,
+      nvdQuery: cleanName.slice(0, 160),
+      aliasesJson: JSON.stringify(aliasList),
+    },
+  )
+  const all = await listSubscriptions()
+  return all.find((s) => s.keyword === keyword) || null
+}
+
 module.exports = {
   ensureTables,
   loadInventoryAndSyncSubscriptions,
+  syncOrderKeywordsForOrder,
   refreshTechIntel,
   listTechIntel,
   getTechIntelDetail,
   listSubscriptions,
+  updateSubscriptionReview,
+  createManualSubscription,
 }

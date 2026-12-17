@@ -15,7 +15,7 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'Dell / Dell EMC',
     category: 'hardware',
     nvdQuery: 'Dell',
-    aliases: ['dell', 'dell emc', 'poweredge', 'powervault', 'powerstore', 'powerscale', 'idrac', 'dell vnx', 'emc vnx', 'dell unity', 'data domain', 'vxrail', 'isilon', 'openmanage', 'avamar', 'networker'],
+    aliases: ['dell', '戴尔', 'dell emc', 'poweredge', 'powervault', 'powerstore', 'powerscale', 'idrac', 'dell vnx', 'emc vnx', 'vnx 5400', 'vnx5400', 'vnx 5500', 'dell unity', 'data domain', 'vxrail', 'isilon', 'openmanage', 'avamar', 'networker'],
     productTokens: ['poweredge', 'powervault', 'powerstore', 'powerscale', 'idrac', 'vnx', 'unity', 'data domain', 'ddos', 'vxrail', 'isilon', 'openmanage', 'avamar', 'networker', 'me4', 'me5', 'dd2500'],
   },
   {
@@ -23,7 +23,7 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'HPE',
     category: 'hardware',
     nvdQuery: 'Hewlett Packard Enterprise',
-    aliases: ['hpe', 'hewlett packard enterprise', 'proliant', 'hpe ilo', 'nimble', 'alletra', 'primera', '3par', 'hpe synergy', 'oneview', 'hpe msa', 'storeonce', 'simplivity'],
+    aliases: ['hpe', '惠普', 'hewlett packard enterprise', 'proliant', 'hpe ilo', 'nimble', 'alletra', 'primera', '3par', 'hpe synergy', 'oneview', 'hpe msa', 'storeonce', 'simplivity'],
     productTokens: ['proliant', 'ilo', 'nimble', 'alletra', 'primera', '3par', 'synergy', 'oneview', 'msa', 'storeonce', 'simplivity', 'dl380', 'dl360', 'dl580'],
   },
   {
@@ -55,15 +55,15 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'Fortinet',
     category: 'hardware',
     nvdQuery: 'Fortinet',
-    aliases: ['fortinet', 'fortios', 'fortigate', 'forti gate', 'fortimanager', 'fortianalyzer', 'fortiswitch', 'fortiproxy', 'fortiweb', 'fortimail'],
-    productTokens: ['fortios', 'fortigate', 'fortimanager', 'fortianalyzer', 'fortiswitch', 'fortiproxy', 'fortiweb', 'fortimail', 'fg-100', '71g'],
+    aliases: ['fortinet', '飞塔', 'fortios', 'fortigate', 'forti gate', 'fortimanager', 'fortianalyzer', 'fortiswitch', 'fortiproxy', 'fortiweb', 'fortimail', 'forticlient'],
+    productTokens: ['fortios', 'fortigate', 'fortimanager', 'fortianalyzer', 'fortiswitch', 'fortiproxy', 'fortiweb', 'fortimail', 'fg-100', '71g', '91g'],
   },
   {
     keyword: 'cisco',
     displayName: 'Cisco',
     category: 'hardware',
     nvdQuery: 'Cisco',
-    aliases: ['cisco', 'cisco ios', 'ios xe', 'ios xr', 'nx-os', 'cisco catalyst', 'cisco ucs', 'cisco firepower', 'cisco asa', 'cisco ftd', 'meraki', 'cisco nexus', 'cisco ise'],
+    aliases: ['cisco', '思科', 'cisco ios', 'ios xe', 'ios xr', 'nx-os', 'cisco catalyst', 'cisco ucs', 'cisco firepower', 'cisco asa', 'cisco ftd', 'meraki', 'cisco nexus', 'cisco ise'],
     productTokens: ['ios xe', 'ios xr', 'nx-os', 'catalyst', 'ucs', 'firepower', 'cisco asa', 'ftd', 'meraki', 'nexus', 'cisco ise', 'imc'],
   },
   {
@@ -71,15 +71,15 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'Palo Alto Networks',
     category: 'hardware',
     nvdQuery: 'Palo Alto',
-    aliases: ['palo alto', 'pan-os', 'globalprotect', 'palo alto panorama', 'cortex xdr'],
-    productTokens: ['palo alto', 'pan-os', 'globalprotect', 'panorama', 'pa-450', 'pa-460'],
+    aliases: ['palo alto', '帕洛阿尔托', 'pan-os', 'panos', 'globalprotect', 'palo alto panorama', 'cortex xdr'],
+    productTokens: ['palo alto', 'pan-os', 'panos', 'globalprotect', 'panorama', 'pa-450', 'pa-460'],
   },
   {
     keyword: 'h3c',
     displayName: 'H3C',
     category: 'hardware',
     nvdQuery: 'H3C',
-    aliases: ['h3c', '新华三', 'h3c comware', 'uniserver'],
+    aliases: ['h3c', '华三', '新华三', 'h3c comware', 'uniserver', 'h3c cas'],
     productTokens: ['h3c', 'comware', 'uniserver', 's3100'],
   },
   {
@@ -95,7 +95,7 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'Lenovo',
     category: 'hardware',
     nvdQuery: 'Lenovo',
-    aliases: ['lenovo', 'thinksystem', 'xclarity', 'thinkagile'],
+    aliases: ['lenovo', '联想', 'thinksystem', 'xclarity', 'thinkagile'],
     productTokens: ['lenovo', 'thinksystem', 'xclarity', 'thinkagile'],
   },
   {
@@ -195,7 +195,7 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'Red Hat / RHEL',
     category: 'os',
     nvdQuery: 'Red Hat Enterprise Linux',
-    aliases: ['red hat', 'redhat', 'rhel', 'centos', 'rocky linux', 'almalinux', 'openshift'],
+    aliases: ['red hat', '红帽', 'redhat', 'rhel', 'centos', 'rocky linux', 'almalinux', 'openshift'],
     productTokens: ['red hat', 'rhel', 'enterprise linux', 'openshift'],
   },
   {
@@ -288,6 +288,20 @@ const ORDER_DISCOVERY_DICTIONARY = [
   { keyword: 'solarwinds', displayName: 'SolarWinds', category: 'software', nvdQuery: 'SolarWinds', aliases: ['solarwinds'] },
   { keyword: 'oracle linux', displayName: 'Oracle Linux', category: 'os', nvdQuery: 'Oracle Linux', aliases: ['oracle linux'] },
   { keyword: 'kvm', displayName: 'KVM / QEMU', category: 'virtualization', nvdQuery: 'QEMU KVM', aliases: ['qemu', 'kvm 虚拟化', 'libvirt'] },
+  { keyword: 'anybackup', displayName: '爱数 / AnyBackup', category: 'backup', nvdQuery: 'AnyBackup', aliases: ['爱数', 'anybackup'] },
+  { keyword: 'vinchin', displayName: '云祺 / Vinchin', category: 'backup', nvdQuery: 'Vinchin', aliases: ['vinchin', '云祺'] },
+  { keyword: 'xfusion', displayName: '超聚变 / xFusion', category: 'hardware', nvdQuery: 'xFusion', aliases: ['超聚变', 'xfusion'] },
+  { keyword: 'sugon', displayName: '中科曙光 / Sugon', category: 'hardware', nvdQuery: 'Sugon', aliases: ['曙光', '中科曙光', 'sugon'] },
+  { keyword: 'hillstone', displayName: '山石网科 / Hillstone', category: 'hardware', nvdQuery: 'Hillstone', aliases: ['山石', '山石网科', 'hillstone'] },
+  { keyword: 'nsfocus', displayName: '绿盟 / NSFOCUS', category: 'hardware', nvdQuery: 'NSFOCUS', aliases: ['绿盟', 'nsfocus'] },
+  { keyword: 'topsec', displayName: '天融信 / Topsec', category: 'hardware', nvdQuery: 'Topsec', aliases: ['天融信', 'topsec'] },
+  { keyword: 'mongodb', displayName: 'MongoDB', category: 'software', nvdQuery: 'MongoDB', aliases: ['mongodb'] },
+  { keyword: 'kafka', displayName: 'Apache Kafka', category: 'software', nvdQuery: 'Apache Kafka', aliases: ['kafka'] },
+  { keyword: 'rabbitmq', displayName: 'RabbitMQ', category: 'software', nvdQuery: 'RabbitMQ', aliases: ['rabbitmq'] },
+  { keyword: 'harbor', displayName: 'Harbor', category: 'software', nvdQuery: 'Harbor', aliases: ['harbor'] },
+  { keyword: 'openvpn', displayName: 'OpenVPN', category: 'software', nvdQuery: 'OpenVPN', aliases: ['openvpn'] },
+  { keyword: 'truenas', displayName: 'TrueNAS', category: 'software', nvdQuery: 'TrueNAS', aliases: ['truenas', 'freenas'] },
+  { keyword: 'ceph', displayName: 'Ceph', category: 'software', nvdQuery: 'Ceph', aliases: ['ceph'] },
 ]
 
 const SEVERITY_ORDER = { critical: 4, high: 3, medium: 2, low: 1, info: 0 }
@@ -485,7 +499,14 @@ function extractOrderKeywords(orderRows = []) {
   const unknownCandidates = new Map() // tokenLower -> { display, count, customerIds: Set, sampleContext }
 
   for (const row of orderRows) {
-    const rawText = [row.issueDescription, row.workContent, row.deviceModel]
+    const rawText = [
+      row.issueDescription,
+      row.workContent,
+      row.resultDescription,
+      row.workEntriesText,
+      row.deviceName,
+      row.deviceModel,
+    ]
       .filter(Boolean)
       .join(' ')
       .trim()
@@ -510,6 +531,7 @@ function extractOrderKeywords(orderRows = []) {
           customers: new Map(),
           sampleContext: snippet,
           isBuiltin: BUILTIN_SUBSCRIPTIONS.some((b) => b.keyword === entry.keyword),
+          isPatternCandidate: false,
         }
         foundMap.set(entry.keyword, rec)
       }
@@ -539,6 +561,7 @@ function extractOrderKeywords(orderRows = []) {
           customers: new Map(),
           sampleContext: snippet,
           isBuiltin: false,
+          isPatternCandidate: true,
         }
         unknownCandidates.set(key, cand)
       }

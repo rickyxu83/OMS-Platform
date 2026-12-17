@@ -879,6 +879,20 @@ export function Dashboard() {
     }
   };
 
+  const handleReviewSubscription = async (id: number, action: "confirm" | "block" | "enable") => {
+    await api.patch(`/tech-intel/subscriptions/${id}`, { action });
+    const res: any = await api.get("/tech-intel/subscriptions");
+    setSubscriptions(Array.isArray(res?.items) ? res.items : []);
+    await loadTechIntel();
+  };
+
+  const handleAddSubscription = async (payload: { displayName: string; category: string }) => {
+    await api.post("/tech-intel/subscriptions", payload);
+    const res: any = await api.get("/tech-intel/subscriptions");
+    setSubscriptions(Array.isArray(res?.items) ? res.items : []);
+    await loadTechIntel();
+  };
+
   const handleRefreshTechIntel = async () => {
     if (techIntelRefreshing) return;
     setTechIntelRefreshing(true);
@@ -1908,6 +1922,9 @@ export function Dashboard() {
         onClose={() => setSubscriptionsOpen(false)}
         subscriptions={subscriptions}
         loading={subscriptionsLoading}
+        canManage={canRefreshTechIntel}
+        onReview={handleReviewSubscription}
+        onAdd={handleAddSubscription}
       />
     </div>
   );
