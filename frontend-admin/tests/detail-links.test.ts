@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildAmapSearchUrl, buildTelHref, formatDurationSummary, isEmptyDetailValue } from "../src/lib/detail-links.ts";
+import {
+  buildAmapSearchUrl,
+  buildTelHref,
+  formatDurationSummary,
+  isEmptyDetailValue,
+  isForbiddenApiError,
+  resolveSettledListPartition,
+} from "../src/lib/detail-links.ts";
 
 test("isEmptyDetailValue 正确识别常见空占位符", () => {
   assert.equal(isEmptyDetailValue(null), true);
@@ -36,4 +43,25 @@ test("formatDurationSummary 准确计算作业耗时", () => {
   assert.equal(formatDurationSummary("2026-12-17 09:00", "2026-12-17 12:00"), "3小时");
   assert.equal(formatDurationSummary("2026-12-17 12:00", "2026-12-17 09:00"), null);
   assert.equal(formatDurationSummary("", "2026-12-17 09:00"), null);
+});
+
+test("resolveSettledListPartition 对 403 静默隐藏分区且不阻断其他分区", () => {
+  const err403 = Object.assign(new Error("无权执行该操作"), { status: 403 });
+  assert.equal(isForbiddenApiError(err403), true);
+  assert.equal(isForbiddenApiError(new Error("网络错误")), false);
+
+  const forbidden = resolveSettledListPartition({ status: "rejected", reason: err403 }, "加载失败");
+  assert.deepEqual(forbidden, { items: [], allowed: false, error: "" });
+
+  const skipped = resolveSettledListPartition(null, "加载失败");
+  assert.deepEqual(skipped, { items: [], allowed: false, error: "" });
+
+  const ok = resolveSettledListPartition({ status: "fulfilled", value: { items: [{ id: 1 }] } }, "加载失败");
+  assert.deepEqual(ok, { items: [{ id: 1 }], allowed: true, error: "" });
+
+  const serverErr = resolveSettledListPartition(
+    { status: "rejected", reason: Object.assign(new Error("数据库超时"), { status: 500 }) },
+    "加载失败",
+  );
+  assert.deepEqual(serverErr, { items: [], allowed: true, error: "数据库超时" });
 });

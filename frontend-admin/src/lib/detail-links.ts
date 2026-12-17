@@ -51,3 +51,33 @@ export function formatDurationSummary(start?: string | null, end?: string | null
   if (hours > 0) return `${hours}小时`;
   return `${minutes}分钟`;
 }
+
+/** 判断 API 异常是否为 403 无权访问 */
+export function isForbiddenApiError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const status = (error as { status?: unknown }).status;
+  return status === 403;
+}
+
+/**
+ * 解析 Promise.allSettled 的单个分区结果：
+ * - fulfilled：返回数据，允许展示
+ * - rejected(403)：静默降级为无权，隐藏该分区、不抛错误条
+ * - rejected(其他)：保留空数组并透出错误，由上层按需提示（不阻断其余分区）
+ */
+export function resolveSettledListPartition<T>(
+  result: PromiseSettledResult<{ items?: T[] } | null> | null,
+  fallbackError: string,
+): { items: T[]; allowed: boolean; error: string } {
+  if (!result) {
+    return { items: [], allowed: false, error: "" };
+  }
+  if (result.status === "fulfilled") {
+    return { items: Array.isArray(result.value?.items) ? result.value.items : [], allowed: true, error: "" };
+  }
+  if (isForbiddenApiError(result.reason)) {
+    return { items: [], allowed: false, error: "" };
+  }
+  const message = result.reason instanceof Error && result.reason.message ? result.reason.message : fallbackError;
+  return { items: [], allowed: true, error: message };
+}
