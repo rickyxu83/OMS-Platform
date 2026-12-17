@@ -1,11 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   APPEARANCE_STORAGE_KEY,
+  BG_EFFECT_STORAGE_KEY,
   applyAppearanceToElement,
+  applyBgEffectToElement,
   cleanupLegacyThemeStorage,
   readStoredAppearance,
+  readStoredBgEffect,
   resolveAppearance,
   type AppearanceMode,
+  type BgEffect,
   type ResolvedAppearance,
 } from "@/lib/theme";
 
@@ -13,6 +17,8 @@ interface ThemeContextValue {
   appearance: AppearanceMode;
   resolvedAppearance: ResolvedAppearance;
   setAppearance: (next: AppearanceMode) => void;
+  bgEffect: BgEffect;
+  setBgEffect: (next: BgEffect) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -27,6 +33,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     if (typeof window === "undefined") return "system";
     cleanupLegacyThemeStorage(window.localStorage);
     return readStoredAppearance(window.localStorage);
+  });
+  const [bgEffect, setBgEffectState] = useState<BgEffect>(() => {
+    if (typeof window === "undefined") return "none";
+    return readStoredBgEffect(window.localStorage);
   });
   const [systemDark, setSystemDark] = useState<boolean>(detectSystemDark);
 
@@ -49,6 +59,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     applyAppearanceToElement(document.documentElement, resolvedAppearance);
   }, [resolvedAppearance]);
 
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    applyBgEffectToElement(document.documentElement, bgEffect);
+  }, [bgEffect]);
+
   const setAppearance = useCallback((next: AppearanceMode) => {
     setAppearanceState(next);
     try {
@@ -58,9 +73,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const setBgEffect = useCallback((next: BgEffect) => {
+    setBgEffectState(next);
+    try {
+      window.localStorage.setItem(BG_EFFECT_STORAGE_KEY, next);
+    } catch {
+      // 隐私模式下忽略存储异常
+    }
+  }, []);
+
   const value = useMemo(
-    () => ({ appearance, resolvedAppearance, setAppearance }),
-    [appearance, resolvedAppearance, setAppearance],
+    () => ({ appearance, resolvedAppearance, setAppearance, bgEffect, setBgEffect }),
+    [appearance, resolvedAppearance, setAppearance, bgEffect, setBgEffect],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
