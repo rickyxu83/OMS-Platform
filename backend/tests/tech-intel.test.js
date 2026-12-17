@@ -9,6 +9,7 @@ const {
   parseRssXml,
   parseNvdCve,
   matchIntelAgainstInventory,
+  buildDynamicNvdQueries,
 } = require('../src/services/tech-intel-catalog')
 
 // 1. CVSS 分级与排序权重
@@ -164,7 +165,7 @@ assert.strictEqual(vmwMatch.matched, true)
 assert.strictEqual(vmwMatch.category, 'virtualization')
 assert.strictEqual(vmwMatch.affectedCustomers.length, 1)
 assert.strictEqual(vmwMatch.affectedCustomers[0].customerName, '颀中科技(苏州)有限公司')
-assert.strictEqual(vmwMatch.affectedCustomers[0].matchType, 'order')
+assert.strictEqual(vmwMatch.affectedCustomers[0].matchType, 'order_unverified_version')
 
 // 7d. 回归测试：IBM Common Licensing Agent 软件漏洞 → 必须归类 software，绝不把 IBM 存储/磁带库客户列为受影响客户！
 const ibmInventory = {
@@ -286,4 +287,96 @@ const nxosMatch = matchIntelAgainstInventory({
 }, nexusInventory)
 assert.strictEqual(nxosMatch.affectedCustomers.length, 2, '通用 Cisco NX-OS 漏洞同时命中 Nexus 5548P 与 Nexus 93180YC')
 
-console.log('tech-intel.test.js PASSED (all precision & regression suites)')
+// 8. 软件产品级匹配（版本未知标注待确认版本，不与硬件精确受影响混同）+ Dell PowerStore / Unity / NetApp ONTAP 精准匹配
+const fullInventory = {
+  subscriptions: [
+    { keyword: 'dell', displayName: 'Dell / Dell EMC', category: 'hardware', nvdQuery: 'Dell', aliases: ['dell', 'powerstore', 'powerstoreos', 'unity'], enabled: true, source: 'device' },
+    { keyword: 'netapp', displayName: 'NetApp', category: 'hardware', nvdQuery: 'NetApp', aliases: ['netapp', 'ontap'], enabled: true, source: 'device' },
+    { keyword: 'huawei', displayName: '华为 / Huawei', category: 'hardware', nvdQuery: 'Huawei', aliases: ['huawei', 'oceanstor'], enabled: true, source: 'device' },
+    { keyword: 'hpe', displayName: 'HPE', category: 'hardware', nvdQuery: 'Hewlett Packard Enterprise', aliases: ['hpe', 'nimble', 'primera'], enabled: true, source: 'device' },
+    { keyword: 'vmware', displayName: 'VMware', category: 'virtualization', nvdQuery: 'VMware', aliases: ['vmware', 'esx', 'esxi', 'vcenter', 'vsphere'], enabled: true, source: 'catalog' },
+    { keyword: 'veeam', displayName: 'Veeam', category: 'backup', nvdQuery: 'Veeam', aliases: ['veeam'], enabled: true, source: 'builtin' },
+    { keyword: 'windows server', displayName: 'Windows Server', category: 'os', nvdQuery: 'Microsoft Windows Server', aliases: ['windows server'], enabled: true, source: 'builtin' },
+    { keyword: 'zabbix', displayName: 'Zabbix', category: 'software', nvdQuery: 'Zabbix', aliases: ['zabbix'], enabled: true, source: 'order' },
+  ],
+  catalogModels: [],
+  customerDevices: [
+    { customerId: 70, customerName: '启佳通讯', model: 'Dell PowerStore 500T', vendorKeys: ['dell'], familyTokens: extractDeviceFamilyTokens('Dell PowerStore 500T') },
+    { customerId: 71, customerName: '常熟精元', model: 'Dell EMC Unity XT 380', vendorKeys: ['dell'], familyTokens: extractDeviceFamilyTokens('Dell EMC Unity XT 380') },
+    { customerId: 72, customerName: '京隆科技', model: 'NetApp FAS2750', vendorKeys: ['netapp'], familyTokens: extractDeviceFamilyTokens('NetApp FAS2750') },
+    { customerId: 73, customerName: '京隆科技', model: 'Huawei OceanStor 5310', vendorKeys: ['huawei'], familyTokens: extractDeviceFamilyTokens('Huawei OceanStor 5310') },
+    { customerId: 74, customerName: '精元电脑', model: 'HPE Nimble AF20', vendorKeys: ['hpe'], familyTokens: extractDeviceFamilyTokens('HPE Nimble AF20') },
+  ],
+  orderKeywordCustomers: new Map([
+    ['vmware', [{ customerId: 70, customerName: '启佳通讯' }, { customerId: 75, customerName: '永大电梯' }]],
+  ]),
+}
+
+// 8a. VMware VMSA 公告：无客户版本号也照推，且标注 possible_software + versionUnverified
+const vmwareMatch = matchIntelAgainstInventory({
+  source: 'broadcom_vmware',
+  vendorHint: 'VMware',
+  productHint: 'VMware ESXi / ESX / VMware vCenter Server',
+  title: 'VMSA-2026-0011: VMware ESX, vCenter, Workstation updates address multiple vulnerabilities',
+  affectedModels: ['VMware ESXi / ESX', 'VMware vCenter Server'],
+}, fullInventory)
+assert.strictEqual(vmwareMatch.matched, true)
+assert.strictEqual(vmwareMatch.category, 'virtualization')
+assert.strictEqual(vmwareMatch.matchScope, 'order_software')
+assert.strictEqual(vmwareMatch.impactLevel, 'possible_software')
+assert.strictEqual(vmwareMatch.versionUnverified, true)
+assert.strictEqual(vmwareMatch.affectedCustomers.length, 2)
+assert.strictEqual(vmwareMatch.affectedCustomers[0].matchType, 'order_unverified_version')
+
+// 8b. Veeam 备份软件：即便历史工单 0 客户提及，仍按产品级订阅推送并标 software_product + versionUnverified
+const veeamMatch = matchIntelAgainstInventory({
+  source: 'nvd',
+  title: 'CVE-2025-64391: Veeam Backup & Replication remote code execution vulnerability',
+  affectedModels: ['veeam backup_and_replication (< 12.3.1)'],
+}, fullInventory)
+assert.strictEqual(veeamMatch.matched, true)
+assert.strictEqual(veeamMatch.category, 'backup')
+assert.strictEqual(veeamMatch.matchScope, 'software_product')
+assert.strictEqual(veeamMatch.impactLevel, 'software_baseline')
+assert.strictEqual(veeamMatch.versionUnverified, true)
+
+// 8c. Dell PowerStore 存储本体漏洞 -> 精确命中 PowerStore 500T（confirmed_hardware）；Ansible 插件 -> software 不误标硬件精确受影响
+const psArrayMatch = matchIntelAgainstInventory({
+  source: 'nvd',
+  title: 'CVE-2026-58574: Dell PowerStore contains a Missing Authentication vulnerability in PowerStoreOS',
+  affectedModels: ['dell powerstoreos (< 4.1)'],
+}, fullInventory)
+assert.strictEqual(psArrayMatch.category, 'hardware')
+assert.strictEqual(psArrayMatch.impactLevel, 'confirmed_hardware')
+assert.deepStrictEqual(psArrayMatch.affectedCustomers.map((c) => c.customerId), [70], 'PowerStore 阵列漏洞应精确命中 PowerStore 500T 客户')
+assert.deepStrictEqual(psArrayMatch.relatedVendorCustomers.map((c) => c.customerId), [71], 'Dell Unity 客户应放弱参考而非受影响')
+
+const psAnsibleMatch = matchIntelAgainstInventory({
+  source: 'nvd',
+  title: 'CVE-2026-91871: Dell Ansible Storage for PowerStore, versions prior to 3.9.0',
+  affectedModels: [],
+}, fullInventory)
+assert.strictEqual(psAnsibleMatch.category, 'software', 'Dell Ansible 插件应归类为软件而非硬件')
+assert.strictEqual(psAnsibleMatch.affectedCustomers.length, 0, 'Dell Ansible 插件不应误标 PowerStore 硬件阵列受影响')
+
+// 8d. NetApp ONTAP 漏洞 -> 精确命中 NetApp FAS2750
+const ontapMatch = matchIntelAgainstInventory({
+  source: 'nvd',
+  title: 'CVE-2026-103674: Invocation of the NetApp ONTAP special admin endpoint allows privilege escalation',
+  affectedModels: [],
+}, fullInventory)
+assert.strictEqual(ontapMatch.category, 'hardware')
+assert.strictEqual(ontapMatch.impactLevel, 'confirmed_hardware')
+assert.deepStrictEqual(ontapMatch.affectedCustomers.map((c) => c.customerId), [72])
+
+// 8e. buildDynamicNvdQueries 必须同时覆盖 PowerStore / Unity / NetApp ONTAP / Huawei OceanStor + VMware / Veeam / Windows Server + 工单词
+const plannedQueries = buildDynamicNvdQueries(fullInventory, { maxQueries: 16 }).map((q) => q.query)
+assert.ok(plannedQueries.includes('Dell PowerStore'), '应包含 Dell PowerStore 定向查询')
+assert.ok(plannedQueries.includes('Dell Unity'), '应包含 Dell Unity 定向查询')
+assert.ok(plannedQueries.includes('NetApp ONTAP'), '应包含 NetApp ONTAP 定向查询')
+assert.ok(plannedQueries.includes('Huawei OceanStor'), '应包含 Huawei OceanStor 定向查询')
+assert.ok(plannedQueries.includes('VMware'), '应包含 VMware 保底查询')
+assert.ok(plannedQueries.includes('Veeam'), '应包含 Veeam 保底查询')
+assert.ok(plannedQueries.includes('Zabbix'), '应包含工单自动发现词 Zabbix')
+
+console.log('tech-intel.test.js PASSED (all precision, software & storage regression suites)')

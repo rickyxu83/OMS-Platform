@@ -42,7 +42,7 @@ export interface TechIntelAffectedCustomer {
   customerName: string;
   deviceCount: number;
   models: string[];
-  matchType?: "model" | "vendor" | "vendor_ref" | "order";
+  matchType?: "model" | "vendor" | "vendor_ref" | "order" | "order_unverified_version";
 }
 
 export interface TechIntelCatalogModel {
@@ -76,7 +76,9 @@ export interface TechIntelItem {
   affectedCustomers: TechIntelAffectedCustomer[];
   relatedVendorCustomers?: TechIntelAffectedCustomer[];
   affectedCustomerCount: number;
-  matchScope: "customer_model" | "customer_vendor" | "catalog" | "order_software";
+  matchScope: "customer_model" | "customer_vendor" | "catalog" | "order_software" | "software_product";
+  impactLevel?: "confirmed_hardware" | "possible_software" | "software_baseline" | "catalog_watch";
+  versionUnverified?: boolean;
   matchedKeywords: string[];
   publishedAt: string | null;
   fetchedAt: string | null;
@@ -88,6 +90,8 @@ export interface TechIntelSummary {
   highCount: number;
   kevCount: number;
   affectedItemCount: number;
+  possibleAffectedItemCount?: number;
+  softwareProductItemCount?: number;
   subscriptionCount: number;
   autoDiscoveredCount: number;
   pendingReviewCount?: number;
@@ -151,8 +155,16 @@ function severityBadgeText(item: TechIntelItem) {
 
 function matchTypeLabel(matchType?: string) {
   if (matchType === "model") return "在用型号精确命中";
-  if (matchType === "order") return "历史工单涉及该软件";
+  if (matchType === "order_unverified_version" || matchType === "order") return "历史工单涉及 · 待确认版本";
   return "同厂商其他产品";
+}
+
+function isPossibleSoftwareImpact(item: TechIntelItem) {
+  return item.impactLevel === "possible_software" || item.matchScope === "order_software";
+}
+
+function isSoftwareBaselineImpact(item: TechIntelItem) {
+  return item.impactLevel === "software_baseline" || item.matchScope === "software_product";
 }
 
 interface TechIntelMarqueeProps {
@@ -219,8 +231,18 @@ export function TechIntelMarquee({
                     {item.title}
                   </span>
                   {item.affectedCustomerCount > 0 ? (
-                    <span className="rounded bg-amber-100/90 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-                      影响 {item.affectedCustomerCount} 客户
+                    isPossibleSoftwareImpact(item) ? (
+                      <span className="rounded bg-violet-100/90 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800">
+                        可能影响 {item.affectedCustomerCount} 客户·待确认版本
+                      </span>
+                    ) : (
+                      <span className="rounded bg-amber-100/90 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                        影响 {item.affectedCustomerCount} 客户
+                      </span>
+                    )
+                  ) : isSoftwareBaselineImpact(item) ? (
+                    <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
+                      待确认版本
                     </span>
                   ) : null}
                   {item.publishedAt ? (
@@ -327,7 +349,12 @@ export function TechIntelCard({
               {summary && summary.affectedItemCount > 0 ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 tabular-nums">
                   <Building2 className="h-3 w-3" aria-hidden="true" />
-                  命中客户 {summary.affectedItemCount} 条
+                  硬件精确命中 {summary.affectedItemCount} 条
+                </span>
+              ) : null}
+              {summary && (summary.possibleAffectedItemCount || 0) > 0 ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-800 tabular-nums">
+                  软件待确认 {summary.possibleAffectedItemCount} 条
                 </span>
               ) : null}
             </div>
@@ -431,12 +458,26 @@ export function TechIntelCard({
                         {item.categoryLabel}
                       </span>
                       {item.affectedCustomerCount > 0 ? (
-                        <span
-                          className="max-w-[240px] truncate rounded bg-amber-100/90 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 sm:max-w-[360px]"
-                          title={item.affectedCustomers.map((c) => c.customerName).join("、")}
-                        >
-                          影响 {item.affectedCustomerCount} 客户：{topCustomers}
-                          {item.affectedCustomerCount > 3 ? " 等" : ""}
+                        isPossibleSoftwareImpact(item) ? (
+                          <span
+                            className="max-w-[260px] truncate rounded bg-violet-100/90 px-1.5 py-0.5 text-[10px] font-semibold text-violet-900 sm:max-w-[380px]"
+                            title={`可能受影响（待确认版本）：${item.affectedCustomers.map((c) => c.customerName).join("、")}`}
+                          >
+                            可能影响 {item.affectedCustomerCount} 客户（待确认版本）：{topCustomers}
+                            {item.affectedCustomerCount > 3 ? " 等" : ""}
+                          </span>
+                        ) : (
+                          <span
+                            className="max-w-[240px] truncate rounded bg-amber-100/90 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 sm:max-w-[360px]"
+                            title={item.affectedCustomers.map((c) => c.customerName).join("、")}
+                          >
+                            影响 {item.affectedCustomerCount} 客户：{topCustomers}
+                            {item.affectedCustomerCount > 3 ? " 等" : ""}
+                          </span>
+                        )
+                      ) : isSoftwareBaselineImpact(item) ? (
+                        <span className="shrink-0 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
+                          产品级订阅 · 待确认版本
                         </span>
                       ) : null}
                       <span className="ml-auto shrink-0 text-[11px] text-muted-foreground sm:text-xs">
@@ -523,54 +564,110 @@ export function TechIntelDetailDrawer({ item, onClose }: TechIntelDetailDrawerPr
         <DetailDrawerBody>
           {item ? (
             <>
-              {/* 受影响客户（命中才显示） */}
+              {/* 客户影响判定：硬件在用型号精确命中 vs 软件工单可能受影响（待确认版本）严格分层区分 */}
               {item.affectedCustomers.length > 0 ? (
-                <DetailDrawerSection
-                  title={`受影响客户（${item.affectedCustomers.length} 家）`}
-                  extra={
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">
-                      <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                      请优先核查
-                    </span>
-                  }
-                >
-                  <div className="space-y-2">
-                    {item.affectedCustomers.map((customer) => (
-                      <div
-                        key={`${customer.customerId}-${customer.matchType || "v"}`}
-                        className="rounded-lg border border-amber-200/80 bg-amber-50/40 px-3 py-2.5"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                            <Building2 className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
-                            {customer.customerName}
-                          </span>
-                          <span className="inline-flex items-center gap-1.5 text-xs">
-                            <span className="rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-900">
+                isPossibleSoftwareImpact(item) ? (
+                  <DetailDrawerSection
+                    title={`可能受影响 · 待确认版本（${item.affectedCustomers.length} 家）`}
+                    extra={
+                      <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-medium text-violet-900">
+                        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                        需核对实际版本
+                      </span>
+                    }
+                  >
+                    <p className="mb-2 text-xs text-muted-foreground">
+                      以下客户历史工单提及该软件产品，但工单未登记具体小版本号，请结合现场/远程巡检核对实际运行版本是否在受影响范围内（不与硬件型号精确命中混同）：
+                    </p>
+                    <div className="space-y-2">
+                      {item.affectedCustomers.map((customer) => (
+                        <div
+                          key={`${customer.customerId}-${customer.matchType || "s"}`}
+                          className="rounded-lg border border-violet-200/80 bg-violet-50/40 px-3 py-2.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                              <Building2 className="h-3.5 w-3.5 text-violet-700" aria-hidden="true" />
+                              {customer.customerName}
+                            </span>
+                            <span className="rounded bg-violet-100 px-1.5 py-0.5 text-xs font-medium text-violet-900">
                               {matchTypeLabel(customer.matchType)}
                             </span>
-                            {customer.deviceCount > 0 ? (
-                              <span className="tabular-nums text-muted-foreground">
-                                在用 {customer.deviceCount} 台
-                              </span>
-                            ) : null}
-                          </span>
-                        </div>
-                        {customer.models.length > 0 ? (
-                          <div className="mt-1.5 flex flex-wrap gap-1.5">
-                            {customer.models.map((model) => (
-                              <span
-                                key={model}
-                                className="inline-flex items-center gap-1 rounded border border-border/70 bg-popover px-2 py-0.5 text-xs text-foreground/90"
-                              >
-                                <HardDrive className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
-                                {model}
-                              </span>
-                            ))}
                           </div>
-                        ) : null}
-                      </div>
-                    ))}
+                          {customer.models.length > 0 ? (
+                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                              {customer.models.map((model) => (
+                                <span
+                                  key={model}
+                                  className="inline-flex items-center gap-1 rounded border border-border/70 bg-popover px-2 py-0.5 text-xs text-foreground/90"
+                                >
+                                  <HardDrive className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+                                  {model}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  </DetailDrawerSection>
+                ) : (
+                  <DetailDrawerSection
+                    title={`受影响客户（${item.affectedCustomers.length} 家 · 在用型号精确命中）`}
+                    extra={
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">
+                        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                        请优先核查
+                      </span>
+                    }
+                  >
+                    <div className="space-y-2">
+                      {item.affectedCustomers.map((customer) => (
+                        <div
+                          key={`${customer.customerId}-${customer.matchType || "v"}`}
+                          className="rounded-lg border border-amber-200/80 bg-amber-50/40 px-3 py-2.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                              <Building2 className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
+                              {customer.customerName}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 text-xs">
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-900">
+                                {matchTypeLabel(customer.matchType)}
+                              </span>
+                              {customer.deviceCount > 0 ? (
+                                <span className="tabular-nums text-muted-foreground">
+                                  在用 {customer.deviceCount} 台
+                                </span>
+                              ) : null}
+                            </span>
+                          </div>
+                          {customer.models.length > 0 ? (
+                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                              {customer.models.map((model) => (
+                                <span
+                                  key={model}
+                                  className="inline-flex items-center gap-1 rounded border border-border/70 bg-popover px-2 py-0.5 text-xs text-foreground/90"
+                                >
+                                  <HardDrive className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+                                  {model}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  </DetailDrawerSection>
+                )
+              ) : isSoftwareBaselineImpact(item) ? (
+                <DetailDrawerSection title="产品级订阅命中 · 待确认版本">
+                  <div className="flex items-start gap-2 rounded-lg border border-indigo-200/80 bg-indigo-50/40 px-3 py-2.5 text-xs text-indigo-950">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" aria-hidden="true" />
+                    <span>
+                      本条通过软件基线产品订阅（{item.vendor}）命中推送；近期工单未检索到明确客户版本记录，请按所负责客户环境核对是否使用该产品及具体版本号。
+                    </span>
                   </div>
                 </DetailDrawerSection>
               ) : (

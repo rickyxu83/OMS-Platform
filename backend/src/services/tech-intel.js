@@ -1,5 +1,5 @@
 // 工程师产品与漏洞情报抓取、库存匹配与动态订阅扩充服务
-// 数据源：CISA KEV 在野利用库 + NIST NVD CVE 2.0 API + Cisco PSIRT RSS + VMware Security RSS + Red Hat Security API + Ubuntu USN RSS + Debian DSA RSS
+// 数据源：CISA KEV 在野利用库 + NIST NVD CVE 2.0 API（含产品线定向查询） + Broadcom VMware 官方安全通告 API + Cisco PSIRT RSS + Red Hat Security API + Ubuntu USN RSS + Debian DSA RSS
 
 const crypto = require('crypto')
 const { query } = require('../config/db')
@@ -15,6 +15,7 @@ const {
   parseRssXml,
   parseNvdCve,
   matchIntelAgainstInventory,
+  buildDynamicNvdQueries,
 } = require('./tech-intel-catalog')
 
 let tablesReady = false
@@ -101,6 +102,9 @@ async function ensureTables() {
   if (!relatedCols.length) {
     await query('ALTER TABLE tech_intel_items ADD COLUMN related_vendor_customers_json TEXT DEFAULT NULL AFTER affected_customers_json')
   }
+  await query(
+    "ALTER TABLE tech_intel_items MODIFY COLUMN match_scope ENUM('customer_model', 'customer_vendor', 'catalog', 'order_software', 'software_product') NOT NULL DEFAULT 'catalog'",
+  )
   tablesReady = true
 }
 
@@ -439,26 +443,52 @@ async function fetchCisaKevItems() {
   return results
 }
 
-// Source 2: NIST NVD CVE 2.0 API（按厂商/软件关键词抓近期 CVE，自带精确 CVSS、CPE 受影响版本、修复版本、厂商通告链接）
-async function fetchNvdKeywordItems(keywordQuery, { apiKey = '', days = 90, resultsPerPage = 10 } = {}) {
+// Source 2: NIST NVD CVE 2.0 API（按产品线/厂商/软件关键词抓近期 CVE，自动遵守 120 天窗口、支持 429 退避重试与尾页抓最新）
+async function fetchNvdKeywordItems(
+  keywordQuery,
+  { apiKey = '', days = 90, resultsPerPage = 15, preferLatest = true, delayMs = 6200 } = {},
+) {
   const results = []
-  try {
-    const end = new Date()
-    const start = new Date(end.getTime() - days * 24 * 3600 * 1000)
+  const safeDays = Math.min(115, Math.max(7, Number(days) || 90))
+  const headers = apiKey ? { apiKey } : {}
+  const end = new Date()
+  const start = new Date(end.getTime() - safeDays * 24 * 3600 * 1000)
+
+  const requestPage = async (startIndex = 0) => {
     const params = new URLSearchParams({
       keywordSearch: keywordQuery,
       pubStartDate: formatIsoNvd(start),
       pubEndDate: formatIsoNvd(end),
       resultsPerPage: String(resultsPerPage),
     })
-    const headers = apiKey ? { apiKey } : {}
-    const { status, text } = await fetchText(
-      `https://services.nvd.nist.gov/rest/json/cves/2.0?${params.toString()}`,
-      { headers, timeoutMs: 10000 },
-    )
-    if (status !== 200) return results
-    const json = JSON.parse(text)
-    const list = Array.isArray(json?.vulnerabilities) ? json.vulnerabilities : []
+    if (startIndex > 0) params.set('startIndex', String(startIndex))
+    const url = `https://services.nvd.nist.gov/rest/json/cves/2.0?${params.toString()}`
+    let resp = await fetchText(url, { headers, timeoutMs: 14000 })
+    if (resp.status === 429) {
+      console.warn(`[tech-intel] NVD query "${keywordQuery}" hit HTTP 429, backing off ${Math.max(delayMs, 6500)}ms...`)
+      await sleep(Math.max(delayMs, 6500))
+      resp = await fetchText(url, { headers, timeoutMs: 14000 })
+    }
+    if (resp.status !== 200) {
+      console.warn(`[tech-intel] NVD query "${keywordQuery}" HTTP ${resp.status}`)
+      return null
+    }
+    return JSON.parse(resp.text)
+  }
+
+  try {
+    const firstJson = await requestPage(0)
+    if (!firstJson) return results
+    let list = Array.isArray(firstJson?.vulnerabilities) ? firstJson.vulnerabilities : []
+    const totalResults = Number(firstJson?.totalResults || list.length)
+    // NVD 默认按发布时间正序返回；总量超过单页时补拉尾页，确保始终拿到最新漏洞（如 PowerStore 47 条 / VMware 38 条 / Veeam 42 条）
+    if (preferLatest && totalResults > resultsPerPage) {
+      await sleep(apiKey ? 300 : Math.max(delayMs, 6200))
+      const tailJson = await requestPage(Math.max(0, totalResults - resultsPerPage))
+      if (tailJson && Array.isArray(tailJson.vulnerabilities)) {
+        list = [...tailJson.vulnerabilities.reverse(), ...list]
+      }
+    }
     for (const wrapper of list) {
       const parsed = parseNvdCve(wrapper)
       if (!parsed) continue
@@ -530,40 +560,91 @@ async function fetchCiscoRssItems() {
   return results
 }
 
-// Source 4: VMware Security Blog / Advisory RSS
-async function fetchVmwareRssItems() {
+// Source 4: Broadcom / VMware 官方安全通告 JSON API（原 blogs.vmware.com/security/feed 已停发正式 VMSA，改为直连 Broadcom 官方接口）
+async function fetchBroadcomVmwareAdvisories() {
   const results = []
   try {
-    const { status, text } = await fetchText('https://blogs.vmware.com/security/feed', { timeoutMs: 10000 })
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 12000)
+    let text = ''
+    let status = 0
+    try {
+      const res = await fetch(
+        'https://support.broadcom.com/web/ecx/security-advisory/-/securityadvisory/getSecurityAdvisoryList',
+        {
+          method: 'POST',
+          signal: controller.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': 'Mozilla/5.0 (compatible; OMS-Platform/1.0)',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            pageNumber: 0,
+            pageSize: 15,
+            searchVal: '',
+            segment: 'VC',
+            sortInfo: { column: 'updated', order: 'DESC' },
+          }),
+        },
+      )
+      status = res.status
+      text = await res.text()
+    } finally {
+      clearTimeout(timer)
+    }
     if (status !== 200) return results
-    const items = parseRssXml(text).slice(0, 12)
-    for (const item of items) {
-      const cveId = item.cves[0] || null
-      // 仅收真正的 VMSA 安全公告，过滤掉营销科普博文（如 Neutralizing PHP2Shell with vDefend）
-      const isGenuineVmsa = /\bVMSA-\d{4}-\d+\b/i.test(`${item.title} ${item.summary}`)
-      if (!isGenuineVmsa) continue
-      const hash = crypto.createHash('sha1').update(item.url || item.guid).digest('hex').slice(0, 16)
+    const json = JSON.parse(text)
+    const list = Array.isArray(json?.data?.list) ? json.data.list : []
+    for (const item of list) {
+      const title = String(item.title || '').trim()
+      if (!title || !/\bVMSA-\d{4}-\d+/i.test(title)) continue
+      // 过滤与 VMware 虚拟化栈无关的纯第三方组件通告（如未提及 VMware/ESX/vCenter/VCF 的独立开源通报）
+      if (!/\b(?:vmware|esxi?|vcenter|vsphere|vsan|nsx|sddc|cloud\s+foundation|aria|workstation|fusion|tools)\b/i.test(title)) {
+        continue
+      }
+      const cves = String(item.affectedCve || '')
+        .match(/CVE-\d{4}-\d{4,7}/gi) || []
+      const uniqueCves = [...new Set(cves.map((c) => c.toUpperCase()))]
+      const primaryCve = uniqueCves[0] || null
+      const vmsaMatch = title.match(/\bVMSA-\d{4}-\d+(?:\.\d+)?\b/i)
+      const dedupKey = vmsaMatch ? vmsaMatch[0].toUpperCase() : `broadcom:${item.documentId || item.notificationId}`
+
+      const models = []
+      if (/\besxi?\b/i.test(title)) models.push('VMware ESXi / ESX')
+      if (/\bvcenter\b/i.test(title)) models.push('VMware vCenter Server')
+      if (/\bvsphere\b/i.test(title)) models.push('VMware vSphere')
+      if (/\bcloud\s+foundation\b|\bsddc\s+manager\b/i.test(title)) models.push('VMware Cloud Foundation / SDDC Manager')
+      if (/\btools\b/i.test(title)) models.push('VMware Tools')
+      if (/\bnsx\b/i.test(title)) models.push('VMware NSX')
+      if (/\bvsan\b/i.test(title)) models.push('VMware vSAN')
+      if (/\bworkstation\b|\bfusion\b/i.test(title)) models.push('VMware Workstation / Fusion')
+      if (!models.length) models.push('VMware vSphere / ESXi / vCenter')
+
+      const pubDate = item.published ? new Date(item.published) : (item.updated ? new Date(item.updated) : null)
       results.push({
-        dedupKey: cveId || `vmware:${hash}`,
-        cveId,
-        intelType: cveId ? 'vulnerability' : 'advisory',
+        dedupKey,
+        cveId: primaryCve,
+        intelType: 'advisory',
         vendorHint: 'VMware',
-        productHint: item.title,
-        title: item.title,
-        summary: item.summary,
+        productHint: models.join(' / '),
+        title,
+        summary: uniqueCves.length
+          ? `Broadcom 官方安全通告（${item.documentId || dedupKey}），涉及 ${uniqueCves.length} 个 CVE：${uniqueCves.slice(0, 10).join('、')}${uniqueCves.length > 10 ? ' 等' : ''}。请按通告核对客户现场 ESXi / vCenter / VCF 版本并安排升级。`
+          : `Broadcom 官方安全通告（${item.documentId || dedupKey}），请核对客户现场 VMware 产品运行版本。`,
         cvssScore: null,
-        severity: /critical|vmsa-/i.test(item.title) ? 'high' : 'medium',
+        severity: cvssToSeverity(null, item.severity || 'high'),
         isKev: false,
-        affectedModels: ['VMware vSphere / ESXi / vCenter'],
-        fixedVersions: '请参见 VMware / Broadcom 官方安全通告更新补丁',
-        vendorUrl: item.url,
-        source: 'vmware_rss',
-        sourceName: 'VMware 安全公告',
-        publishedAt: item.publishedAt,
+        affectedModels: models,
+        fixedVersions: '请参见 Broadcom 官方 VMSA 安全通告中的 Response Matrix 补丁版本',
+        vendorUrl: item.notificationUrl || 'https://support.broadcom.com/web/ecx/security-advisory',
+        source: 'broadcom_vmware',
+        sourceName: 'VMware / Broadcom 官方安全通告',
+        publishedAt: pubDate && !Number.isNaN(pubDate.getTime()) ? pubDate : null,
       })
     }
   } catch (err) {
-    console.warn('[tech-intel] VMware RSS fetch failed:', err.message)
+    console.warn('[tech-intel] Broadcom VMware API fetch failed:', err.message)
   }
   return results
 }
@@ -745,46 +826,33 @@ async function refreshTechIntel() {
     // 1) 同步订阅范围（型号库 + 在用设备 + 历史工单动态扩充）
     const inventory = await loadInventoryAndSyncSubscriptions()
 
-    // 2) 并行抓取 CISA KEV + 厂商官方 RSS / API
+    // 2) 并行抓取 CISA KEV + 厂商官方直连源（含 Broadcom VMware 官方安全通告 API）
     const [kevItems, ciscoItems, vmwareItems, redhatItems, ubuntuItems, debianItems] = await Promise.all([
       fetchCisaKevItems(),
       fetchCiscoRssItems(),
-      fetchVmwareRssItems(),
+      fetchBroadcomVmwareAdvisories(),
       fetchRedhatApiItems(),
       fetchUbuntuRssItems(),
       fetchDebianRssItems(),
     ])
 
-    // 3) 精选高优先级订阅关键词抓取 NIST NVD 2.0（主力硬件厂商 + 核心软件 + 工单自动发现词）
-    // 优先保证客户在用硬件厂商（NetApp/Dell/HPE/Brocade/Huawei/IBM/Fortinet/Cisco/Palo Alto）+ 虚拟化/备份/OS 核心项
-    const priorityKeywords = [
-      'netapp', 'dell', 'hpe', 'brocade', 'huawei', 'ibm', 'fortinet', 'palo alto',
-      'vmware', 'veeam', 'veritas', 'windows server',
-    ]
-    const nvdTargets = []
-    const seenNvd = new Set()
-    // 先纳入人工新增与工单自动发现的新词（最多 4 个），再纳入有客户在用设备的厂商，再补足主力词
-    const orderedSubs = [
-      ...inventory.subscriptions.filter((s) => s.source === 'manual' || s.source === 'order').slice(0, 4),
-      ...inventory.subscriptions.filter((s) => s.source === 'device'),
-      ...inventory.subscriptions.filter((s) => priorityKeywords.includes(s.keyword)),
-    ]
-    for (const sub of orderedSubs) {
-      const q = String(sub.nvdQuery || sub.displayName || sub.keyword).trim()
-      if (!q || seenNvd.has(sub.keyword)) continue
-      seenNvd.add(sub.keyword)
-      nvdTargets.push({ keyword: sub.keyword, query: q })
-      if (nvdTargets.length >= 12) break
-    }
-
+    // 3) 均衡分层 NVD 定向查询：客户在用存储产品线（PowerStore/Unity/ONTAP/OceanStor/HPE）+ 核心软件基线（VMware/Veeam/Windows Server/Veritas）+ 工单自动发现词 + 主力硬件厂商
+    const nvdTargets = buildDynamicNvdQueries(inventory, { maxQueries: 16 })
     const nvdItems = []
-    const nvdDelayMs = nvdApiKey ? 250 : 950
+    // 无 API Key 时 NVD 限制 5 req / 30s：前 4 个快速突发，之后按 6.2s 节流避免 HTTP 429 静默丢数据
+    const nvdDelayMs = nvdApiKey ? 250 : 6200
     for (let i = 0; i < nvdTargets.length; i++) {
-      if (i > 0) await sleep(nvdDelayMs)
-      const batch = await fetchNvdKeywordItems(nvdTargets[i].query, {
+      if (i > 0) {
+        const waitMs = nvdApiKey ? 250 : (i < 4 ? 1200 : nvdDelayMs)
+        await sleep(waitMs)
+      }
+      const target = nvdTargets[i]
+      const batch = await fetchNvdKeywordItems(target.query, {
         apiKey: nvdApiKey,
         days: 90,
-        resultsPerPage: 8,
+        resultsPerPage: target.resultsPerPage || 15,
+        preferLatest: target.preferLatest !== false,
+        delayMs: nvdDelayMs,
       })
       nvdItems.push(...batch)
     }
@@ -923,6 +991,16 @@ function formatIntelRow(row) {
   const affectedCustomers = parseJsonSafe(row.affectedCustomersJson, [])
   const relatedVendorCustomers = parseJsonSafe(row.relatedVendorCustomersJson, [])
   const matchedKeywords = parseJsonSafe(row.matchedKeywordsJson, [])
+  const matchScope = row.matchScope || 'catalog'
+  const isSoftwareCategory = row.category && row.category !== 'hardware'
+  const impactLevel = matchScope === 'customer_model'
+    ? 'confirmed_hardware'
+    : matchScope === 'order_software'
+      ? 'possible_software'
+      : (matchScope === 'software_product' || isSoftwareCategory)
+        ? 'software_baseline'
+        : 'catalog_watch'
+  const versionUnverified = impactLevel === 'possible_software' || impactLevel === 'software_baseline'
   return {
     id: Number(row.id),
     dedupKey: row.dedupKey,
@@ -947,7 +1025,9 @@ function formatIntelRow(row) {
     affectedCustomers: Array.isArray(affectedCustomers) ? affectedCustomers : [],
     relatedVendorCustomers: Array.isArray(relatedVendorCustomers) ? relatedVendorCustomers : [],
     affectedCustomerCount: Number(row.affectedCustomerCount || affectedCustomers.length || 0),
-    matchScope: row.matchScope,
+    matchScope,
+    impactLevel,
+    versionUnverified,
     matchedKeywords: Array.isArray(matchedKeywords) ? matchedKeywords : [],
     publishedAt: row.publishedAt || null,
     fetchedAt: row.fetchedAt || null,
@@ -956,7 +1036,7 @@ function formatIntelRow(row) {
 
 async function listTechIntel({ limit = 30, severity = '', category = '', vendor = '', onlyAffected = false } = {}) {
   await ensureTables()
-  const safeLimit = Math.min(80, Math.max(1, Number(limit) || 30))
+  const safeLimit = Math.min(120, Math.max(1, Number(limit) || 30))
   const clauses = []
   const params = {}
 
@@ -1013,7 +1093,9 @@ async function listTechIntel({ limit = 30, severity = '', category = '', vendor 
             SUM(CASE WHEN severity = 'critical' THEN 1 ELSE 0 END) AS criticalCount,
             SUM(CASE WHEN severity = 'high' THEN 1 ELSE 0 END) AS highCount,
             SUM(CASE WHEN is_kev = 1 THEN 1 ELSE 0 END) AS kevCount,
-            SUM(CASE WHEN affected_customer_count > 0 THEN 1 ELSE 0 END) AS affectedItemCount,
+            SUM(CASE WHEN match_scope = 'customer_model' AND affected_customer_count > 0 THEN 1 ELSE 0 END) AS affectedItemCount,
+            SUM(CASE WHEN match_scope = 'order_software' AND affected_customer_count > 0 THEN 1 ELSE 0 END) AS possibleAffectedItemCount,
+            SUM(CASE WHEN category IN ('virtualization', 'os', 'backup', 'software') THEN 1 ELSE 0 END) AS softwareProductItemCount,
             MAX(fetched_at) AS lastFetchedAt
      FROM tech_intel_items`,
   )
@@ -1032,6 +1114,8 @@ async function listTechIntel({ limit = 30, severity = '', category = '', vendor 
       highCount: Number(statsRow?.highCount || 0),
       kevCount: Number(statsRow?.kevCount || 0),
       affectedItemCount: Number(statsRow?.affectedItemCount || 0),
+      possibleAffectedItemCount: Number(statsRow?.possibleAffectedItemCount || 0),
+      softwareProductItemCount: Number(statsRow?.softwareProductItemCount || 0),
       subscriptionCount: Number(subStats?.total || 0),
       autoDiscoveredCount: Number(subStats?.autoDiscoveredCount || 0),
       pendingReviewCount: Number(subStats?.pendingReviewCount || 0),

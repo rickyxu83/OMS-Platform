@@ -15,16 +15,16 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'Dell / Dell EMC',
     category: 'hardware',
     nvdQuery: 'Dell',
-    aliases: ['dell', '戴尔', 'dell emc', 'poweredge', 'powervault', 'powerstore', 'powerscale', 'idrac', 'dell vnx', 'emc vnx', 'vnx 5400', 'vnx5400', 'vnx 5500', 'dell unity', 'data domain', 'vxrail', 'isilon', 'openmanage', 'avamar', 'networker'],
-    productTokens: ['poweredge', 'powervault', 'powerstore', 'powerscale', 'idrac', 'vnx', 'unity', 'data domain', 'ddos', 'vxrail', 'isilon', 'openmanage', 'avamar', 'networker', 'me4', 'me5', 'dd2500'],
+    aliases: ['dell', '戴尔', 'dell emc', 'poweredge', 'powervault', 'powerstore', 'power store', 'powerstoreos', 'powerscale', 'idrac', 'dell vnx', 'emc vnx', 'vnx 5400', 'vnx5400', 'vnx 5500', 'dell unity', 'unity xt', 'data domain', 'vxrail', 'isilon', 'openmanage', 'avamar', 'networker'],
+    productTokens: ['poweredge', 'powervault', 'powerstore', 'power store', 'powerstoreos', 'powerscale', 'idrac', 'vnx', 'unity', 'unity xt', 'data domain', 'ddos', 'vxrail', 'isilon', 'openmanage', 'avamar', 'networker', 'me4', 'me5', 'dd2500'],
   },
   {
     keyword: 'hpe',
     displayName: 'HPE',
     category: 'hardware',
     nvdQuery: 'Hewlett Packard Enterprise',
-    aliases: ['hpe', '惠普', 'hewlett packard enterprise', 'proliant', 'hpe ilo', 'nimble', 'alletra', 'primera', '3par', 'hpe synergy', 'oneview', 'hpe msa', 'storeonce', 'simplivity'],
-    productTokens: ['proliant', 'ilo', 'nimble', 'alletra', 'primera', '3par', 'synergy', 'oneview', 'msa', 'storeonce', 'simplivity', 'dl380', 'dl360', 'dl580'],
+    aliases: ['hpe', '惠普', 'hewlett packard enterprise', 'proliant', 'hpe ilo', 'nimble', 'nimbleos', 'alletra', 'primera', '3par', 'hpe synergy', 'oneview', 'hpe msa', 'msa 2050', 'msa2050', 'storeonce', 'storeever', 'simplivity'],
+    productTokens: ['proliant', 'ilo', 'nimble', 'nimbleos', 'alletra', 'primera', '3par', 'synergy', 'oneview', 'msa', 'storeonce', 'storeever', 'simplivity', 'dl380', 'dl360', 'dl580'],
   },
   {
     keyword: 'brocade',
@@ -39,8 +39,8 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: '华为 / Huawei',
     category: 'hardware',
     nvdQuery: 'Huawei',
-    aliases: ['huawei', '华为', 'oceanstor', 'fusionserver', 'cloudengine', 'euleros', 'ibmc', 'huawei usg', 'secospace', 'esight'],
-    productTokens: ['oceanstor', 'fusionserver', 'cloudengine', 'ibmc', 'usg', 'secospace', 'huawei'],
+    aliases: ['huawei', '华为', 'oceanstor', 'oceanstore', 'dorado', 'fusionserver', 'cloudengine', 'euleros', 'ibmc', 'openubmc', 'huawei usg', 'secospace', 'esight'],
+    productTokens: ['oceanstor', 'oceanstore', 'dorado', 'fusionserver', 'cloudengine', 'ibmc', 'openubmc', 'usg', 'secospace', 'huawei'],
   },
   {
     keyword: 'ibm',
@@ -153,8 +153,8 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'VMware',
     category: 'virtualization',
     nvdQuery: 'VMware',
-    aliases: ['vmware', 'esxi', 'vcenter', 'vsphere', 'vmware vsan', 'vmware nsx', 'vmware tools', 'vmware aria', 'vmware workstation', 'vmware cloud foundation'],
-    productTokens: ['vmware', 'esxi', 'vcenter', 'vsphere', 'vsan', 'nsx', 'aria', 'cloud foundation'],
+    aliases: ['vmware', 'esxi', 'esx', 'vcenter', 'vsphere', 'vmware vsan', 'vsan', 'vmware nsx', 'nsx', 'vmware tools', 'vmware aria', 'aria operations', 'vmware workstation', 'vmware cloud foundation', 'sddc manager'],
+    productTokens: ['vmware', 'esxi', 'esx', 'vcenter', 'vsphere', 'vsan', 'nsx', 'aria', 'cloud foundation', 'sddc manager'],
   },
   {
     keyword: 'citrix',
@@ -302,6 +302,7 @@ const ORDER_DISCOVERY_DICTIONARY = [
   { keyword: 'openvpn', displayName: 'OpenVPN', category: 'software', nvdQuery: 'OpenVPN', aliases: ['openvpn'] },
   { keyword: 'truenas', displayName: 'TrueNAS', category: 'software', nvdQuery: 'TrueNAS', aliases: ['truenas', 'freenas'] },
   { keyword: 'ceph', displayName: 'Ceph', category: 'software', nvdQuery: 'Ceph', aliases: ['ceph'] },
+  { keyword: 'datacore', displayName: 'DataCore SANsymphony', category: 'virtualization', nvdQuery: 'DataCore', aliases: ['datacore', 'sansymphony'] },
 ]
 
 const SEVERITY_ORDER = { critical: 4, high: 3, medium: 2, low: 1, info: 0 }
@@ -453,14 +454,17 @@ function extractDeviceFamilyTokens(modelText) {
     [/powervault|me4\d{3}|me5\d{3}/, ['powervault', 'me4', 'me5']],
     [/poweredge|\br\d{3,4}x?d?\b/, ['poweredge', 'idrac']],
     [/data\s*domain|\bdd\d{3,4}\b/, ['data domain', 'ddos']],
-    [/powerstore/, ['powerstore']],
+    [/power\s*store/, ['powerstore', 'power store', 'powerstoreos', 'dell powerstore']],
+    [/\bunity\b/, ['dell unity', 'dell emc unity', 'unity xt', 'unity oe', 'unityos']],
     [/powerscale|isilon/, ['powerscale', 'isilon', 'onefs']],
     [/\bfas\d{3,4}\b|\baff\b/, ['ontap', 'netapp fas', 'netapp aff']],
     [/\be28\d{2}\b|\be5\d{3}\b|e-series/, ['e-series', 'santricity']],
     [/proliant|dl\d{3}\s*gen\d/, ['proliant', 'hpe ilo', 'ilo 4', 'ilo 5', 'ilo 6']],
-    [/nimble/, ['nimbleos', 'nimble storage']],
-    [/alletra/, ['alletra']],
-    [/primera|3par/, ['primera', '3par']],
+    [/nimble/, ['nimbleos', 'nimble storage', 'hpe nimble']],
+    [/alletra/, ['alletra', 'hpe alletra']],
+    [/primera|3par/, ['primera', '3par', 'hpe primera']],
+    [/\bmsa\s*\d{4}\b/, ['hpe msa', 'msa 2050']],
+    [/storeever/, ['storeever', 'hpe storeever']],
     // Catalyst 交换机只匹配 IOS XE / Catalyst 交换机系列，绝不用裸词 "catalyst" 或 "ios" 防止误命中 SD-WAN Manager / Apple iOS
     [/catalyst/, ['ios xe', 'cisco ios', 'catalyst 9', 'catalyst 2960', 'catalyst 3850', 'catalyst 3650']],
     [/\bucs\b/, ['cisco ucs', 'ucs manager', 'ucs central', 'cisco imc']],
@@ -474,9 +478,10 @@ function extractDeviceFamilyTokens(modelText) {
     [/storwize|v3700|v5000|v7000|flashsystem/, ['storwize', 'spectrum virtualize', 'flashsystem']],
     [/\bts\d{4}\b|\b3573\b|tape\s*library/, ['ibm tape', 'ltfs', 'ts3100', 'ts3200', 'ts4300']],
     [/2005-b|2498-b|brocade|ds-\d{4}b/, ['fabric os', 'brocade fabric', 'brocade san']],
-    [/oceanstor/, ['oceanstor']],
+    [/ocean\s*stor/, ['oceanstor', 'oceanstore', 'huawei oceanstor', 'dorado']],
     [/fusionserver/, ['fusionserver', 'ibmc']],
     [/cloudengine/, ['cloudengine', 'huawei vrp']],
+    [/\bvsp\b/, ['hitachi vsp', 'svos', 'hitachi storage']],
     [/aruba/, ['arubaos', 'aruba instant', 'aos-cx']],
     [/thinksystem/, ['thinksystem', 'xclarity']],
     [/synology|群晖/, ['synology dsm', 'diskstation manager']],
@@ -796,21 +801,21 @@ function classifyIntelCategory(item, fallbackCategory = 'hardware') {
   if (/\b(?:veeam|veritas|netbackup|backup\s*exec|commvault|acronis|cohesity|rubrik|data\s*domain|avamar|networker|anybackup|vinchin|storeonce)\b/.test(text)) {
     return 'backup'
   }
-  // 2) 虚拟化优先（含 H3C CVM、VMware ESXi/vCenter/vSphere/NSX/vSAN、Citrix、Nutanix、Proxmox、Hyper-V、KVM）
-  if (/\b(?:vmware|esxi|vcenter|vsphere|vsan|nsx|citrix|xenserver|nutanix|proxmox|hyper-v|kvm|qemu|cloud\s+virtualization|h3c\s+cvm)\b/.test(text)) {
+  // 2) 虚拟化优先（含 H3C CVM、VMware ESXi/ESX/vCenter/vSphere/NSX/vSAN/VCF/SDDC Manager、Citrix、Nutanix、Proxmox、Hyper-V、KVM、DataCore）
+  if (/\b(?:vmware|esxi|vmware\s+esx\b|vcenter|vsphere|vsan|nsx|sddc\s+manager|cloud\s+foundation|citrix|xenserver|nutanix|proxmox|hyper-v|kvm|qemu|cloud\s+virtualization|h3c\s+cvm|datacore)\b/.test(text)) {
     return 'virtualization'
   }
   // 3) 操作系统
   if (/\b(?:windows\s+server|microsoft\s+windows|red\s*hat|rhel|ubuntu|debian|suse|sles|oracle\s+linux|ibm\s+aix|euleros|linux\s+kernel)\b/.test(text)) {
     return 'os'
   }
-  // 4) 明确的软件/客户端/管理平台/网关应用/浏览器插件（即使厂商是 IBM/Cisco/Fortinet/Dell/HPE 也不得标为硬件设备！）
-  const softwareProductRe = /\b(?:licensing\s+agent|common\s+licensing|websphere|db2|qradar|cognos|maximo|spss|ibm\s+mq|sd-wan\s+manager|catalyst\s+center|dna\s+center|management\s+center|cisco\s+ise|license\s+on-prem|smart\s+software\s+manager|application\s+policy\s+infrastructure\s+controller|\bapic\b|jabber|anyconnect|secure\s+client|fortimail|fortiweb|forticlient|fortimanager|fortianalyzer|fortisiem|fortisoar|fortiproxy|fortipam|fortisandbox|fortiems|fortiauthenticator|fortiportal|fortivoice|fortirecorder|fortiappsec|fortindr|openmanage|supportassist|dell\s+command|inventory\s+collector|secure\s+connect\s+gateway|powersh(?:e|a)ll\s+provider|integration\s+suite|oneview|sannav|clearpass|migration\s+tool|active\s+iq|snapcenter|panorama|cortex|zabbix|docker|kubernetes|nginx|tomcat|apache|mysql|mariadb|postgresql|redis|mongodb|kafka|rabbitmq|harbor|openvpn|gitlab|jenkins|splunk|solarwinds|ivanti|chrome\s+extension|browser\s+extension|software\s+agent|desktop\s+client|web\s+application|portal|plugin|sdk)\b/
+  // 4) 明确的软件/客户端/管理平台/网关应用/自动化插件/浏览器插件（即使厂商是 IBM/Cisco/Fortinet/Dell/HPE 也不得标为硬件设备！）
+  const softwareProductRe = /\b(?:licensing\s+agent|common\s+licensing|websphere|db2|qradar|cognos|maximo|spss|ibm\s+mq|sd-wan\s+manager|catalyst\s+center|dna\s+center|management\s+center|cisco\s+ise|license\s+on-prem|smart\s+software\s+manager|application\s+policy\s+infrastructure\s+controller|\bapic\b|jabber|anyconnect|secure\s+client|fortimail|fortiweb|forticlient|fortimanager|fortianalyzer|fortisiem|fortisoar|fortiproxy|fortipam|fortisandbox|fortiems|fortiauthenticator|fortiportal|fortivoice|fortirecorder|fortiappsec|fortindr|openmanage|supportassist|dell\s+command|inventory\s+collector|secure\s+connect\s+gateway|powersh(?:e|a)ll\s+provider|integration\s+suite|ansible\s+storage|terraform\s+(?:provider|for)|oneview|sannav|clearpass|migration\s+tool|active\s+iq|snapcenter|panorama|cortex|zabbix|docker|kubernetes|nginx|tomcat|apache|mysql|mariadb|postgresql|redis|mongodb|kafka|rabbitmq|harbor|openvpn|gitlab|jenkins|splunk|solarwinds|ivanti|chrome\s+extension|browser\s+extension|software\s+agent|desktop\s+client|web\s+application|portal|plugin|sdk)\b/
   if (softwareProductRe.test(text)) {
     return 'software'
   }
   // 5) 真正的硬件设备或嵌入式网络/存储/服务器固件 OS
-  const hardwareApplianceRe = /\b(?:fortios|fortigate|fortiswitch|nx-os|ios\s*xe|cisco\s+ios|cisco\s+ucs|cisco\s+asa|firepower|cisco\s+ftd|pan-os|panos|ontap|santricity|fabric\s+os|arubaos|comware|idrac|ilo\s*\d?|openubmc|ibmc|poweredge|powervault|powerstore|powerscale|vnx|proliant|nimble|alletra|primera|3par|storwize|flashsystem|oceanstor|fusionserver|cloudengine|thinksystem|synology\s+dsm|qnap\s+qts|big-ip|gaia\s+os)\b/
+  const hardwareApplianceRe = /\b(?:fortios|fortigate|fortiswitch|nx-os|ios\s*xe|cisco\s+ios|cisco\s+ucs|cisco\s+asa|firepower|cisco\s+ftd|pan-os|panos|ontap|santricity|fabric\s+os|arubaos|comware|idrac|ilo\s*\d?|openubmc|ibmc|poweredge|powervault|powerstoreos|power\s*store|powerscale|unity\s+xt|unity\s+oe|dell\s+unity|vnx|proliant|nimble|alletra|primera|3par|hpe\s+msa|storeever|storwize|flashsystem|oceanstor|oceanstore|dorado|fusionserver|cloudengine|thinksystem|synology\s+dsm|qnap\s+qts|big-ip|gaia\s+os|hitachi\s+vsp|svos)\b/
   if (hardwareApplianceRe.test(text)) {
     return 'hardware'
   }
@@ -949,9 +954,10 @@ function matchIntelAgainstInventory(item, inventory) {
     relatedVendorCustomerMap.delete(cid)
   }
 
-  // 3) 仅非硬件类订阅（虚拟化/OS/备份/基础软件，且不是借硬件厂商名混入的软件）才按历史工单软件基线关联受影响客户
+  // 3) 非硬件类（虚拟化/操作系统/备份/基础软件）：工单通常不登记精确小版本，按产品级关联历史工单客户，明确标注「待确认版本」不与硬件精确受影响混同
+  const isSoftwareCategory = resolvedCategory !== 'hardware'
   const orderCustomerMap = new Map()
-  if (resolvedCategory !== 'hardware') {
+  if (isSoftwareCategory) {
     for (const sub of matchedSubs) {
       // 关键防误报：硬件厂商订阅（如 ibm/cisco/fortinet）的历史工单记录的是硬件设备，不能拿来给 IBM Common Licensing Agent / FortiMail 标受影响客户！
       if (sub.category === 'hardware') continue
@@ -962,8 +968,8 @@ function matchIntelAgainstInventory(item, inventory) {
             customerId: c.customerId,
             customerName: c.customerName,
             deviceCount: 0,
-            models: [`历史工单涉及 ${sub.displayName}`],
-            matchType: 'order',
+            models: [`历史工单涉及 ${sub.displayName}（版本待确认）`],
+            matchType: 'order_unverified_version',
           })
         }
       }
@@ -972,15 +978,27 @@ function matchIntelAgainstInventory(item, inventory) {
 
   let affectedCustomers = []
   let matchScope = 'catalog'
+  let impactLevel = 'catalog_watch'
+  let versionUnverified = false
+
   if (exactCustomerMap.size > 0) {
     affectedCustomers = [...exactCustomerMap.values()]
     matchScope = 'customer_model'
+    impactLevel = 'confirmed_hardware'
   } else if (orderCustomerMap.size > 0) {
     affectedCustomers = [...orderCustomerMap.values()]
     matchScope = 'order_software'
+    impactLevel = 'possible_software'
+    versionUnverified = true
+  } else if (isSoftwareCategory && matchedSubs.some((s) => s.category !== 'hardware')) {
+    // 产品级软件订阅命中（如 VMware / Veeam / Veritas / Windows Server / RHEL / Debian）：即使近期工单未提及或无版本号也照推，标「产品级订阅 · 待确认版本」
+    matchScope = 'software_product'
+    impactLevel = 'software_baseline'
+    versionUnverified = true
   } else if (relatedVendorCustomerMap.size > 0) {
     // 重要：同厂商不同产品不计入 affectedCustomers！仅在 relatedVendorCustomers 保留弱参考
     matchScope = 'catalog'
+    impactLevel = 'catalog_watch'
   }
 
   const relatedVendorCustomers = [...relatedVendorCustomerMap.values()]
@@ -994,11 +1012,86 @@ function matchIntelAgainstInventory(item, inventory) {
     vendorKey: primary.keyword,
     category: resolvedCategory,
     matchScope,
+    impactLevel,
+    versionUnverified,
     matchedKeywords: matchedSubs.map((s) => s.displayName),
     matchedCatalogModels: matchedCatalog,
     affectedCustomers: affectedCustomers.slice(0, 20),
     relatedVendorCustomers,
   }
+}
+
+/**
+ * 构建均衡分层的 NVD 定向查询计划：
+ * - 解决原有 12 槽位硬上限饿死 VMware/Veeam/NetApp 的问题
+ * - 解决泛厂商词（如 "Dell" / "Huawei"）被客户端/消费级 CVE 淹没导致 PowerStore/Unity/OceanStor/ONTAP 零命中的问题
+ */
+function buildDynamicNvdQueries(inventory, { maxQueries = 18 } = {}) {
+  const subscriptions = inventory?.subscriptions || []
+  const customerDevices = inventory?.customerDevices || []
+  const subByKey = new Map(subscriptions.map((s) => [s.keyword, s]))
+  const targets = []
+  const seenQuery = new Set()
+
+  const pushTarget = (keyword, query, options = {}) => {
+    const q = String(query || '').trim()
+    if (!q) return
+    const norm = q.toLowerCase()
+    if (seenQuery.has(norm)) return
+    if (targets.length >= maxQueries) return
+    seenQuery.add(norm)
+    targets.push({
+      keyword,
+      query: q,
+      resultsPerPage: options.resultsPerPage || 15,
+      preferLatest: options.preferLatest !== false,
+    })
+  }
+
+  // 1) 从客户真实在用存储设备自动派生高价值产品线定向查询（避免泛厂商词被客户端工具淹没）
+  const deviceModelsLower = customerDevices.map((d) => String(d.model || '').toLowerCase())
+  const hasDeviceMatching = (re) => deviceModelsLower.some((m) => re.test(m))
+
+  if (subByKey.has('dell') && hasDeviceMatching(/power\s*store/)) {
+    pushTarget('dell', 'Dell PowerStore', { resultsPerPage: 15, preferLatest: true })
+  }
+  if (subByKey.has('dell') && hasDeviceMatching(/\bunity\b/)) {
+    pushTarget('dell', 'Dell Unity', { resultsPerPage: 10, preferLatest: true })
+  }
+  if (subByKey.has('netapp') && hasDeviceMatching(/\bfas\d|\baff\b|\be28/)) {
+    pushTarget('netapp', 'NetApp ONTAP', { resultsPerPage: 12, preferLatest: true })
+  }
+  if (subByKey.has('huawei') && hasDeviceMatching(/ocean\s*stor/)) {
+    pushTarget('huawei', 'Huawei OceanStor', { resultsPerPage: 10, preferLatest: true })
+  }
+  if (subByKey.has('hpe') && hasDeviceMatching(/nimble|primera|alletra|3par|msa\s*20/)) {
+    pushTarget('hpe', 'Hewlett Packard Enterprise', { resultsPerPage: 15, preferLatest: true })
+  }
+
+  // 2) 核心软件基线（虚拟化 / 备份 / OS）：强制保底槽位，绝不被硬件厂商挤掉
+  const coreSoftwareKeys = ['vmware', 'veeam', 'windows server', 'veritas']
+  for (const key of coreSoftwareKeys) {
+    const sub = subByKey.get(key)
+    if (!sub || sub.enabled === 0 || sub.reviewStatus === 'blocked') continue
+    pushTarget(sub.keyword, sub.nvdQuery || sub.displayName, { resultsPerPage: 15, preferLatest: true })
+  }
+
+  // 3) 人工新增 & 工单自动发现的软件/产品订阅（优先保证动态扩充词立即生效）
+  for (const sub of subscriptions.filter((s) => s.source === 'manual' || s.source === 'order')) {
+    if (sub.enabled === 0 || sub.reviewStatus === 'blocked') continue
+    pushTarget(sub.keyword, sub.nvdQuery || sub.displayName, { resultsPerPage: 10, preferLatest: true })
+  }
+
+  // 4) 客户在用主力硬件厂商（按在用台数排序补足剩余槽位）
+  const hardwarePriority = ['cisco', 'fortinet', 'netapp', 'huawei', 'ibm', 'brocade', 'palo alto', 'h3c', 'dell', 'hpe', 'aruba', 'lenovo', 'check point']
+  for (const key of hardwarePriority) {
+    const sub = subByKey.get(key)
+    if (!sub || sub.enabled === 0 || sub.reviewStatus === 'blocked') continue
+    if (sub.source !== 'device' && sub.source !== 'manual') continue
+    pushTarget(sub.keyword, sub.nvdQuery || sub.displayName, { resultsPerPage: 12, preferLatest: true })
+  }
+
+  return targets
 }
 
 module.exports = {
@@ -1019,4 +1112,5 @@ module.exports = {
   isNoiseIntel,
   classifyIntelCategory,
   matchIntelAgainstInventory,
+  buildDynamicNvdQueries,
 }
