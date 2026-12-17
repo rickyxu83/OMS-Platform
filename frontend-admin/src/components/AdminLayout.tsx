@@ -738,17 +738,18 @@ export function AdminLayout({ children }: AdminLayoutProps) {
               animation: none;
             }
           }
-          /* 矮视口（横屏 height<600px）：底部三区合并成一行，三按钮等宽同高，内联面板占第二行 */
+          /* 矮视口（横屏 height<600px）：底部一行 flex 三等分、gap 8px、每按钮 h-10 同高、min-w-0 截断；版本号隐藏；内联面板占第二行 */
           @media (max-height: 600px) {
             .oms-mobile-footer {
               display: flex !important;
               flex-wrap: wrap !important;
               align-items: center !important;
-              gap: 4px !important;
+              gap: 8px !important;
               padding-top: 4px !important;
             }
-            .oms-mobile-footer > * {
-              margin-top: 0 !important;
+            .oms-mobile-footer > *,
+            .oms-mobile-footer-row > * {
+              margin: 0 !important;
             }
             .oms-mobile-footer-row {
               display: contents !important;
@@ -757,16 +758,20 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             .oms-mobile-footer .oms-mobile-drawer-card {
               flex: 1 1 0 !important;
               min-width: 0 !important;
-              width: auto !important;
-              min-height: 40px !important;
+              width: 0 !important;
               height: 40px !important;
-              padding: 4px 8px !important;
+              min-height: 40px !important;
+              padding: 0 8px !important;
               font-size: 12px !important;
+              overflow: hidden !important;
             }
             .oms-mobile-footer-label {
               display: none !important;
             }
             .oms-mobile-footer-sub {
+              display: none !important;
+            }
+            .oms-mobile-footer-version {
               display: none !important;
             }
             .oms-mobile-footer .oms-mobile-drawer-panel {
@@ -1268,7 +1273,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
               </div>
             ) : null}
 
-            <div className="flex items-center justify-between px-0.5 text-[10px] text-muted-foreground">
+            <div className="oms-mobile-footer-version flex items-center justify-between px-0.5 text-[10px] text-muted-foreground">
               <span className="truncate">OMS</span>
               <span className="shrink-0 font-mono tabular-nums" title={strings.brand.version}>v{appVersion}</span>
             </div>
