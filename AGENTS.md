@@ -191,3 +191,11 @@ Use a single-context domain documentation layout. See `docs/agents/domain.md`.
    - `reviewer` 仅在涉及部署/打印/计费等高风险改动、且主会话是付费模型时才派。
 4. **工具调用连续失败熔断（2026-08-23 起，基于 47 连跪教训）**：遵循全局 `~/.pi/agent/AGENTS.md` 的熔断铁律（2026-08-24 实锤版，唯一权威版本）——同一工具调用连续失败 2~3 次停止原样重试；`do_not_retry_same_call: true` 是指令不是话术提示；结构性错误逐字段对比实际 JSON 与工具要求后再改发，确认是模型能力缺陷时直接换策略（换工具类型/换工作流）或提醒佬换模型。每次失败后在复盘说明中附上**实际发出的 JSON 片段**，证明看到的是真实输出而非空谈。
 5. **大功能先写轻量 spec（2026-08-31 起）**：满足任一"难回退"标准的改动——动数据表结构、动认证/权限、动计费或对外承诺的行为、跨三个以上模块、做错要回滚代价高——动手前先写轻量规格存到 `specs/<编号>-<名称>/`（至少 `spec.md`，涉及数据结构时加 `data-model.md`），经佬确认后再写代码；小/中型改动按现有流程直接做，不做 spec。
+
+## 部署与构建踩坑（2026-12-18 实锤）
+
+**216 = ELOOP 自引用链**：worktree 工具 `agent-task-new` 的 `SHARED_DIRS` 包含 `node_modules frontend-admin/node_modules backend/node_modules`，建 worktree 时会软链主仓的 `node_modules`——但主仓根**本来就没有** node_modules，工具却建了软链（指向自己）。主仓根建真实空目录 `node_modules/`（含 `.keep` 占位）后，软链建不进去了，ELOOP 自引用链就消失了。
+
+**禁止**：主仓根 `node_modules` 软链；worktree 共享只链 `frontend-admin/node_modules` 与 `backend/node_modules`（主仓根不链）。
+
+**前置检查**：部署前 `ls -la ~/projects/oms/node_modules` 确认是真实目录（不是软链）；`npx vite --version` 主仓和 worktree 都应 exit 0。
