@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -190,6 +190,77 @@ function serviceItemIndicator(label: string, serviceType?: string): { icon: Luci
   if (label.includes("内勤") || label.includes("方案") || label.includes("资料")) return { icon: FileText, color: "text-indigo-600" };
   return TYPE_INDICATOR[serviceType || ""] || TYPE_INDICATOR.other;
 }
+function ReportSlidingTabs({
+  activeTab,
+  recordsCount,
+  dispatchCount,
+  onSelect,
+}: {
+  activeTab: "records" | "dispatch";
+  recordsCount: number;
+  dispatchCount: number;
+  onSelect: (tab: "records" | "dispatch") => void;
+}) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const [barStyle, setBarStyle] = useState<{ left: number; width: number }>({ left: 0, width: 0 });
+
+  useLayoutEffect(() => {
+    const syncBar = () => {
+      const activeEl = listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (!activeEl) return;
+      setBarStyle({ left: activeEl.offsetLeft, width: activeEl.offsetWidth });
+    };
+    syncBar();
+    window.addEventListener("resize", syncBar);
+    return () => window.removeEventListener("resize", syncBar);
+  }, [activeTab, recordsCount, dispatchCount]);
+
+  const items = [
+    { key: "records", label: "服务记录", count: recordsCount, Icon: ClipboardCheck },
+    { key: "dispatch", label: "派单待处理", count: dispatchCount, Icon: ClipboardPenLine },
+  ] as const;
+
+  return (
+    <div
+      ref={listRef}
+      className="relative -mx-3 flex items-end gap-1 overflow-x-auto border-b border-border px-3 sm:mx-0 sm:px-1"
+      role="tablist"
+      aria-label="工单分类"
+    >
+      {items.map(({ key, label, count, Icon }) => {
+        const active = activeTab === key;
+        return (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            className={`relative flex items-center gap-1.5 px-2.5 pb-2 pt-1 text-[13px] font-medium transition-colors sm:gap-2 sm:px-4 sm:pb-2.5 sm:pt-3 sm:text-sm ${
+              active
+                ? "text-primary"
+                : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+            }`}
+            onClick={() => onSelect(key)}
+          >
+            <Icon className="hidden h-4 w-4 sm:block" />
+            <span className="whitespace-nowrap">{label}</span>
+            <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+              active ? "bg-primary-soft text-primary" : "bg-muted text-muted-foreground"
+            }`}>{count}</span>
+          </button>
+        );
+      })}
+      {barStyle.width > 0 ? (
+        <span
+          aria-hidden="true"
+          className="oms-tab-indicator"
+          style={{ width: `${barStyle.width}px`, transform: `translateX(${barStyle.left}px)` }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function statusPillTone(color: string): string {
   if (color.includes("emerald")) return "oms-status-pill--emerald";
   if (color.includes("sky")) return "oms-status-pill--sky";
@@ -208,8 +279,20 @@ function statusIndicator(status: string, label: string) {
 }
 function modeIndicator(mode: string, label: string) {
   const conf = MODE_INDICATOR[mode];
+  const dotClass = mode === "onsite"
+    ? "oms-mode-dot--onsite"
+    : mode === "remote"
+      ? "oms-mode-dot--remote"
+      : mode === "office"
+        ? "oms-mode-dot--office"
+        : "";
   if (!conf) return <span className="text-xs text-muted-foreground">{label}</span>;
-  return indicatorSpan(conf.icon, conf.color, label);
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+      {dotClass ? <span className={`oms-mode-dot ${dotClass}`} aria-hidden="true" /> : null}
+      <span>{label}</span>
+    </span>
+  );
 }
 
 /** 列表日期筛选：取工单代表日期（服务开始 ｜ 出发 ｜ 创建），返回 YYYY-MM-DD */
@@ -3028,37 +3111,13 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
             </CardContent>
           </Card>
 
-          {/* 顶部下划线 Tab：桌面与手机共用 */}
-          <div className="-mx-3 flex items-end gap-1 overflow-x-auto border-b border-border px-3 sm:mx-0 sm:px-1" role="tablist" aria-label="工单分类">
-            {(
-              [
-                { key: "records", label: "服务记录", count: createDrafts.length + filledOrders.length, Icon: ClipboardCheck },
-                { key: "dispatch", label: "派单待处理", count: dispatchOrders.length, Icon: ClipboardPenLine },
-              ] as const
-            ).map(({ key, label, count, Icon }) => {
-              const active = reportTab === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  className={`-mb-px flex items-center gap-1.5 border-b-2 px-2.5 pb-1.5 pt-1 text-[13px] font-medium transition-colors sm:gap-2 sm:px-4 sm:pb-2.5 sm:pt-3 sm:text-sm ${
-                    active
-                      ? "border-primary text-primary"
-                      : "border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground"
-                  }`}
-                  onClick={() => setReportTab(key)}
-                >
-                  <Icon className="hidden h-4 w-4 sm:block" />
-                  <span className="whitespace-nowrap">{label}</span>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-                    active ? "bg-primary-soft text-primary" : "bg-muted text-muted-foreground"
-                  }`}>{count}</span>
-                </button>
-              );
-            })}
-          </div>
+          {/* 顶部平滑滑动下划线 Tab：桌面与手机共用 */}
+          <ReportSlidingTabs
+            activeTab={reportTab}
+            recordsCount={createDrafts.length + filledOrders.length}
+            dispatchCount={dispatchOrders.length}
+            onSelect={setReportTab}
+          />
 
           {/* 列表主体：按当前 tab 渲染（桌面与手机共用同一数据源与无限下拉） */}
           <div className="min-h-[220px]">

@@ -11,17 +11,19 @@
     <script>
       (function () {
         try {
-          // 清理早期测试版残留的冷灰/动态背景键；当前阶段固定浅色，专注 5 套页面效果对比
+          // 清理早期测试版残留键；固定浅色 + 预挂零功耗 3 套侧栏主题
           localStorage.removeItem("oms-platform-admin-light-theme");
           localStorage.removeItem("oms-platform-admin-bg-effect");
+          localStorage.removeItem("oms-platform-admin-page-effect");
           var root = document.documentElement;
           root.classList.remove("dark");
           root.style.colorScheme = "light";
           root.removeAttribute("data-theme");
           root.removeAttribute("data-bg-effect");
-          var pageFx = localStorage.getItem("oms-platform-admin-page-effect");
-          var validFx = pageFx === "aurora-top" || pageFx === "arch-grid" || pageFx === "frosted-glass" || pageFx === "warm-pearl" || pageFx === "flow-craft" || pageFx === "baseline";
-          root.setAttribute("data-page-effect", validFx ? pageFx : "aurora-top");
+          root.removeAttribute("data-page-effect");
+          var uiTheme = localStorage.getItem("oms_ui_theme");
+          var validTheme = uiTheme === "linear" || uiTheme === "floating" || uiTheme === "dark-rail";
+          root.setAttribute("data-oms-theme", validTheme ? uiTheme : "floating");
         } catch (e) {}
       })();
     </script>
