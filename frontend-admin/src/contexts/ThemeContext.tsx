@@ -1,21 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   APPEARANCE_STORAGE_KEY,
-  LIGHT_THEME_STORAGE_KEY,
-  applyThemeToElement,
+  applyAppearanceToElement,
+  cleanupLegacyThemeStorage,
   readStoredAppearance,
-  readStoredLightTheme,
   resolveAppearance,
   type AppearanceMode,
-  type LightTheme,
   type ResolvedAppearance,
 } from "@/lib/theme";
 
 interface ThemeContextValue {
-  lightTheme: LightTheme;
   appearance: AppearanceMode;
   resolvedAppearance: ResolvedAppearance;
-  setLightTheme: (next: LightTheme) => void;
   setAppearance: (next: AppearanceMode) => void;
 }
 
@@ -27,12 +23,11 @@ function detectSystemDark(): boolean {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [lightTheme, setLightThemeState] = useState<LightTheme>(() =>
-    typeof window !== "undefined" ? readStoredLightTheme(window.localStorage) : "classic",
-  );
-  const [appearance, setAppearanceState] = useState<AppearanceMode>(() =>
-    typeof window !== "undefined" ? readStoredAppearance(window.localStorage) : "system",
-  );
+  const [appearance, setAppearanceState] = useState<AppearanceMode>(() => {
+    if (typeof window === "undefined") return "system";
+    cleanupLegacyThemeStorage(window.localStorage);
+    return readStoredAppearance(window.localStorage);
+  });
   const [systemDark, setSystemDark] = useState<boolean>(detectSystemDark);
 
   useEffect(() => {
@@ -51,17 +46,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (typeof document === "undefined") return;
-    applyThemeToElement(document.documentElement, lightTheme, resolvedAppearance);
-  }, [lightTheme, resolvedAppearance]);
-
-  const setLightTheme = useCallback((next: LightTheme) => {
-    setLightThemeState(next);
-    try {
-      window.localStorage.setItem(LIGHT_THEME_STORAGE_KEY, next);
-    } catch {
-      // 隐私模式下忽略存储异常
-    }
-  }, []);
+    applyAppearanceToElement(document.documentElement, resolvedAppearance);
+  }, [resolvedAppearance]);
 
   const setAppearance = useCallback((next: AppearanceMode) => {
     setAppearanceState(next);
@@ -73,8 +59,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ lightTheme, appearance, resolvedAppearance, setLightTheme, setAppearance }),
-    [lightTheme, appearance, resolvedAppearance, setLightTheme, setAppearance],
+    () => ({ appearance, resolvedAppearance, setAppearance }),
+    [appearance, resolvedAppearance, setAppearance],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

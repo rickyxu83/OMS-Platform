@@ -11,15 +11,15 @@
     <script>
       (function () {
         try {
-          var light = localStorage.getItem("oms-platform-admin-light-theme");
+          // 清理早期测试版残留的冷灰键，已存冷灰偏好静默回落现状白
+          localStorage.removeItem("oms-platform-admin-light-theme");
           var mode = localStorage.getItem("oms-platform-admin-appearance");
           var sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
           var isDark = mode === "dark" || (mode !== "light" && sysDark);
           var root = document.documentElement;
           root.classList.toggle("dark", isDark);
           root.style.colorScheme = isDark ? "dark" : "light";
-          if (light === "cool") root.setAttribute("data-theme", "cool");
-          else root.removeAttribute("data-theme");
+          root.removeAttribute("data-theme");
         } catch (e) {}
       })();
     </script>

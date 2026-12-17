@@ -1,22 +1,17 @@
 /**
- * 主题与外观偏好管理（纯逻辑 + DOM 应用，可单测）
+ * 外观模式偏好管理（纯逻辑 + DOM 应用，可单测）
  *
  * 约定：
- * - 浅色配色（lightTheme）："classic"（现状白，默认）| "cool"（Kimi 冷灰）
- * - 外观模式（appearance）："system"（跟随系统，默认）| "light"（浅色）| "dark"（AGY 曜紫冷石深色）
- * - 持久化：localStorage（后端暂无通用界面偏好字段，与 LanguageContext 保持一致）
+ * - 仅保留浅色（现状白）+ 深色（AGY 曜紫冷石）两套视觉
+ * - 外观模式（appearance）："system"（跟随系统，默认）| "light"（浅色）| "dark"（深色）
+ * - 持久化：localStorage（与 LanguageContext 保持一致），旧版冷灰键静默清理回落现状白
  */
 
-export type LightTheme = "classic" | "cool";
 export type AppearanceMode = "system" | "light" | "dark";
 export type ResolvedAppearance = "light" | "dark";
 
-export const LIGHT_THEME_STORAGE_KEY = "oms-platform-admin-light-theme";
 export const APPEARANCE_STORAGE_KEY = "oms-platform-admin-appearance";
-
-export function normalizeLightTheme(value: unknown): LightTheme {
-  return value === "cool" ? "cool" : "classic";
-}
+export const LEGACY_LIGHT_THEME_STORAGE_KEY = "oms-platform-admin-light-theme";
 
 export function normalizeAppearanceMode(value: unknown): AppearanceMode {
   if (value === "light" || value === "dark" || value === "system") return value;
@@ -29,14 +24,6 @@ export function resolveAppearance(mode: AppearanceMode, systemPrefersDark: boole
   return systemPrefersDark ? "dark" : "light";
 }
 
-export function readStoredLightTheme(storage?: Pick<Storage, "getItem"> | null): LightTheme {
-  try {
-    return normalizeLightTheme(storage?.getItem(LIGHT_THEME_STORAGE_KEY));
-  } catch {
-    return "classic";
-  }
-}
-
 export function readStoredAppearance(storage?: Pick<Storage, "getItem"> | null): AppearanceMode {
   try {
     return normalizeAppearanceMode(storage?.getItem(APPEARANCE_STORAGE_KEY));
@@ -45,17 +32,21 @@ export function readStoredAppearance(storage?: Pick<Storage, "getItem"> | null):
   }
 }
 
-export function applyThemeToElement(
+/** 清理早期测试版残留的冷灰主题偏好，保证自动回落现状白且不报错 */
+export function cleanupLegacyThemeStorage(storage?: Pick<Storage, "removeItem"> | null) {
+  try {
+    storage?.removeItem(LEGACY_LIGHT_THEME_STORAGE_KEY);
+  } catch {
+    // 隐私模式忽略
+  }
+}
+
+export function applyAppearanceToElement(
   root: HTMLElement,
-  lightTheme: LightTheme,
   resolvedAppearance: ResolvedAppearance,
 ) {
   const isDark = resolvedAppearance === "dark";
   root.classList.toggle("dark", isDark);
   root.style.colorScheme = isDark ? "dark" : "light";
-  if (lightTheme === "cool") {
-    root.setAttribute("data-theme", "cool");
-  } else {
-    root.removeAttribute("data-theme");
-  }
+  root.removeAttribute("data-theme");
 }

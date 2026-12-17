@@ -12,15 +12,12 @@ import {
   Link2,
   Loader2,
   LogOut,
-  Monitor,
-  Moon,
   Package,
   Pencil,
   QrCode,
   Save,
   Settings,
   ShieldCheck,
-  Sun,
   Trash2,
   UserRound,
   X,
@@ -44,7 +41,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { SignatureCapture } from "@/components/SignatureCapture";
 import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/contexts/ThemeContext";
 import { api } from "@/services/api";
 import { getPreferredWorkspace, setPreferredWorkspace, workspaceLabel } from "@/config/app";
 import { formatDateTime } from "@/lib/format";
@@ -103,7 +99,6 @@ export function MySettingsDialog({
   onDeviceCodeHandled?: () => void;
 }) {
   const { user, logout, refreshUser } = useAuth();
-  const { lightTheme, appearance, resolvedAppearance, setLightTheme, setAppearance } = useTheme();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
   const [activeTab, setActiveTab] = useState<SettingsTab>("account");
@@ -996,128 +991,6 @@ export function MySettingsDialog({
                       更换 MR 助理后，尚未完成助理会签的 MR 会立即转给新助理并重新发送邮件。
                     </p>
                   ) : null}
-                </section>
-
-                {/* 区块 1.5：外观与主题（现状白 / 冷灰 + 跟随系统 / 浅色 / 深色曜紫冷石） */}
-                <section className="px-4 py-4 sm:px-6">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-foreground">外观与主题</h3>
-                    <span className="text-xs text-muted-foreground">
-                      实时生效并保存至当前浏览器，刷新无闪烁
-                    </span>
-                  </div>
-
-                  <div className="mt-3 grid gap-3 lg:grid-cols-2">
-                    {/* 外观模式：跟随系统 / 浅色 / 深色 */}
-                    <div className="space-y-1.5">
-                      <Label className="text-xs text-muted-foreground">外观模式</Label>
-                      <div
-                        role="radiogroup"
-                        aria-label="外观模式"
-                        className="grid grid-cols-3 rounded-lg border border-border bg-muted/40 p-1"
-                      >
-                        {(
-                          [
-                            { key: "system", label: "跟随系统", Icon: Monitor },
-                            { key: "light", label: "浅色", Icon: Sun },
-                            { key: "dark", label: "深色", Icon: Moon },
-                          ] as const
-                        ).map(({ key, label, Icon }) => {
-                          const selected = appearance === key;
-                          return (
-                            <button
-                              key={key}
-                              type="button"
-                              role="radio"
-                              aria-checked={selected}
-                              onClick={() => setAppearance(key)}
-                              className={`flex h-9 items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors ${
-                                selected
-                                  ? "bg-card text-primary shadow-xs ring-1 ring-border"
-                                  : "text-muted-foreground hover:text-foreground"
-                              }`}
-                            >
-                              <Icon className="h-3.5 w-3.5 shrink-0" />
-                              <span>{label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <p className="text-[11px] text-muted-foreground">
-                        深色模式使用「曜紫冷石」暗色主题；跟随系统时自动响应操作系统深浅切换。
-                      </p>
-                    </div>
-
-                    {/* 浅色配色：现状白 / 冷灰（Kimi） */}
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <Label className="text-xs text-muted-foreground">浅色配色</Label>
-                        {resolvedAppearance === "dark" ? (
-                          <span className="text-[11px] text-muted-foreground">当前为深色，切回浅色时生效</span>
-                        ) : null}
-                      </div>
-                      <div
-                        role="radiogroup"
-                        aria-label="浅色配色"
-                        className="grid grid-cols-2 gap-2"
-                      >
-                        {(
-                          [
-                            {
-                              key: "classic",
-                              label: "现状白",
-                              desc: "纯白极简",
-                              bg: "#ffffff",
-                              sidebar: "#fafafa",
-                              card: "#ffffff",
-                              border: "#e5e5e5",
-                            },
-                            {
-                              key: "cool",
-                              label: "冷灰",
-                              desc: "冷灰画布 + 白卡",
-                              bg: "#f6f7f9",
-                              sidebar: "#fafbfc",
-                              card: "#ffffff",
-                              border: "#e5e7eb",
-                            },
-                          ] as const
-                        ).map((item) => {
-                          const selected = lightTheme === item.key;
-                          return (
-                            <button
-                              key={item.key}
-                              type="button"
-                              role="radio"
-                              aria-checked={selected}
-                              onClick={() => setLightTheme(item.key)}
-                              className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors ${
-                                selected
-                                  ? "border-primary bg-primary/5 ring-1 ring-primary/25"
-                                  : "border-border bg-card hover:bg-muted/40"
-                              }`}
-                            >
-                              {/* 迷你主题色卡（静态示意图） */}
-                              <span
-                                aria-hidden="true"
-                                className="flex h-7 w-9 shrink-0 overflow-hidden rounded border"
-                                style={{ backgroundColor: item.bg, borderColor: item.border }}
-                              >
-                                <span className="h-full w-3 border-r" style={{ backgroundColor: item.sidebar, borderColor: item.border }} />
-                                <span className="flex flex-1 items-center justify-center p-1">
-                                  <span className="h-full w-full rounded-[2px] border" style={{ backgroundColor: item.card, borderColor: item.border }} />
-                                </span>
-                              </span>
-                              <span className="min-w-0">
-                                <span className="block text-xs font-semibold text-foreground">{item.label}</span>
-                                <span className="block truncate text-[11px] text-muted-foreground">{item.desc}</span>
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
                 </section>
 
                 {/* 区块 2：桌面端双列分栏（左：修改密码 + 通行密钥；右：手写签名），手机/平板自然纵向分割 */}

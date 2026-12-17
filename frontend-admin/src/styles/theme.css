@@ -73,64 +73,8 @@
   --sidebar-ring: #a1a1aa;
 }
 
-/* 浅色方案 ②：Kimi 冷灰（docs/color-proposal-kimi.md 浅色表） */
-:root[data-theme="cool"] {
-  --background: #f6f7f9;
-  --foreground: #1a1d21;
-  --card: #ffffff;
-  --card-foreground: #1a1d21;
-  --popover: #ffffff;
-  --popover-foreground: #1a1d21;
-  --primary: #582b8b;
-  --primary-foreground: #ffffff;
-  --primary-soft: #582b8b14;
-  --secondary: #e9ebef;
-  --secondary-foreground: #1a1d21;
-  --muted: #ececf0;
-  --muted-foreground: #6b7280;
-  --accent: #e9ebef;
-  --accent-foreground: #1a1d21;
-  --success: #10b981;
-  --success-foreground: #ffffff;
-  --success-soft: #10b98114;
-  --success-border: #a7f3d0;
-  --success-text: #047857;
-  --warning: #f59e0b;
-  --warning-foreground: #ffffff;
-  --warning-soft: #f59e0b14;
-  --warning-border: #fde68a;
-  --warning-text: #92400e;
-  --destructive: #ef4444;
-  --destructive-foreground: #ffffff;
-  --destructive-soft: #ef444414;
-  --destructive-border: #fecaca;
-  --destructive-text: #b91c1c;
-  --info: #3b82f6;
-  --info-foreground: #ffffff;
-  --info-soft: #3b82f614;
-  --info-border: #bfdbfe;
-  --info-text: #1d4ed8;
-  --border: #e5e7eb;
-  --input: #d1d5db;
-  --input-background: #f3f4f6;
-  --switch-background: #cbd5e1;
-  --table-header: #f9fafb;
-  --table-row-hover: #f3f4f6;
-  --table-row-selected: #582b8b14;
-  --ring: #7c4dc2;
-  --sidebar: #fafbfc;
-  --sidebar-foreground: #1a1d21;
-  --sidebar-primary: #582b8b;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e9ebef;
-  --sidebar-accent-foreground: #582b8b;
-  --sidebar-border: #e5e7eb;
-  --sidebar-ring: #7c4dc2;
-}
-
-/* 深色方案：AGY 曜紫冷石（docs/color-proposal-agy.md 深色表，覆盖一切浅色配置） */
-:root.dark,
-:root[data-theme="cool"].dark {
+/* 深色方案：AGY 曜紫冷石（docs/color-proposal-agy.md 深色表） */
+:root.dark {
   --background: #14131c;
   --foreground: #f1eff7;
   --card: #1d1b27;
@@ -247,12 +191,10 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
-/* 打印兜底：任意页面 Ctrl+P 强制白底黑字，不受冷灰/深色主题影响 */
+/* 打印兜底：任意页面 Ctrl+P 强制白底黑字，不受深色主题影响 */
 @media print {
   :root,
-  :root[data-theme="cool"],
-  :root.dark,
-  :root[data-theme="cool"].dark {
+  :root.dark {
     --background: #ffffff;
     --foreground: #111111;
     --card: #ffffff;
