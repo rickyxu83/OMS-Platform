@@ -190,9 +190,21 @@ function serviceItemIndicator(label: string, serviceType?: string): { icon: Luci
   if (label.includes("内勤") || label.includes("方案") || label.includes("资料")) return { icon: FileText, color: "text-indigo-600" };
   return TYPE_INDICATOR[serviceType || ""] || TYPE_INDICATOR.other;
 }
+function statusPillTone(color: string): string {
+  if (color.includes("emerald")) return "oms-status-pill--emerald";
+  if (color.includes("sky")) return "oms-status-pill--sky";
+  if (color.includes("indigo")) return "oms-status-pill--indigo";
+  if (color.includes("amber")) return "oms-status-pill--amber";
+  if (color.includes("rose")) return "oms-status-pill--rose";
+  return "oms-status-pill--slate";
+}
 function statusIndicator(status: string, label: string) {
   const conf = STATUS_INDICATOR[status] || INDICATOR_FALLBACK;
-  return indicatorSpan(conf.icon, conf.color, label);
+  return (
+    <span className={`oms-status-pill ${statusPillTone(conf.color)}`}>
+      {indicatorSpan(conf.icon, conf.color, label)}
+    </span>
+  );
 }
 function modeIndicator(mode: string, label: string) {
   const conf = MODE_INDICATOR[mode];

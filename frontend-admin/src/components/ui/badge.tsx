@@ -59,6 +59,7 @@ const Badge = React.forwardRef<
   return (
     <Comp
       data-slot="badge"
+      data-badge-variant={variant || "default"}
       ref={ref}
       className={cn(badgeVariants({ variant }), className)}
       {...props}

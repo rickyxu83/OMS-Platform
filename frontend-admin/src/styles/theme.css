@@ -135,12 +135,12 @@
  * ============================================================================ */
 :root:where([data-page-effect]:not([data-page-effect="baseline"])) {
   --background: #f6f7fb;
-  --sidebar: rgba(251, 251, 253, 0.86);
-  --card: rgba(255, 255, 255, 0.94);
+  --sidebar: rgba(251, 251, 253, 0.84);
+  --card: rgba(255, 255, 255, 0.92);
   --card-border: rgba(15, 23, 42, 0.07);
   --card-shadow:
     0 1px 2px rgba(15, 23, 42, 0.03),
-    0 6px 20px rgba(15, 23, 42, 0.035),
+    0 6px 20px rgba(88, 43, 139, 0.035),
     inset 0 1px 0 rgba(255, 255, 255, 0.9);
   --border: rgba(15, 23, 42, 0.07);
   --table-header: rgba(248, 250, 252, 0.75);
@@ -477,11 +477,11 @@
 }
 
 .oms-amb-aurora::before {
-  width: 58vw;
+  width: 56vw;
   height: 36vw;
-  left: 18%;
+  left: 28%;
   top: -18vw;
-  background: radial-gradient(ellipse at center, rgba(139, 92, 246, 0.2), rgba(167, 139, 250, 0.08) 55%, transparent 75%);
+  background: radial-gradient(ellipse at center, rgba(139, 92, 246, 0.16), rgba(167, 139, 250, 0.07) 55%, transparent 75%);
 }
 
 .oms-amb-aurora::after {
@@ -489,7 +489,7 @@
   height: 32vw;
   right: -6vw;
   top: -10vw;
-  background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.18), rgba(125, 211, 252, 0.06) 55%, transparent 75%);
+  background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.14), rgba(125, 211, 252, 0.05) 55%, transparent 75%);
 }
 
 :root[data-page-effect="aurora-top"] .oms-amb-aurora::before {
@@ -619,10 +619,10 @@
   background: radial-gradient(80% 45% at 50% -10%, rgba(109, 40, 217, 0.08), transparent 75%);
 }
 
-/* 非基线方案：侧栏磨砂、卡片/面板玻璃高光与层次阴影、互动卡片悬停上浮与指针聚光、表格行左侧紫条 */
+/* 非基线方案：侧栏磨砂、卡片/面板玻璃高光与层次阴影、互动卡片悬停上浮与指针聚光、表格行左侧紫条、输入框柔紫焦点环、状态胶囊圆点 */
 :root[data-page-effect]:not([data-page-effect="baseline"]) .oms-effect-sidebar {
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   transition: background-color 0.35s ease;
 }
 
@@ -630,17 +630,148 @@
 :root[data-page-effect]:not([data-page-effect="baseline"]) [data-effect-card="interactive"],
 :root[data-page-effect]:not([data-page-effect="baseline"]) .oms-effect-panel {
   background-color: var(--card);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border-color: var(--card-border);
+  border-radius: 14px;
   box-shadow: var(--card-shadow);
 }
 
 :root[data-page-effect]:not([data-page-effect="baseline"]) .oms-effect-panel {
   border-width: 1px;
   border-style: solid;
-  border-radius: 14px;
   overflow: hidden;
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="input"]:focus-visible,
+:root[data-page-effect]:not([data-page-effect="baseline"]) textarea:focus-visible,
+:root[data-page-effect]:not([data-page-effect="baseline"]) select:focus-visible {
+  border-color: rgba(109, 40, 217, 0.45);
+  box-shadow: 0 0 0 3px rgba(109, 40, 217, 0.1);
+}
+
+/* 语义状态标签：带微光圆点的浅色胶囊样式（无图标的语义 Badge 与工单列表状态胶囊） */
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="success"],
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="warning"],
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="info"],
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="destructive"] {
+  border-radius: 9999px;
+  padding-inline: 0.625rem;
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="success"]:not(:has(svg))::before,
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="warning"]:not(:has(svg))::before,
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="info"]:not(:has(svg))::before,
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="destructive"]:not(:has(svg))::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="success"]:not(:has(svg))::before {
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="warning"]:not(:has(svg))::before {
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.16);
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="info"]:not(:has(svg))::before {
+  background: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.16);
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="badge"][data-badge-variant="destructive"]:not(:has(svg))::before {
+  background: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.16);
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  padding: 0.125rem 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--emerald {
+  background: #ecfdf5;
+  border-color: #d1fae5;
+  color: #047857;
+}
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--emerald::before {
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--sky {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+  color: #0369a1;
+}
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--sky::before {
+  background: #0ea5e9;
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.16);
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--indigo {
+  background: #eef2ff;
+  border-color: #c7d2fe;
+  color: #4338ca;
+}
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--indigo::before {
+  background: #6366f1;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16);
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--amber {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #b45309;
+}
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--amber::before {
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.16);
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--rose {
+  background: #fff1f2;
+  border-color: #fecdd3;
+  color: #be123c;
+}
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--rose::before {
+  background: #f43f5e;
+  box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.16);
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--slate {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #475569;
+}
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill--slate::before {
+  background: #94a3b8;
+  box-shadow: 0 0 0 3px rgba(148, 163, 184, 0.18);
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-status-pill svg {
+  display: none;
 }
 
 :root[data-page-effect]:not([data-page-effect="baseline"]) [data-effect-card="interactive"] {
