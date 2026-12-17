@@ -439,7 +439,7 @@ export function SmartReport() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 p-4 lg:flex-row">
+    <div className="flex min-h-full min-w-0 flex-col gap-4 p-3 lg:h-full lg:min-h-0 lg:flex-row lg:p-4">
       {/* 左栏：我的报表 + 对话 */}
       <div className="flex w-full shrink-0 flex-col gap-3 lg:w-[380px]">
         {templates.length > 0 && (

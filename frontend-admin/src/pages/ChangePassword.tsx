@@ -103,7 +103,7 @@ export function ChangePassword() {
   }
 
   return (
-    <div className="min-h-screen bg-background px-4 py-10">
+    <div className="min-h-screen supports-[min-height:100dvh]:min-h-[100dvh] bg-background px-4 pt-[max(2.5rem,calc(1.5rem+env(safe-area-inset-top,0px)))] pb-[max(2.5rem,calc(1.5rem+env(safe-area-inset-bottom,0px)))]">
       <div className="mx-auto max-w-md rounded-xl border bg-card p-6 shadow-sm">
         <div className="mb-6 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">

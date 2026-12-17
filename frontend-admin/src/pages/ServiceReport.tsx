@@ -3636,7 +3636,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
 
   return (
     <>
-    <div className={`mx-auto flex w-full max-w-[1040px] flex-col gap-2.5 px-3 py-2.5 sm:gap-4 sm:p-6 ${FORM_SKIN}`}>
+    <div className={`mx-auto flex w-full max-w-[1040px] flex-col gap-2.5 px-3 pb-4 pt-0 sm:gap-4 sm:p-6 ${FORM_SKIN}`}>
       <div className={`sticky top-0 z-20 -mx-3 flex flex-col gap-1.5 border-b bg-background/95 px-3 py-2 backdrop-blur transition-transform duration-200 md:flex-row md:items-center md:justify-between sm:mx-0 sm:translate-y-0 sm:gap-3 sm:rounded-lg sm:border sm:px-4 sm:py-3 ${formHeaderVisible ? "translate-y-0" : "-translate-y-full"}`}>
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <Button variant="outline" size="icon" className="size-8 shrink-0 sm:size-9" onClick={() => navigate("/service-report")} aria-label="返回工单填写列表">

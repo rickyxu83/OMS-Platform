@@ -88,7 +88,7 @@ export function EngineerSignature() {
   const roleLabel = ROLE_LABELS[item?.role || ""] || "";
 
   return (
-    <main className="min-h-screen bg-muted/30 px-4 py-5 text-foreground">
+    <main className="min-h-screen supports-[min-height:100dvh]:min-h-[100dvh] bg-muted/30 px-4 pt-[max(1.25rem,calc(0.75rem+env(safe-area-inset-top,0px)))] pb-[max(1.5rem,calc(1rem+env(safe-area-inset-bottom,0px)))] text-foreground">
       <div className="mx-auto grid w-full max-w-xl gap-4">
         <header className="space-y-1 py-2">
           <div className="text-sm font-semibold text-muted-foreground">OMS Platform 运维智管</div>
