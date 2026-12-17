@@ -25,7 +25,6 @@ import {
   Menu,
   Check,
   X,
-  ChevronDown,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Textarea } from "./ui/textarea";
@@ -428,7 +427,6 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const [announcementOpen, setAnnouncementOpen] = useState(false);
   const [announcementSubmitting, setAnnouncementSubmitting] = useState(false);
   const [mobileNavVisible, setMobileNavVisible] = useState(true);
-  const [mobileStylePickerOpen, setMobileStylePickerOpen] = useState(false);
   const [mySettingsOpen, setMySettingsOpen] = useState(false);
   const drawerTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [pendingDeviceCode, setPendingDeviceCode] = useState("");
@@ -442,12 +440,9 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   } as CSSProperties;
   const lastMobileScrollTopRef = useRef(0);
 
-  // 移动端抽屉打开时支持 Esc 关闭；收起抽屉时同步折叠内联配色面板
+  // 移动端抽屉打开时支持 Esc 关闭
   useEffect(() => {
-    if (!sidebarOpen) {
-      setMobileStylePickerOpen(false);
-      return;
-    }
+    if (!sidebarOpen) return;
     if (isDesktop) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setSidebarOpen(false);
@@ -770,11 +765,6 @@ export function AdminLayout({ children }: AdminLayoutProps) {
               min-height: 40px !important;
               padding-top: 4px !important;
               padding-bottom: 4px !important;
-            }
-            .oms-mobile-footer .oms-mobile-drawer-panel {
-              flex: 1 0 100% !important;
-              max-height: 40vh;
-              overflow-y: auto;
             }
           }
         `}</style>
@@ -1115,76 +1105,91 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             ) : null}
           </div>
 
-          {/* 移动端底部（<1024px 专用：210px 窄抽屉上下双行布局，44px 触控目标 + 紧凑色板 + 安全区） */}
+          {/* 移动端底部（<1024px 专用：三个按钮统一 44px 高 / rounded-xl / px-2.5 py-1.5，全部向上弹菜单；横屏合并一行） */}
           <div className="oms-mobile-footer shrink-0 space-y-1.5 border-t border-sidebar-border/80 px-2 pt-2 pb-[max(0.7rem,env(safe-area-inset-bottom,0px))] lg:hidden">
-            {/* 语言 + 页面风格 上下两行全宽 44px 按钮（210px 窄宽舒展不拥挤）；矮视口（横屏）下压缩成一行紧凑 */}
+            {/* 语言 + 页面风格：竖屏两行全宽，横屏与用户卡片合并一行 */}
             <div className="oms-mobile-footer-row space-y-1.5">
-              <button
-                type="button"
-                onClick={handleLangToggle}
-                className="oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 text-[12.5px] font-medium transition-colors active:scale-[0.98]"
-                aria-label={`切换语言，当前${strings.common.langShort}`}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <Languages className="h-4 w-4 shrink-0 opacity-80" />
-                  <span className="oms-mobile-footer-label truncate">语言</span>
-                </span>
-                <span className="shrink-0 text-[12px] opacity-80">{strings.common.langShort}</span>
-              </button>
-              <button
-                type="button"
-                data-testid="mobile-sidebar-page-effect-trigger"
-                data-expanded={mobileStylePickerOpen ? "true" : "false"}
-                aria-expanded={mobileStylePickerOpen}
-                onClick={() => setMobileStylePickerOpen((open) => !open)}
-                className="oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 text-[12.5px] font-medium transition-colors active:scale-[0.98]"
-                aria-label={`切换页面风格，当前${currentPageEffectOption.label}`}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className={`oms-swatch-dot oms-swatch-dot--${pageEffect}`} aria-hidden="true" />
-                  <span className="oms-mobile-footer-label truncate">风格 · {currentPageEffectOption.shortLabel}</span>
-                </span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-200 ${mobileStylePickerOpen ? "rotate-180" : ""}`}
-                />
-              </button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    data-testid="mobile-sidebar-lang-trigger"
+                    className="oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12.5px] font-medium transition-colors active:scale-[0.98]"
+                    aria-label={`切换语言，当前${strings.common.langShort}`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Languages className="h-4 w-4 shrink-0 opacity-80" />
+                      <span className="oms-mobile-footer-label truncate">语言</span>
+                    </span>
+                    <span className="shrink-0 text-[12px] opacity-80">{strings.common.langShort}</span>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" align="center" sideOffset={8} className="w-48">
+                  <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">语言</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {(["zh-CN", "zh-TW"] as const).map((option) => (
+                    <DropdownMenuItem
+                      key={option}
+                      data-testid={`mobile-lang-option-${option}`}
+                      className="min-h-[40px] items-center justify-between gap-2"
+                      onSelect={() => {
+                        if (lang !== option) {
+                          setLang(option);
+                          toast.success(option === "zh-TW" ? STRINGS[option].common.switchedToTw : STRINGS[option].common.switchedToCn);
+                        }
+                      }}
+                    >
+                      <span className="text-[13px]">{option === "zh-CN" ? "简体中文" : "繁體中文"}</span>
+                      {lang === option ? <Check className="h-3.5 w-3.5 shrink-0 text-primary" /> : null}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    data-testid="mobile-sidebar-page-effect-trigger"
+                    className="oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12.5px] font-medium transition-colors active:scale-[0.98]"
+                    aria-label={`切换页面风格，当前${currentPageEffectOption.label}`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className={`oms-swatch-dot oms-swatch-dot--${pageEffect}`} aria-hidden="true" />
+                      <span className="oms-mobile-footer-label truncate">风格 · {currentPageEffectOption.shortLabel}</span>
+                    </span>
+                    <ChevronUp className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" align="center" sideOffset={8} className="w-56">
+                  <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">页面风格</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {PAGE_EFFECT_OPTIONS.map(({ key, shortLabel, label }, idx) => (
+                    <div key={key}>
+                      {idx === 1 ? <DropdownMenuSeparator /> : null}
+                      <DropdownMenuItem
+                        data-testid={`mobile-page-effect-option-${key}`}
+                        className="min-h-[40px] items-center justify-between gap-2"
+                        onSelect={() => setPageEffect(key)}
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className={`oms-swatch-dot oms-swatch-dot--${key}`} aria-hidden="true" />
+                          <span className="truncate text-[13px]">{key === "baseline" ? "纯白" : shortLabel}</span>
+                        </span>
+                        {pageEffect === key ? <Check className="h-3.5 w-3.5 shrink-0 text-primary" /> : null}
+                      </DropdownMenuItem>
+                    </div>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
 
-            {/* 内联 6 套页面风格色板选择器（210px 窄宽 2 列紧凑无截断） */}
-            {mobileStylePickerOpen ? (
-              <div
-                data-testid="mobile-page-effect-grid"
-                className="oms-mobile-drawer-panel grid grid-cols-2 gap-1 rounded-xl p-1.5"
-              >
-                {PAGE_EFFECT_OPTIONS.map(({ key, shortLabel }) => {
-                  const selected = pageEffect === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      data-testid={`mobile-page-effect-option-${key}`}
-                      data-selected={selected ? "true" : "false"}
-                      onClick={() => setPageEffect(key)}
-                      className="oms-mobile-swatch-btn flex min-h-[44px] min-w-0 items-center justify-between gap-1 rounded-lg px-1.5 text-left text-[11.5px] font-medium transition-colors active:scale-[0.98]"
-                    >
-                      <span className="flex min-w-0 items-center gap-1">
-                        <span className={`oms-swatch-dot oms-swatch-dot--${key}`} aria-hidden="true" />
-                        <span className="truncate">{key === "baseline" ? "纯白" : shortLabel}</span>
-                      </span>
-                      {selected ? <Check className="h-3 w-3 shrink-0" /> : null}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-
-            {/* 移动端用户卡片（≥48px 触控高度，210px 紧凑不挤变形） */}
+            {/* 移动端用户卡片（与前两个按钮统一 44px / rounded-xl / px-2.5 py-1.5，向上弹菜单） */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
                   title={`${currentDisplayName}${currentRoleLabel ? ` · ${currentRoleLabel}` : ""}`}
-                  className="oms-mobile-drawer-card flex min-h-[48px] w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left transition-colors active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                  className="oms-mobile-drawer-card flex min-h-[44px] w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                   aria-label="打开我的账号菜单"
                 >
                   <span className="relative shrink-0">
