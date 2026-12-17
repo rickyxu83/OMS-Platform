@@ -27,7 +27,7 @@ import {
   DetailDrawerSection,
   DetailDrawerTitle,
 } from "@/components/ui/detail-drawer";
-import { buildAmapSearchUrl } from "@/lib/detail-links";
+import { buildAmapSearchUrl, isEmptyDetailValue } from "@/lib/detail-links";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -2266,7 +2266,7 @@ export function Customers() {
                                 </Badge>
                               </div>
                               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                                {order.deviceName ? <span className="truncate">{order.deviceName}</span> : null}
+                                {!isEmptyDetailValue(order.deviceName) ? <span className="truncate">{order.deviceName}</span> : null}
                                 <span className="tabular-nums">
                                   {formatDate(order.serviceAt || order.createdAt)}
                                   {order.inspectionScheduleId ? ` · ${t.dialog.recentInspection}` : ""}
@@ -2312,14 +2312,14 @@ export function Customers() {
       </DetailDrawer>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent variant="form" className="md:max-w-[780px] lg:max-w-[880px]">
-          <DialogHeader>
+        <DialogContent variant="form" className="flex flex-col gap-0 overflow-hidden p-0 sm:p-0 max-md:pb-0 md:max-w-[780px] lg:max-w-[880px]">
+          <DialogHeader className="shrink-0 border-b border-border/80 px-4 pt-3 pb-3.5 pr-12 sm:px-6 sm:pt-5 sm:pb-4">
             <DialogTitle>{editingId != null ? t.dialog.editTitle : t.dialog.title}</DialogTitle>
             <DialogDescription>
               {editingId != null ? t.dialog.editDescription : t.dialog.description}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-2">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
             <div ref={customerCandidateRef} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="cust-name">{t.dialog.name}</Label>
@@ -2553,7 +2553,7 @@ export function Customers() {
               </div>
             </div>
           </div>
-          <DialogFooter className="sticky bottom-0 -mx-4 -mb-4 mt-2 border-t bg-background px-4 py-3 sm:-mx-6 sm:-mb-6 sm:px-6 sm:py-4">
+          <DialogFooter className="shrink-0 border-t border-border/80 bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
             <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>
               {t.actions.cancel}
             </Button>

@@ -99,7 +99,7 @@ const DialogContent = React.forwardRef<
       {...props}
     >
       {variant === "form" ? (
-        <div aria-hidden="true" className="-mt-1.5 -mb-2 flex justify-center md:hidden">
+        <div aria-hidden="true" className="flex shrink-0 justify-center pt-1 md:hidden">
           <span className="h-1.5 w-10 rounded-full bg-muted-foreground/30" />
         </div>
       ) : null}
