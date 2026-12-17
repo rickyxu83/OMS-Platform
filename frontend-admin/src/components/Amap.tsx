@@ -541,7 +541,7 @@ export function Amap({
   return (
     <div ref={shellRef} className={`ops-map-shell relative rounded-xl overflow-hidden border bg-card shadow-sm ${className}`} style={{ height }}>
       {state === "loading" && (
-        <div className={`absolute inset-0 z-10 flex items-center justify-center text-sm ${dark ? "bg-slate-900/80 text-slate-300" : "bg-white/70 text-muted-foreground"}`}>
+        <div className="absolute inset-0 z-10 flex items-center justify-center bg-card/80 text-sm text-muted-foreground">
           <span className="btn-loader mr-2" aria-hidden="true" /> 地图正在加载…
         </div>
       )}
@@ -703,7 +703,7 @@ function FallbackMap({ center, points, onPointClick, message, height, className 
 
   return (
     <div className={`relative rounded-xl overflow-hidden border border-slate-200 ${className}`} style={{ height, background: "radial-gradient(circle at 50% 50%, rgba(233,221,255,0.8), transparent 26%), linear-gradient(135deg, #eef3ff 0%, #f7f3ff 48%, #edf5ff 100%)" }}>
-      <div className="absolute top-2 left-2 right-2 px-3 py-1.5 bg-white/90 backdrop-blur-sm rounded-lg text-xs text-muted-foreground border border-slate-200/60 shadow-sm flex items-center gap-2">
+      <div className="absolute top-2 left-2 right-2 px-3 py-1.5 bg-card/90 backdrop-blur-sm rounded-lg text-xs text-muted-foreground border border-border/80 shadow-sm flex items-center gap-2">
         <MapPin className="w-3 h-3 text-primary" />
         {message || "AMap 未配置，显示以苏州办事处为中心的客户坐标层"}
       </div>
@@ -744,6 +744,7 @@ function FallbackMap({ center, points, onPointClick, message, height, className 
                   : "radial-gradient(circle at 35% 35%, #fbf7ff 0, #ddc4ff 18%, #8b5cf6 56%, #6d28d9 100%)",
               }}
             />
+            {/* theme-allow: 地图高亮底图上的悬浮气泡需高对比深底白字 */}
             <span className="absolute left-1/2 -translate-x-1/2 -top-7 whitespace-nowrap rounded-full bg-slate-900 px-2 py-0.5 text-xs text-white opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
               {p.name}
             </span>

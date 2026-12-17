@@ -101,7 +101,7 @@ export function NativeTimeInput({ label, time, onTimeChange, minuteStep = 5, hei
   return (
     <div ref={rootRef} className={`relative min-w-0 ${className}`}>
       <div
-        className={`flex ${heightClass} w-full min-w-0 items-center overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm transition-colors hover:border-slate-400 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 ${wrapperClassName}`}
+        className={`flex ${heightClass} w-full min-w-0 items-center overflow-hidden rounded-md border border-input bg-card dark:bg-input-background shadow-sm transition-colors hover:border-ring/60 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 ${wrapperClassName}`}
       >
         <input
           aria-label={`${label}时间`}
@@ -659,10 +659,10 @@ export function MarkdownTextarea({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           placeholder="支持 Markdown 源码，可直接粘贴"
-          className="min-h-[128px] resize-y rounded-none border-0 shadow-none hover:bg-white focus-visible:border-transparent focus-visible:ring-0 sm:min-h-[180px]"
+          className="min-h-[128px] resize-y rounded-none border-0 shadow-none hover:bg-card focus-visible:border-transparent focus-visible:ring-0 sm:min-h-[180px]"
         />
       ) : (
-        <div className="max-h-[360px] min-h-[128px] overflow-y-auto bg-white px-3 py-2 sm:min-h-[180px]">
+        <div className="max-h-[360px] min-h-[128px] overflow-y-auto bg-card px-3 py-2 sm:min-h-[180px]">
           {value.trim() ? (
             <MarkdownContent content={value} />
           ) : (

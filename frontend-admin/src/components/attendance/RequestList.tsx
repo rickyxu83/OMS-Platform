@@ -307,7 +307,7 @@ function LinkedOrderChip({ order, onPreview }: { order: ServiceOrderSummary; onP
       )}
       {pos && rows.length ? createPortal(
         <div
-          className="pointer-events-none fixed z-[100] min-w-[200px] max-w-[min(300px,calc(100vw-16px))] rounded-lg border border-slate-200 bg-white p-2.5 text-xs shadow-lg"
+          className="pointer-events-none fixed z-[100] min-w-[200px] max-w-[min(300px,calc(100vw-16px))] rounded-lg border border-border bg-popover text-popover-foreground p-2.5 text-xs shadow-lg"
           style={{ top: pos.top, left: pos.left, transform: pos.above ? "translateY(-100%)" : undefined }}
         >
           {rows.map((row) => (

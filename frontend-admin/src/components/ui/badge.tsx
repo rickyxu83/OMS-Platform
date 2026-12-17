@@ -12,19 +12,19 @@ const badgeVariants = cva(
         default:
           "border-transparent bg-primary text-primary-foreground [a&]:hover:bg-primary/90",
         secondary:
-          "border-slate-200/80 bg-slate-100 text-slate-700 [a&]:hover:bg-slate-200/70",
+          "border-border/80 bg-muted text-muted-foreground [a&]:hover:bg-muted/80",
         draft:
-          "border-slate-200 bg-slate-100 text-slate-600 [a&]:hover:bg-slate-200/70",
+          "border-border bg-muted/70 text-muted-foreground [a&]:hover:bg-muted",
         destructive:
-          "border-transparent bg-destructive text-white [a&]:hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
+          "border-destructive-border bg-destructive-soft text-destructive-text [a&]:hover:bg-destructive/15 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40",
         outline:
-          "border-slate-300 bg-background text-slate-700 [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
+          "border-border bg-card text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         success:
-          "border-transparent bg-emerald-600 text-white shadow hover:bg-emerald-500",
+          "border-success-border bg-success-soft text-success-text [a&]:hover:bg-success/15",
         warning:
-          "border-transparent bg-amber-600 text-white shadow hover:bg-amber-500",
+          "border-warning-border bg-warning-soft text-warning-text [a&]:hover:bg-warning/15",
         info:
-          "border-transparent bg-sky-600 text-white shadow hover:bg-sky-500",
+          "border-info-border bg-info-soft text-info-text [a&]:hover:bg-info/15",
         purple:
           "border-transparent bg-purple-600 text-white shadow hover:bg-purple-500",
         rose:

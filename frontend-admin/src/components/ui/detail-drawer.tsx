@@ -142,8 +142,8 @@ const DetailDrawerContent = React.forwardRef<
             : {}),
         }}
         className={cn(
-          // 公共基础：语义化背景、前景与边框，flex 纵向布局（固定顶/底 + 中间滚动）
-          "bg-background text-foreground fixed z-50 flex flex-col overflow-hidden shadow-2xl outline-none",
+          // 公共基础：抽屉用 bg-card，与雾灰/深色画布清晰分层，flex 纵向布局（固定顶/底 + 中间滚动）
+          "bg-card text-card-foreground fixed z-50 flex flex-col overflow-hidden shadow-2xl outline-none",
           "data-[state=open]:animate-in data-[state=closed]:animate-out duration-200",
           // 手机端（<768px）：底部滑出近全高 Bottom Sheet
           "max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:h-[92vh] max-md:supports-[height:100dvh]:h-[92dvh] max-md:w-full max-md:rounded-t-2xl max-md:border-t max-md:border-border/80",
@@ -192,7 +192,7 @@ function DetailDrawerHeader({ className, ...props }: React.ComponentProps<"div">
     <div
       data-slot="detail-drawer-header"
       className={cn(
-        "shrink-0 border-b border-border/80 bg-background/95 px-4 pt-2 pb-3.5 pr-14 backdrop-blur-sm md:px-6 md:py-4 md:pr-14",
+        "shrink-0 border-b border-border/80 bg-card/95 px-4 pt-2 pb-3.5 pr-14 backdrop-blur-sm md:px-6 md:py-4 md:pr-14",
         className,
       )}
       {...props}
@@ -344,7 +344,7 @@ function DetailDrawerFooter({ className, ...props }: React.ComponentProps<"div">
     <div
       data-slot="detail-drawer-footer"
       className={cn(
-        "shrink-0 flex flex-wrap items-center justify-end gap-2 border-t border-border/80 bg-background/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm md:px-6",
+        "shrink-0 flex flex-wrap items-center justify-end gap-2 border-t border-border/80 bg-card/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm md:px-6",
         "[&_button]:min-h-[44px] md:[&_button]:min-h-[36px]",
         className,
       )}

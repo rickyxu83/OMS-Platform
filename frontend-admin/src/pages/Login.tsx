@@ -655,13 +655,13 @@ export function Login() {
               <Button
                 variant="outline"
                 size="sm"
-                className="h-9 shrink-0 gap-1.5 rounded-full border-white/80 bg-white/78 px-3.5 shadow-[0_4px_14px_-2px_rgba(46,16,101,0.08)] ring-1 ring-slate-900/[0.05] backdrop-blur-md transition-all hover:bg-white hover:shadow-[0_6px_18px_-2px_rgba(46,16,101,0.13)]"
+                className="h-9 shrink-0 gap-1.5 rounded-full border-border/80 bg-card/85 px-3.5 shadow-[0_4px_14px_-2px_rgba(46,16,101,0.08)] ring-1 ring-border/50 backdrop-blur-md transition-all hover:bg-card hover:shadow-[0_6px_18px_-2px_rgba(46,16,101,0.13)]"
               >
                 <Globe className="h-3.5 w-3.5 text-primary sm:h-4 sm:w-4" />
-                <span className="text-xs font-medium text-slate-700 sm:text-sm">{t.langLabel}</span>
+                <span className="text-xs font-medium text-foreground/85 sm:text-sm">{t.langLabel}</span>
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="mt-1.5 min-w-[124px] rounded-xl border-white/80 bg-white/95 backdrop-blur-xl">
+            <DropdownMenuContent align="end" className="mt-1.5 min-w-[124px] rounded-xl border-border/80 bg-popover/95 backdrop-blur-xl">
               <DropdownMenuItem
                 onClick={() => setLang("zh-CN")}
                 className={`cursor-pointer rounded-lg ${lang === "zh-CN" ? "bg-primary/10 font-semibold text-primary" : ""}`}
@@ -681,7 +681,7 @@ export function Login() {
         {/* 主卡片区：垂直居中，弹起手机键盘时自然滚动不重叠 */}
         <main className="my-auto flex w-full justify-center py-5 sm:py-8">
           <div className="w-full max-w-[392px]">
-            <div className="relative overflow-hidden rounded-[28px] border border-white/85 bg-white/[0.84] p-6 shadow-[0_24px_60px_-15px_rgba(46,16,101,0.16),0_8px_20px_-6px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] ring-1 ring-slate-900/[0.04] backdrop-blur-2xl sm:p-8">
+            <div className="relative overflow-hidden rounded-[28px] border border-border/80 bg-card/88 p-6 shadow-[0_24px_60px_-15px_rgba(46,16,101,0.16),0_8px_20px_-6px_rgba(15,23,42,0.06)] ring-1 ring-border/40 backdrop-blur-2xl sm:p-8">
               {/* 顶部高光掠影 */}
               <div
                 aria-hidden="true"
@@ -758,7 +758,7 @@ export function Login() {
                           autoCorrect="off"
                           spellCheck={false}
                           enterKeyHint="next"
-                          className="h-[46px] rounded-xl border border-slate-200/90 bg-slate-50/70 pl-10 pr-3.5 shadow-none transition-all placeholder:text-slate-400 hover:border-primary/50 focus-visible:border-primary focus-visible:bg-white focus-visible:ring-4 focus-visible:ring-primary/12"
+                          className="h-[46px] rounded-xl border border-input bg-input-background/80 pl-10 pr-3.5 shadow-none transition-all placeholder:text-muted-foreground hover:border-primary/50 focus-visible:border-primary focus-visible:bg-card focus-visible:ring-4 focus-visible:ring-primary/12"
                         />
                       </div>
                     </div>
@@ -803,13 +803,13 @@ export function Login() {
                     <button
                       type="button"
                       onClick={backToIdentifierStep}
-                      className="group flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-2.5 text-left transition-colors hover:border-primary/40 hover:bg-white"
+                      className="group flex w-full items-center justify-between gap-2 rounded-xl border border-border bg-muted/50 px-3 py-2.5 text-left transition-colors hover:border-primary/40 hover:bg-card"
                     >
                       <span className="flex min-w-0 items-center gap-2.5">
                         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
                           <UserRound className="h-3.5 w-3.5" />
                         </span>
-                        <span title={username} className="truncate text-sm font-medium text-slate-700">{username}</span>
+                        <span title={username} className="truncate text-sm font-medium text-foreground/85">{username}</span>
                       </span>
                       <span className="shrink-0 rounded-md bg-primary/[0.08] px-2 py-0.5 text-xs font-medium text-primary transition-colors group-hover:bg-primary/15">
                         {t.changeAccount}
@@ -835,7 +835,7 @@ export function Login() {
                           autoComplete="current-password"
                           enterKeyHint="go"
                           autoFocus
-                          className="h-[46px] rounded-xl border border-slate-200/90 bg-slate-50/70 pl-10 pr-11 shadow-none transition-all placeholder:text-slate-400 hover:border-primary/50 focus-visible:border-primary focus-visible:bg-white focus-visible:ring-4 focus-visible:ring-primary/12"
+                          className="h-[46px] rounded-xl border border-input bg-input-background/80 pl-10 pr-11 shadow-none transition-all placeholder:text-muted-foreground hover:border-primary/50 focus-visible:border-primary focus-visible:bg-card focus-visible:ring-4 focus-visible:ring-primary/12"
                         />
                         <button
                           type="button"
@@ -899,7 +899,7 @@ export function Login() {
                         key={workspace.key}
                         type="button"
                         variant="outline"
-                        className="h-11 justify-between rounded-xl border-primary/20 bg-white/80 hover:border-primary hover:bg-primary/10"
+                        className="h-11 justify-between rounded-xl border-primary/25 bg-card/85 hover:border-primary hover:bg-primary/10"
                         onClick={() => enterWorkspace(workspace.key, workspace.home || "")}
                       >
                         <span>{workspaceLabel(workspace.key, workspace.label)}</span>
@@ -912,7 +912,7 @@ export function Login() {
 
               <div className="mt-5 flex items-center justify-center gap-2">
                 <span className="text-[11px] font-semibold tracking-wider text-slate-400">{t.version}</span>
-                <span className="rounded-md bg-slate-100/90 px-2 py-0.5 font-mono text-[11px] text-slate-500">{appVersion}</span>
+                <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground">{appVersion}</span>
               </div>
             </div>
           </div>
@@ -923,14 +923,14 @@ export function Login() {
           <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5">
             <span>{t.copyrightNotice}</span>
             <span className="text-slate-300">│</span>
-            <a className="underline-offset-2 transition-colors hover:text-slate-700 hover:underline" href="https://beian.miit.gov.cn/" target="_blank" rel="noreferrer">
+            <a className="underline-offset-2 transition-colors hover:text-foreground hover:underline" href="https://beian.miit.gov.cn/" target="_blank" rel="noreferrer">
               {t.icpNotice}
             </a>
           </p>
           <p className="mt-0.5 flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5">
             <span>{t.licenseLine}</span>
             <span className="text-rose-500" aria-hidden="true">❤</span>
-            <a className="underline-offset-2 transition-colors hover:text-slate-700 hover:underline" href="https://github.com/rickyxu83/OMS-Platform" rel="noreferrer" target="_blank">
+            <a className="underline-offset-2 transition-colors hover:text-foreground hover:underline" href="https://github.com/rickyxu83/OMS-Platform" rel="noreferrer" target="_blank">
               github.com/rickyxu83/OMS-Platform
             </a>
           </p>

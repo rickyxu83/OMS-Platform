@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Toaster as Sonner, ToasterProps } from "sonner";
+import { useTheme } from "@/contexts/ThemeContext";
 
 const Toaster = ({ ...props }: ToasterProps) => {
+  const { resolvedAppearance } = useTheme();
   // 移动端顶中弹出，避免遮挡底部导航；桌面保持右下角
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches,
@@ -16,7 +18,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
 
   return (
     <Sonner
-      theme="light"
+      theme={resolvedAppearance}
       position={isMobile ? "top-center" : "bottom-right"}
       richColors
       closeButton

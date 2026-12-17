@@ -114,7 +114,7 @@ export function DateRangePicker({
                   ? "border-primary/35 bg-primary/[0.06] text-primary"
                   : "border-border bg-card text-muted-foreground hover:border-slate-300"
               }`
-            : "flex h-9 w-full items-center rounded-md border border-slate-300 bg-white shadow-sm transition-colors hover:border-slate-400 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20"
+            : "flex h-9 w-full items-center rounded-md border border-input bg-card dark:bg-input-background shadow-sm transition-colors hover:border-ring/60 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20"
         }
       >
         <button
@@ -143,7 +143,7 @@ export function DateRangePicker({
               onChange("", "");
               setOpen(false);
             }}
-            className="mr-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+            className="mr-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -155,11 +155,11 @@ export function DateRangePicker({
           data-date-picker-panel
           onMouseDown={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
-          className="pointer-events-auto fixed z-[100] flex max-h-[calc(100vh-16px)] supports-[height:100dvh]:max-h-[calc(100dvh-16px)] max-w-[calc(100vw-16px)] flex-col overflow-auto rounded-xl border border-slate-200 bg-white shadow-xl sm:flex-row sm:overflow-hidden"
+          className="pointer-events-auto fixed z-[100] flex max-h-[calc(100vh-16px)] supports-[height:100dvh]:max-h-[calc(100dvh-16px)] max-w-[calc(100vw-16px)] flex-col overflow-auto rounded-xl border border-border bg-popover text-popover-foreground shadow-xl sm:flex-row sm:overflow-hidden"
           style={panelPos ? { top: panelPos.top, left: panelPos.left } : undefined}
         >
           {/* 年份：窄屏顶部横向滚动条，桌面左侧纵列 */}
-          <div className="flex shrink-0 gap-1 overflow-x-auto border-b bg-slate-50 px-2 py-1.5 text-center text-xs sm:block sm:max-h-[320px] sm:w-[72px] sm:overflow-x-hidden sm:overflow-y-auto sm:border-r sm:border-b-0 sm:px-0 sm:py-2 sm:text-sm">
+          <div className="flex shrink-0 gap-1 overflow-x-auto border-b bg-muted/40 px-2 py-1.5 text-center text-xs sm:block sm:max-h-[320px] sm:w-[72px] sm:overflow-x-hidden sm:overflow-y-auto sm:border-r sm:border-b-0 sm:px-0 sm:py-2 sm:text-sm">
             {YEARS.map((y) => (
               <button
                 key={y}
@@ -168,7 +168,7 @@ export function DateRangePicker({
                 className={`shrink-0 rounded px-2 py-1 transition-colors sm:block sm:w-full sm:rounded-none sm:px-0 sm:py-1.5 ${
                   y === viewYear
                     ? "bg-primary font-semibold text-primary-foreground"
-                    : "text-slate-600 hover:bg-slate-100"
+                    : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
                 }`}
               >
                 {y}
@@ -186,7 +186,7 @@ export function DateRangePicker({
                   className={`rounded py-1 text-center text-xs transition-colors ${
                     i === viewMonthIdx
                       ? "bg-primary font-semibold text-primary-foreground"
-                      : "text-slate-600 hover:bg-slate-100"
+                      : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
                   }`}
                 >
                   {m}

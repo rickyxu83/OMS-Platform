@@ -71,6 +71,7 @@ function Letterhead({ orderNo, signed }: { orderNo?: string; signed?: boolean })
         <img
           src={logoSrc}
           alt="敦阳科技标识"
+          // theme-allow: 深色透明背景企业 Logo 徽章底板固定浅底
           className="h-11 w-11 rounded-xl border border-primary/15 bg-white object-contain p-1 shadow-sm"
         />
         <div className="min-w-0">
@@ -273,6 +274,7 @@ export function CustomerSignature() {
             <img
               src={logoSrc}
               alt="敦阳科技标识"
+              // theme-allow: 深色透明背景企业 Logo 徽章底板固定浅底
               className="h-14 w-14 rounded-2xl border border-primary/15 bg-white object-contain p-1.5 shadow-sm"
             />
             <div className="grid gap-1.5">

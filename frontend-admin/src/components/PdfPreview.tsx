@@ -69,6 +69,7 @@ function PdfPage({ document, pageNumber, containerWidth, zoom }: PdfPageProps) {
       <canvas
         ref={canvasRef}
         data-pdf-page={pageNumber}
+        // theme-allow: PDF 页面画布为真实白纸底面
         className="max-w-none rounded-sm bg-white shadow-sm"
         aria-label={`PDF 第 ${pageNumber} 页`}
       />
@@ -147,7 +148,7 @@ export function PdfPreview({ data, title = "PDF 附件预览", fileName }: PdfPr
   };
 
   return (
-    <div ref={containerRef} className="flex min-h-[360px] flex-col overflow-hidden rounded-lg border bg-slate-200" aria-label={title}>
+    <div ref={containerRef} className="flex min-h-[360px] flex-col overflow-hidden rounded-lg border bg-muted" aria-label={title}>
       <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b bg-background/95 px-3 py-2 shadow-sm backdrop-blur">
         <span className="text-xs text-muted-foreground">
           {document ? `${document.numPages} 页` : loading ? "正在解析 PDF…" : "PDF 预览"}

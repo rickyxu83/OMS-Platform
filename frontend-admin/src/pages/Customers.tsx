@@ -1914,7 +1914,7 @@ export function Customers() {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div title={customer.name || t.misc.unknown} className="truncate text-sm font-semibold text-slate-900">{customer.name || t.misc.unknown}</div>
+                        <div title={customer.name || t.misc.unknown} className="truncate text-sm font-semibold text-foreground">{customer.name || t.misc.unknown}</div>
                         <div className="mt-1 text-xs text-muted-foreground">{customer.code || `客户 #${customer.id}`}</div>
                       </div>
                       {selected ? <Check className="h-4 w-4 shrink-0 text-primary" /> : null}
@@ -1929,16 +1929,16 @@ export function Customers() {
               })}
             </div>
             {mergeTarget && mergeSource ? (
-              <div className="rounded-lg border bg-slate-50/80 p-4 text-sm">
+              <div className="rounded-lg border bg-muted/50 p-4 text-sm">
                 <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-center">
                   <div className="min-w-0">
                     <div className="text-xs text-muted-foreground">{t.dialog.mergeSourceCustomer}</div>
-                    <div title={mergeSource.name || t.misc.unknown} className="mt-1 truncate font-semibold text-slate-900">{mergeSource.name || t.misc.unknown}</div>
+                    <div title={mergeSource.name || t.misc.unknown} className="mt-1 truncate font-semibold text-foreground">{mergeSource.name || t.misc.unknown}</div>
                   </div>
                   <ArrowRightLeft className="hidden h-4 w-4 text-muted-foreground md:block" />
                   <div className="min-w-0">
                     <div className="text-xs text-muted-foreground">{t.dialog.mergeKeepCustomer}</div>
-                    <div title={mergeTarget.name || t.misc.unknown} className="mt-1 truncate font-semibold text-slate-900">{mergeTarget.name || t.misc.unknown}</div>
+                    <div title={mergeTarget.name || t.misc.unknown} className="mt-1 truncate font-semibold text-foreground">{mergeTarget.name || t.misc.unknown}</div>
                   </div>
                 </div>
               </div>
@@ -2429,13 +2429,13 @@ export function Customers() {
               ) : null}
 
               {showCandidates && candidates.length > 0 ? (
-                <div className="border rounded-lg bg-white shadow-sm max-h-[200px] overflow-y-auto">
+                <div className="border rounded-lg bg-popover shadow-sm max-h-[200px] overflow-y-auto">
                   {candidates.map((c) => (
                     <button
                       type="button"
                       key={`${c.source}-${c.id}`}
                       onClick={() => applyCandidate(c)}
-                      className="w-full text-left px-3 py-2 hover:bg-slate-50 border-b last:border-b-0 flex items-start gap-2"
+                      className="w-full text-left px-3 py-2 hover:bg-muted/50 border-b last:border-b-0 flex items-start gap-2"
                     >
                       <MapPin className="w-4 h-4 mt-0.5 shrink-0 text-primary" />
                       <div className="flex-1 min-w-0">
@@ -2462,10 +2462,10 @@ export function Customers() {
                 </div>
               ) : null}
               {form.latitude != null && form.longitude != null ? (
-                <div className="rounded-lg border bg-slate-50/50 p-3 flex items-start gap-3">
+                <div className="rounded-lg border bg-muted/40 p-3 flex items-start gap-3">
                   <Check className="w-4 h-4 mt-0.5 text-emerald-600 shrink-0" />
                   <div className="flex-1 min-w-0 text-xs space-y-1">
-                    <div className="font-medium text-slate-700">
+                    <div className="font-medium text-foreground/90">
                       {form.mapPoiName || t.dialog.selectedCoordinate}
                     </div>
                     <div className="text-muted-foreground">
@@ -2613,8 +2613,8 @@ export function Customers() {
             <div className="rounded-lg border border-red-100 bg-red-50 p-3 text-red-700">
               {canForceDeleteCustomer ? t.dialog.deleteWarning : t.dialog.deleteSafeWarning}
             </div>
-            <div className="rounded-lg border bg-slate-50 p-3 text-slate-700">
-              <div className="font-medium text-slate-900">{deleteTarget?.name || t.misc.unknown}</div>
+            <div className="rounded-lg border bg-muted/50 p-3 text-muted-foreground">
+              <div className="font-medium text-foreground">{deleteTarget?.name || t.misc.unknown}</div>
               {deletePreviewLoading ? (
                 <div className="mt-2 text-muted-foreground">
                   <span className="btn-loader mr-2" aria-hidden="true" />
@@ -2635,19 +2635,19 @@ export function Customers() {
                   <div className="mt-3 space-y-3">
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                       {summaryItems.map(([label, count]) => (
-                        <div key={label} className="rounded-md border bg-white px-3 py-2">
+                        <div key={label} className="rounded-md border bg-card px-3 py-2">
                           <div className="text-xs text-muted-foreground">{label}</div>
-                          <div className="text-base font-semibold text-slate-900">{count}</div>
+                          <div className="text-base font-semibold text-foreground">{count}</div>
                         </div>
                       ))}
                     </div>
                     {Number(counts.devices || 0) > 0 ? (
-                      <details className="rounded-md border bg-white">
+                      <details className="rounded-md border bg-card">
                         <summary className="cursor-pointer px-3 py-2 font-medium">{t.dialog.deleteImpactDevices}（{Number(counts.devices || 0)}）</summary>
                         <div className="space-y-2 px-3 pb-3">
                           {items.devices.map((device) => (
-                            <div key={`delete-device-${device.id}`} className="rounded-md bg-slate-50 px-3 py-2">
-                              <div className="font-medium text-slate-900">{customerDeviceLabel(device)}</div>
+                            <div key={`delete-device-${device.id}`} className="rounded-md bg-muted/50 px-3 py-2">
+                              <div className="font-medium text-foreground">{customerDeviceLabel(device)}</div>
                               <div className="text-xs text-muted-foreground">SN: {device.serialNo || t.misc.unknown}</div>
                             </div>
                           ))}
@@ -2656,12 +2656,12 @@ export function Customers() {
                       </details>
                     ) : null}
                     {Number(counts.serviceOrders || 0) > 0 ? (
-                      <details className="rounded-md border bg-white">
+                      <details className="rounded-md border bg-card">
                         <summary className="cursor-pointer px-3 py-2 font-medium">{t.dialog.deleteImpactOrders}（{Number(counts.serviceOrders || 0)}）</summary>
                         <div className="space-y-2 px-3 pb-3">
                           {items.serviceOrders.map((order) => (
-                            <div key={`delete-order-${order.id}`} className="rounded-md bg-slate-50 px-3 py-2">
-                              <div className="font-medium text-slate-900">{order.orderNo || `#${order.id}`}</div>
+                            <div key={`delete-order-${order.id}`} className="rounded-md bg-muted/50 px-3 py-2">
+                              <div className="font-medium text-foreground">{order.orderNo || `#${order.id}`}</div>
                               <div className="text-xs text-muted-foreground">{previewOrderMeta(order)}</div>
                             </div>
                           ))}
@@ -2670,12 +2670,12 @@ export function Customers() {
                       </details>
                     ) : null}
                     {Number(counts.inspectionSchedules || 0) > 0 ? (
-                      <details className="rounded-md border bg-white">
+                      <details className="rounded-md border bg-card">
                         <summary className="cursor-pointer px-3 py-2 font-medium">{t.dialog.deleteImpactSchedules}（{Number(counts.inspectionSchedules || 0)}）</summary>
                         <div className="space-y-2 px-3 pb-3">
                           {items.inspectionSchedules.map((schedule) => (
-                            <div key={`delete-schedule-${schedule.id}`} className="rounded-md bg-slate-50 px-3 py-2">
-                              <div className="font-medium text-slate-900">{schedule.name || `#${schedule.id}`}</div>
+                            <div key={`delete-schedule-${schedule.id}`} className="rounded-md bg-muted/50 px-3 py-2">
+                              <div className="font-medium text-foreground">{schedule.name || `#${schedule.id}`}</div>
                               <div className="text-xs text-muted-foreground">{previewScheduleMeta(schedule, { enabled: t.dialog.enabled, disabled: t.dialog.disabled })}</div>
                             </div>
                           ))}
@@ -2684,12 +2684,12 @@ export function Customers() {
                       </details>
                     ) : null}
                     {Number(counts.contacts || 0) > 0 ? (
-                      <details className="rounded-md border bg-white">
+                      <details className="rounded-md border bg-card">
                         <summary className="cursor-pointer px-3 py-2 font-medium">{t.dialog.deleteImpactContacts}（{Number(counts.contacts || 0)}）</summary>
                         <div className="space-y-2 px-3 pb-3">
                           {items.contacts.map((contact) => (
-                            <div key={`delete-contact-${contact.id}`} className="rounded-md bg-slate-50 px-3 py-2">
-                              <div className="font-medium text-slate-900">{contact.name || t.misc.unknown}</div>
+                            <div key={`delete-contact-${contact.id}`} className="rounded-md bg-muted/50 px-3 py-2">
+                              <div className="font-medium text-foreground">{contact.name || t.misc.unknown}</div>
                               <div className="text-xs text-muted-foreground">{contact.phone || t.misc.unknown}</div>
                               {contact.email ? <div className="text-xs text-muted-foreground">{contact.email}</div> : null}
                             </div>

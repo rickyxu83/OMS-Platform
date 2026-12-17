@@ -19,11 +19,11 @@ export const STATUS_LABELS: Record<string, string> = {
 }
 
 const STATUS_CLASSES: Record<string, string> = {
-  draft: 'border-slate-200 bg-slate-100 text-slate-700',
+  draft: 'border-border bg-muted text-muted-foreground',
   in_review: 'border-amber-200 bg-amber-100 text-amber-800',
   approved: 'border-emerald-200 bg-emerald-100 text-emerald-800',
   rejected: 'border-red-200 bg-red-100 text-red-800',
-  voided: 'border-zinc-200 bg-zinc-200 text-zinc-600',
+  voided: 'border-border bg-muted text-muted-foreground',
 }
 
 export function statusLabel(status?: string | null) {

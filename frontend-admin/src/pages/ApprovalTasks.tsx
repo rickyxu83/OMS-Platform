@@ -190,7 +190,7 @@ function TaskStatusHover({ task }: { task: ApprovalTask }) {
           直接渲染在行内会整体错位（踩过的坑） */}
       {hover && pos ? createPortal(
         <div
-          className="pointer-events-none fixed z-[100] min-w-[190px] max-w-[min(260px,calc(100vw-16px))] rounded-lg border border-slate-200 bg-white p-2.5 text-left text-xs shadow-lg"
+          className="pointer-events-none fixed z-[100] min-w-[190px] max-w-[min(260px,calc(100vw-16px))] rounded-lg border border-border bg-popover text-popover-foreground p-2.5 text-left text-xs shadow-lg"
           style={{ top: pos.top, left: pos.left, transform: pos.flipped ? 'translateY(-100%)' : undefined }}
         >
           {segs.map((seg) => (
@@ -207,7 +207,7 @@ function TaskStatusHover({ task }: { task: ApprovalTask }) {
                   const isCurrent = idx === currentIdx
                   return (
                     <div key={`${step.seq}-${step.stepKey}`} className={`flex items-center gap-1.5 py-0.5 ${isCurrent ? 'text-foreground' : 'text-muted-foreground'}`}>
-                      <span className={`inline-flex h-4 w-4 items-center justify-center rounded-full ${step.action === 'approve' ? 'bg-emerald-100 text-emerald-700' : step.action === 'reject' ? 'bg-rose-100 text-rose-600' : isCurrent ? 'bg-teal-100 text-teal-700' : 'bg-slate-100 text-slate-400'}`}>
+                      <span className={`inline-flex h-4 w-4 items-center justify-center rounded-full ${step.action === 'approve' ? 'bg-success-soft text-success-text' : step.action === 'reject' ? 'bg-destructive-soft text-destructive-text' : isCurrent ? 'bg-info-soft text-info-text' : 'bg-muted text-muted-foreground'}`}>
                         {step.action === 'approve' ? <CircleCheck className="h-2.5 w-2.5" /> : step.action === 'reject' ? <CircleX className="h-2.5 w-2.5" /> : <Hourglass className="h-2.5 w-2.5" />}
                       </span>
                       <span className={`flex-1 truncate ${isCurrent ? 'font-medium' : ''}`}>

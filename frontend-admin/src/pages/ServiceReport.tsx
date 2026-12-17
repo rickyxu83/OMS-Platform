@@ -229,11 +229,11 @@ function ServiceTimeHoverCard({ departureAt, arriveAt, leaveAt, returnAt }: {
     { key: "departure", label: "出发", at: departureAt, dot: "bg-sky-100 text-sky-700" },
     { key: "arrive", label: "到达", at: arriveAt, dot: "bg-emerald-100 text-emerald-700" },
     { key: "leave", label: "完成", at: leaveAt, dot: "bg-amber-100 text-amber-700" },
-    { key: "return", label: "返回", at: returnAt, dot: "bg-slate-200 text-slate-600" },
+    { key: "return", label: "返回", at: returnAt, dot: "bg-muted text-muted-foreground" },
   ] as const).filter((seg) => seg.at);
   if (!segments.length) return null;
   return (
-    <div className="pointer-events-none absolute left-0 top-full z-50 mt-1 hidden min-w-[190px] rounded-lg border border-slate-200 bg-white p-2.5 text-xs shadow-lg group-hover:block dark:border-slate-700 dark:bg-slate-900">
+    <div className="pointer-events-none absolute left-0 top-full z-50 mt-1 hidden min-w-[190px] rounded-lg border border-border bg-popover text-popover-foreground p-2.5 text-xs shadow-lg group-hover:block">
       {segments.map((seg, i, arr) => (
         <div key={seg.key}>
           <div className="flex items-center gap-1.5 text-muted-foreground">
@@ -3483,6 +3483,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
                   {attachmentPreviewError}
                 </div>
               ) : attachmentPreviewUrl && attachmentPreviewFile && attachmentPreviewKind(attachmentPreviewFile) === "image" ? (
+                // theme-allow: 附件图片预览深色灯箱
                 <div className="relative flex min-h-[360px] items-center justify-center rounded-lg bg-slate-950 p-3">
                   {attachmentPreviewFiles.length > 1 ? <Button variant="outline" size="icon" className="absolute left-4 top-1/2 z-10 -translate-y-1/2 rounded-full bg-background/90" onClick={() => switchAttachmentPreview(-1)} aria-label="上一张图片"><ChevronLeft className="h-4 w-4" /></Button> : null}
                   <img src={attachmentPreviewUrl} alt={attachmentPreviewFile?.originalName || "附件"} className="max-h-[68dvh] max-w-full object-contain" />
@@ -3502,6 +3503,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
               ) : attachmentPreviewText && attachmentPreviewFile && attachmentPreviewKind(attachmentPreviewFile) === "markdown" ? (
                 <MarkdownPreviewContent text={attachmentPreviewText} />
               ) : attachmentPreviewText ? (
+                // theme-allow: 文本/日志预览深色终端底
                 <pre className="min-h-[360px] whitespace-pre-wrap rounded-lg bg-slate-950 p-4 text-left text-xs leading-6 text-slate-200">
                   {attachmentPreviewText}
                 </pre>

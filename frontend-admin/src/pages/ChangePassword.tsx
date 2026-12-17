@@ -103,8 +103,8 @@ export function ChangePassword() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f9fafb] px-4 py-10">
-      <div className="mx-auto max-w-md rounded-xl border bg-white p-6 shadow-sm">
+    <div className="min-h-screen bg-background px-4 py-10">
+      <div className="mx-auto max-w-md rounded-xl border bg-card p-6 shadow-sm">
         <div className="mb-6 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
             <LockKeyhole className="h-5 w-5" />
@@ -122,7 +122,7 @@ export function ChangePassword() {
           <div className="space-y-2">
             <Label htmlFor="new-password">新密码</Label>
             <PasswordInput id="new-password" value={newPassword} onChange={setNewPassword} autoComplete="new-password" describedBy="password-policy" />
-            <div id="password-policy" className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+            <div id="password-policy" className="rounded-lg border border-border bg-muted/50 p-3 text-xs text-muted-foreground">
               <p className="mb-2 font-medium text-slate-700">密码要求</p>
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                 {passwordRuleState.map((rule) => (

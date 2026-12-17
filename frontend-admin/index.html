@@ -8,11 +8,31 @@
     <link rel="apple-touch-icon" sizes="180x180" href="%BASE_URL%apple-touch-icon.png" />
     <title>OMS Platform 运维智管</title>
     <meta name="description" content="OMS Platform 运维智管统一登录入口与管理工作台" />
+    <script>
+      (function () {
+        try {
+          var light = localStorage.getItem("oms-platform-admin-light-theme");
+          var mode = localStorage.getItem("oms-platform-admin-appearance");
+          var sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var isDark = mode === "dark" || (mode !== "light" && sysDark);
+          var root = document.documentElement;
+          root.classList.toggle("dark", isDark);
+          root.style.colorScheme = isDark ? "dark" : "light";
+          if (light === "cool") root.setAttribute("data-theme", "cool");
+          else root.removeAttribute("data-theme");
+        } catch (e) {}
+      })();
+    </script>
     <style>
+      html.dark,
+      html.dark body,
+      html.dark #root {
+        background: #14131c;
+      }
       @media (hover: none), (pointer: coarse) {
-        html,
-        body,
-        #root {
+        html:not(.dark),
+        html:not(.dark) body,
+        html:not(.dark) #root {
           min-height: 100%;
           background: #f7f1ea;
         }

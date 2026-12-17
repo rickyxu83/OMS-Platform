@@ -1436,7 +1436,7 @@ export function Dashboard() {
                     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 sm:gap-2">
                       {isNew ? <span className="shrink-0 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">NEW</span> : null}
                       <span
-                        className={`max-w-[170px] truncate rounded px-1.5 py-0.5 text-[10px] font-medium sm:max-w-none ${item.customerLevel === 'vip' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}`}
+                        className={`max-w-[170px] truncate rounded px-1.5 py-0.5 text-[10px] font-medium sm:max-w-none ${item.customerLevel === 'vip' ? 'bg-warning-soft text-warning-text' : 'bg-muted text-muted-foreground'}`}
                         title={item.customerNames || item.customerName}
                       >
                         {item.customerNames || item.customerName}

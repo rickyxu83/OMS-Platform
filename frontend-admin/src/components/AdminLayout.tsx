@@ -23,6 +23,10 @@ import {
   TriangleAlert,
   Sparkles,
   Menu,
+  Check,
+  Monitor,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Textarea } from "./ui/textarea";
@@ -43,6 +47,7 @@ import {
 import { toast } from "sonner";
 import { ADMIN_WORKSPACE_LABEL, ADMIN_WORKSPACE_LABEL_HANT, APP_VERSION, goToWorkspace } from "@/config/app";
 import { useAuth } from "@/contexts/AuthContext";
+import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage, type AppLang } from "@/contexts/LanguageContext";
 import { MarkdownContent } from "@/lib/markdown";
 import { api } from "@/services/api";
@@ -361,6 +366,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const navigationType = useNavigationType();
   const { user, logout, hasPermission } = useAuth();
   const { lang, setLang } = useLanguage();
+  const { appearance, setAppearance } = useTheme();
   const contentRef = useRef<HTMLElement | null>(null);
   const previousLocationKeyRef = useRef(location.key);
   const scrollPositionsRef = useRef(new Map<string, number>());
@@ -721,8 +727,8 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                           onClick={() => navigateTo(item.path)}
                           className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition-all duration-200 group ${
                             isActive
-                              ? "bg-primary/10 text-primary shadow-sm ring-1 ring-primary/20"
-                              : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                              ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm ring-1 ring-primary/20"
+                              : "text-sidebar-foreground/75 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
                           }`}
                         >
                           <div className="flex items-center gap-3">
@@ -788,19 +794,68 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={handleLangToggle}
-                className="h-8 gap-2 px-2 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                aria-label={`切换语言，当前${strings.common.langShort}`}
-              >
-                <Languages className="h-4 w-4" />
-                <span className="text-xs font-medium">{strings.common.langShort}</span>
-              </Button>
-              <span className="font-mono text-xs text-muted-foreground" title={strings.brand.version}>{appVersion}</span>
+            <div className="mt-2 flex items-center justify-between gap-1.5">
+              <div className="flex min-w-0 items-center gap-0.5">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleLangToggle}
+                  className="h-8 gap-1.5 px-2 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                  aria-label={`切换语言，当前${strings.common.langShort}`}
+                >
+                  <Languages className="h-3.5 w-3.5 shrink-0" />
+                  <span className="text-xs font-medium">{strings.common.langShort}</span>
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      data-testid="sidebar-appearance-trigger"
+                      className="h-8 gap-1.5 px-2 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                      aria-label={`切换外观，当前${appearance === "dark" ? "深色" : appearance === "light" ? "浅色" : "跟随系统"}`}
+                      title="切换外观（跟随系统 / 浅色 / 深色）"
+                    >
+                      {appearance === "dark" ? (
+                        <Moon className="h-3.5 w-3.5 shrink-0" />
+                      ) : appearance === "light" ? (
+                        <Sun className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <Monitor className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span className="text-xs font-medium">
+                        {appearance === "dark" ? "深色" : appearance === "light" ? "浅色" : "自动"}
+                      </span>
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-40">
+                    <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">外观模式</DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    {(
+                      [
+                        { key: "system", label: "跟随系统", Icon: Monitor },
+                        { key: "light", label: "浅色", Icon: Sun },
+                        { key: "dark", label: "深色", Icon: Moon },
+                      ] as const
+                    ).map(({ key, label, Icon }) => (
+                      <DropdownMenuItem
+                        key={key}
+                        onSelect={() => setAppearance(key)}
+                        className="justify-between"
+                      >
+                        <span className="flex items-center gap-2">
+                          <Icon className="h-3.5 w-3.5" />
+                          <span>{label}</span>
+                        </span>
+                        {appearance === key ? <Check className="h-3.5 w-3.5 text-primary" /> : null}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+              <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground" title={strings.brand.version}>{appVersion}</span>
             </div>
           </div>
         </div>
@@ -830,7 +885,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       ) : null}
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0 bg-[#f9fafb] relative overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 bg-background relative overflow-hidden">
         {/* Decorative Background Elements */}
         <div className="absolute top-[-10%] right-[-10%] w-[40%] h-[40%] bg-primary/5 rounded-full blur-[120px] pointer-events-none" />
         <div className="absolute bottom-[-10%] left-[-10%] w-[30%] h-[30%] bg-blue-500/5 rounded-full blur-[100px] pointer-events-none" />
@@ -935,7 +990,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
               <span>{currentAnnouncement?.title || "公告"}</span>
             </DialogTitle>
           </DialogHeader>
-          <div className="max-h-[56vh] overflow-y-auto rounded-lg border bg-slate-50/70 p-4">
+          <div className="max-h-[56vh] overflow-y-auto rounded-lg border bg-muted/40 p-4">
             <MarkdownContent content={currentAnnouncement?.contentMarkdown || ""} />
           </div>
           <div className="flex justify-end gap-2">

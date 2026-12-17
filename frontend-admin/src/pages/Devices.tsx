@@ -3114,7 +3114,7 @@ export function Devices() {
           {modelCompareResult ? (
             <div className="space-y-4 py-2">
               <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                <div className="rounded-md border bg-slate-50 px-3 py-2">
+                <div className="rounded-md border bg-muted/50 px-3 py-2">
                   <div className="text-xs text-muted-foreground">已比对</div>
                   <div className="mt-1 text-xl font-semibold">{modelCompareResult.scanned}</div>
                 </div>
@@ -3270,12 +3270,12 @@ export function Devices() {
 
                 <div className="grid grid-cols-2 gap-2 md:grid-cols-7">
                   {[
-                    ["总行数", maintenanceImportPreview.summary.total, "bg-slate-50 text-slate-800"],
+                    ["总行数", maintenanceImportPreview.summary.total, "bg-muted/50 text-foreground"],
                     ["可更新", maintenanceImportPreview.summary.updatable, "bg-emerald-50 text-emerald-800"],
                     ["无变化", maintenanceImportPreview.summary.unchanged, "bg-sky-50 text-sky-800"],
                     ["未找到", maintenanceImportPreview.summary.notFound, "bg-amber-50 text-amber-800"],
                     ["类型冲突", maintenanceImportPreview.summary.conflicts, "bg-violet-50 text-violet-800"],
-                    ["已忽略", maintenanceImportPreview.summary.ignored, "bg-slate-50 text-slate-700"],
+                    ["已忽略", maintenanceImportPreview.summary.ignored, "bg-muted/50 text-muted-foreground"],
                     ["数据异常", maintenanceImportPreview.summary.invalid, "bg-red-50 text-red-800"],
                   ].map(([label, value, color]) => (
                     <div key={String(label)} className={`rounded-md border px-3 py-2 ${color}`}>
@@ -3328,7 +3328,7 @@ export function Devices() {
                   </div>
                 </div>
 
-                <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-700">
+                <div className="rounded-md border border-border bg-muted/50 px-3 py-2 text-xs leading-5 text-muted-foreground">
                   同一 SN 存在多个服务期时，自动采用截止日期最晚的记录；截止日期相同则采用开始日期较晚的记录。确认后仅更新已勾选的“可更新”设备，并将其标记为原厂维保；我方维保、无维保、较早服务期、异常行及未勾选设备不会被覆盖。
                 </div>
               </>
@@ -3386,7 +3386,7 @@ export function Devices() {
             </div>
           ) : null}
           <div className="space-y-4 py-2">
-            <div className="rounded-md border bg-slate-50/70 p-3 text-sm leading-6 text-muted-foreground">
+            <div className="rounded-md border bg-muted/40 p-3 text-sm leading-6 text-muted-foreground">
               只需先填写客户名称、设备型号和 SN 即可导入；其他资料可留空，导入后可在系统中批量补齐或修改。
               客户名称建议填写系统内标准名称；系统会识别简称、设备说明和已确认的历史主体合并关系。
               系统建议会默认选中，客户不存在或未确认的行会跳过。SN 已存在时会补充维保日期等空字段，但不会覆盖已有资料；所属客户不同则拒绝更新。
@@ -3454,7 +3454,7 @@ export function Devices() {
                                   [item.inputCustomerName]: customerId,
                                 }))}
                               >
-                                <SelectTrigger size="sm" className="bg-white text-xs">
+                                <SelectTrigger size="sm" className="bg-card text-xs">
                                   <SelectValue placeholder="选择相似的系统客户" />
                                 </SelectTrigger>
                                 <SelectContent className="max-h-56 w-[min(360px,calc(100vw-32px))]">
@@ -3495,7 +3495,7 @@ export function Devices() {
                                   [item.inputCustomerName]: customerId,
                                 }))}
                               >
-                                <SelectTrigger size="sm" className="bg-white text-xs">
+                                <SelectTrigger size="sm" className="bg-card text-xs">
                                   <SelectValue placeholder="确认系统客户" />
                                 </SelectTrigger>
                                 <SelectContent className="max-h-56 w-[min(360px,calc(100vw-32px))]">
@@ -3548,7 +3548,7 @@ export function Devices() {
                         <div className="text-xs text-sky-700">补充更新</div>
                         <div className="mt-1 text-xl font-semibold text-sky-800">{importResult.updated}</div>
                       </div>
-                      <div className="rounded-md border bg-slate-50 px-3 py-2">
+                      <div className="rounded-md border bg-muted/50 px-3 py-2">
                         <div className="text-xs text-slate-600">无需更新</div>
                         <div className="mt-1 text-xl font-semibold text-slate-800">{importResult.unchanged}</div>
                       </div>

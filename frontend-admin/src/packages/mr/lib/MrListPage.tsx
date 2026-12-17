@@ -35,11 +35,11 @@ const STATUS_LABELS: Record<string, string> = {
 }
 
 const STATUS_CLASSES: Record<MrStatus, string> = {
-  draft: 'bg-slate-100 text-slate-700',
+  draft: 'bg-muted text-muted-foreground',
   in_review: 'bg-amber-100 text-amber-800',
   approved: 'bg-emerald-100 text-emerald-800',
   rejected: 'bg-red-100 text-red-800',
-  voided: 'bg-zinc-200 text-zinc-600',
+  voided: 'bg-muted text-muted-foreground',
 }
 
 // —— 工单处理风格扩散：状态/采购 徽章 → 图标+文字 ——
@@ -100,7 +100,7 @@ function StatusHoverButton({ orderStatus, order, stepLabel: _stepLabel, assignee
       </button>
       {hover && pos && segs.length ? createPortal(
         <div
-          className="pointer-events-none fixed z-[100] min-w-[190px] max-w-[260px] rounded-lg border border-slate-200 bg-white p-2.5 text-xs shadow-lg"
+          className="pointer-events-none fixed z-[100] min-w-[190px] max-w-[260px] rounded-lg border border-border bg-popover text-popover-foreground p-2.5 text-xs shadow-lg"
           style={{ top: pos.top, left: pos.left, transform: pos.flipped ? 'translateY(-100%)' : undefined }}
         >
           {segs.map((seg) => (
@@ -118,7 +118,7 @@ function StatusHoverButton({ orderStatus, order, stepLabel: _stepLabel, assignee
                   const isWaiting = idx > currentIdx && currentIdx >= 0
                   return (
                     <div key={`${step.seq}-${step.stepKey}`} className={`flex items-center gap-1.5 py-0.5 ${isCurrent ? 'text-foreground' : 'text-muted-foreground'}`}>
-                      <span className={`inline-flex h-4 w-4 items-center justify-center rounded-full ${step.action === 'approve' ? 'bg-emerald-100 text-emerald-700' : step.action === 'reject' ? 'bg-rose-100 text-rose-600' : isCurrent ? 'bg-teal-100 text-teal-700' : 'bg-slate-100 text-slate-400'}`}>
+                      <span className={`inline-flex h-4 w-4 items-center justify-center rounded-full ${step.action === 'approve' ? 'bg-success-soft text-success-text' : step.action === 'reject' ? 'bg-destructive-soft text-destructive-text' : isCurrent ? 'bg-info-soft text-info-text' : 'bg-muted text-muted-foreground'}`}>
                         {step.action === 'approve' ? <CircleCheck className="h-2.5 w-2.5" /> : step.action === 'reject' ? <CircleX className="h-2.5 w-2.5" /> : <Hourglass className="h-2.5 w-2.5" />}
                       </span>
                       <span className={`flex-1 truncate ${isCurrent ? 'font-medium' : ''}`}>{step.stepLabel}{step.approverName ? ` · ${step.approverName}` : ''}{isCurrent ? '（签核中）' : isWaiting ? '' : ''}</span>
@@ -163,7 +163,7 @@ function VoidStatusHoverButton({ order, onFilter }: { order: { voidRequestedAt?:
       </button>
       {hover && pos && (order.voidRequestedAt || steps.length) ? createPortal(
         <div
-          className="pointer-events-none fixed z-[100] min-w-[190px] max-w-[260px] rounded-lg border border-slate-200 bg-white p-2.5 text-xs shadow-lg"
+          className="pointer-events-none fixed z-[100] min-w-[190px] max-w-[260px] rounded-lg border border-border bg-popover text-popover-foreground p-2.5 text-xs shadow-lg"
           style={{ top: pos.top, left: pos.left, transform: pos.flipped ? 'translateY(-100%)' : undefined }}
         >
           {order.voidRequestedAt ? (
@@ -181,7 +181,7 @@ function VoidStatusHoverButton({ order, onFilter }: { order: { voidRequestedAt?:
                   const isCurrent = idx === currentIdx
                   return (
                     <div key={`${step.stage}-${idx}`} className={`flex items-center gap-1.5 py-0.5 ${isCurrent ? 'text-foreground' : 'text-muted-foreground'}`}>
-                      <span className={`inline-flex h-4 w-4 items-center justify-center rounded-full ${step.action === 'approve' ? 'bg-emerald-100 text-emerald-700' : step.action === 'reject' ? 'bg-rose-100 text-rose-600' : isCurrent ? 'bg-teal-100 text-teal-700' : 'bg-slate-100 text-slate-400'}`}>
+                      <span className={`inline-flex h-4 w-4 items-center justify-center rounded-full ${step.action === 'approve' ? 'bg-success-soft text-success-text' : step.action === 'reject' ? 'bg-destructive-soft text-destructive-text' : isCurrent ? 'bg-info-soft text-info-text' : 'bg-muted text-muted-foreground'}`}>
                         {step.action === 'approve' ? <CircleCheck className="h-2.5 w-2.5" /> : step.action === 'reject' ? <CircleX className="h-2.5 w-2.5" /> : <Hourglass className="h-2.5 w-2.5" />}
                       </span>
                       <span className={`flex-1 truncate ${isCurrent ? 'font-medium' : ''}`}>{step.stageLabel}{step.approverName ? ` · ${step.approverName}` : ''}{isCurrent ? '（审批中）' : ''}</span>
@@ -209,7 +209,7 @@ const PURCHASE_LABELS: Record<string, string> = {
 const PURCHASE_CLASSES: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-800',
   done: 'bg-emerald-100 text-emerald-800',
-  skipped: 'bg-zinc-100 text-zinc-500',
+  skipped: 'bg-muted text-muted-foreground',
   waiting_contract: 'bg-orange-100 text-orange-800',
 }
 
