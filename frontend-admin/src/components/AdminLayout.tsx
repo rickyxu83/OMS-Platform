@@ -25,7 +25,6 @@ import {
   Menu,
   Check,
   X,
-  ChevronDown,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Textarea } from "./ui/textarea";
@@ -428,7 +427,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const [announcementOpen, setAnnouncementOpen] = useState(false);
   const [announcementSubmitting, setAnnouncementSubmitting] = useState(false);
   const [mobileNavVisible, setMobileNavVisible] = useState(true);
-  const [mobileStylePickerOpen, setMobileStylePickerOpen] = useState(false);
+  const [mobileFooterPanel, setMobileFooterPanel] = useState<"style" | "user" | null>(null);
   const [mySettingsOpen, setMySettingsOpen] = useState(false);
   const drawerTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [pendingDeviceCode, setPendingDeviceCode] = useState("");
@@ -442,10 +441,10 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   } as CSSProperties;
   const lastMobileScrollTopRef = useRef(0);
 
-  // 移动端抽屉打开时支持 Esc 关闭；收起抽屉时同步折叠内联配色面板
+  // 移动端抽屉打开时支持 Esc 关闭；收起抽屉时同步折叠底部内联面板
   useEffect(() => {
     if (!sidebarOpen) {
-      setMobileStylePickerOpen(false);
+      setMobileFooterPanel(null);
       return;
     }
     if (isDesktop) return;
@@ -738,31 +737,49 @@ export function AdminLayout({ children }: AdminLayoutProps) {
               animation: none;
             }
           }
-          /* 矮视口（横屏 height<600px）：底部三区压缩成一行紧凑，菜单区保底高度可滚动 */
+          /* 矮视口（横屏 height<600px）：底部一行 flex 三等分、gap 8px、每按钮 h-10 同高、min-w-0 截断；版本号隐藏；内联面板占第二行 */
           @media (max-height: 600px) {
             .oms-mobile-footer {
+              display: flex !important;
+              flex-wrap: wrap !important;
+              align-items: center !important;
+              gap: 8px !important;
               padding-top: 4px !important;
             }
-            .oms-mobile-footer-row {
-              display: flex !important;
-              gap: 4px !important;
+            .oms-mobile-footer > *,
+            .oms-mobile-footer-row > * {
+              margin: 0 !important;
             }
-            .oms-mobile-footer-row > button {
+            .oms-mobile-footer-row {
+              display: contents !important;
+            }
+            .oms-mobile-footer-row > button,
+            .oms-mobile-footer .oms-mobile-drawer-card {
+              order: 2 !important;
               flex: 1 1 0 !important;
-              min-height: 36px !important;
-              padding-left: 8px !important;
-              padding-right: 8px !important;
+              min-width: 0 !important;
+              width: 0 !important;
+              height: 40px !important;
+              min-height: 40px !important;
+              padding: 0 8px !important;
               font-size: 12px !important;
+              overflow: hidden !important;
             }
             .oms-mobile-footer-label {
               display: none !important;
             }
-            .oms-mobile-footer .oms-mobile-drawer-card {
-              min-height: 40px !important;
-              padding-top: 4px !important;
-              padding-bottom: 4px !important;
+            .oms-mobile-lang-btn {
+              justify-content: center !important;
+            }
+            .oms-mobile-footer-sub {
+              display: none !important;
+            }
+            .oms-mobile-footer-version {
+              display: none !important;
             }
             .oms-mobile-footer .oms-mobile-drawer-panel {
+              order: 1 !important;
+              flex: 1 0 100% !important;
               max-height: 40vh;
               overflow-y: auto;
             }
@@ -1105,126 +1122,137 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             ) : null}
           </div>
 
-          {/* 移动端底部（<1024px 专用：210px 窄抽屉上下双行布局，44px 触控目标 + 紧凑色板 + 安全区） */}
+          {/* 移动端底部（<1024px 专用：三个按钮统一 44px 高 / rounded-xl / px-2.5 py-1.5，全部向上弹菜单；横屏合并一行） */}
           <div className="oms-mobile-footer shrink-0 space-y-1.5 border-t border-sidebar-border/80 px-2 pt-2 pb-[max(0.7rem,env(safe-area-inset-bottom,0px))] lg:hidden">
-            {/* 语言 + 页面风格 上下两行全宽 44px 按钮（210px 窄宽舒展不拥挤）；矮视口（横屏）下压缩成一行紧凑 */}
+            {/* 语言 + 页面风格：语言点击直接切换简繁（无菜单）；风格面板紧贴风格按钮上方展开 */}
             <div className="oms-mobile-footer-row space-y-1.5">
               <button
                 type="button"
+                data-testid="mobile-sidebar-lang-trigger"
                 onClick={handleLangToggle}
-                className="oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 text-[12.5px] font-medium transition-colors active:scale-[0.98]"
+                className="oms-mobile-lang-btn oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12.5px] font-medium transition-colors active:scale-[0.98]"
                 aria-label={`切换语言，当前${strings.common.langShort}`}
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <Languages className="h-4 w-4 shrink-0 opacity-80" />
                   <span className="oms-mobile-footer-label truncate">语言</span>
                 </span>
-                <span className="shrink-0 text-[12px] opacity-80">{strings.common.langShort}</span>
+                <span className="oms-mobile-footer-label shrink-0 text-[12px] opacity-80">{strings.common.langShort}</span>
               </button>
+              {mobileFooterPanel === "style" ? (
+                <div data-testid="mobile-page-effect-grid" className="oms-mobile-drawer-panel grid grid-cols-2 gap-1 rounded-xl p-1.5">
+                  {PAGE_EFFECT_OPTIONS.map(({ key, shortLabel }) => {
+                    const selected = pageEffect === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        data-testid={`mobile-page-effect-option-${key}`}
+                        data-selected={selected ? "true" : "false"}
+                        onClick={() => setPageEffect(key)}
+                        className="oms-mobile-swatch-btn flex min-h-[44px] min-w-0 items-center justify-between gap-1 rounded-lg px-1.5 text-left text-[11.5px] font-medium transition-colors active:scale-[0.98]"
+                      >
+                        <span className="flex min-w-0 items-center gap-1">
+                          <span className={`oms-swatch-dot oms-swatch-dot--${key}`} aria-hidden="true" />
+                          <span className="truncate">{key === "baseline" ? "纯白" : shortLabel}</span>
+                        </span>
+                        {selected ? <Check className="h-3 w-3 shrink-0" /> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
               <button
                 type="button"
                 data-testid="mobile-sidebar-page-effect-trigger"
-                data-expanded={mobileStylePickerOpen ? "true" : "false"}
-                aria-expanded={mobileStylePickerOpen}
-                onClick={() => setMobileStylePickerOpen((open) => !open)}
-                className="oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 text-[12.5px] font-medium transition-colors active:scale-[0.98]"
+                data-expanded={mobileFooterPanel === "style" ? "true" : "false"}
+                aria-expanded={mobileFooterPanel === "style"}
+                onClick={() => setMobileFooterPanel((p) => (p === "style" ? null : "style"))}
+                className="oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12.5px] font-medium transition-colors active:scale-[0.98]"
                 aria-label={`切换页面风格，当前${currentPageEffectOption.label}`}
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <span className={`oms-swatch-dot oms-swatch-dot--${pageEffect}`} aria-hidden="true" />
                   <span className="oms-mobile-footer-label truncate">风格 · {currentPageEffectOption.shortLabel}</span>
                 </span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-200 ${mobileStylePickerOpen ? "rotate-180" : ""}`}
-                />
+                <ChevronUp className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-200 ${mobileFooterPanel === "style" ? "rotate-180" : ""}`} />
               </button>
             </div>
 
-            {/* 内联 6 套页面风格色板选择器（210px 窄宽 2 列紧凑无截断） */}
-            {mobileStylePickerOpen ? (
-              <div
-                data-testid="mobile-page-effect-grid"
-                className="oms-mobile-drawer-panel grid grid-cols-2 gap-1 rounded-xl p-1.5"
-              >
-                {PAGE_EFFECT_OPTIONS.map(({ key, shortLabel }) => {
-                  const selected = pageEffect === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      data-testid={`mobile-page-effect-option-${key}`}
-                      data-selected={selected ? "true" : "false"}
-                      onClick={() => setPageEffect(key)}
-                      className="oms-mobile-swatch-btn flex min-h-[44px] min-w-0 items-center justify-between gap-1 rounded-lg px-1.5 text-left text-[11.5px] font-medium transition-colors active:scale-[0.98]"
-                    >
-                      <span className="flex min-w-0 items-center gap-1">
-                        <span className={`oms-swatch-dot oms-swatch-dot--${key}`} aria-hidden="true" />
-                        <span className="truncate">{key === "baseline" ? "纯白" : shortLabel}</span>
-                      </span>
-                      {selected ? <Check className="h-3 w-3 shrink-0" /> : null}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-
-            {/* 移动端用户卡片（≥48px 触控高度，210px 紧凑不挤变形） */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
+            {/* 用户面板紧贴用户按钮上方展开 */}
+            {mobileFooterPanel === "user" ? (
+              <div data-testid="mobile-user-panel" className="oms-mobile-drawer-panel space-y-1 rounded-xl p-1.5">
                 <button
                   type="button"
-                  title={`${currentDisplayName}${currentRoleLabel ? ` · ${currentRoleLabel}` : ""}`}
-                  className="oms-mobile-drawer-card flex min-h-[48px] w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left transition-colors active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-                  aria-label="打开我的账号菜单"
-                >
-                  <span className="relative shrink-0">
-                    <UserAvatar user={currentUser} className="h-[30px] w-[30px] shrink-0" textClassName="text-[11px]" />
-                    <span className="oms-online-dot" aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div title={currentDisplayName} className="truncate text-[13px] font-semibold leading-tight text-sidebar-foreground">
-                      {currentDisplayName}
-                    </div>
-                    <div title={currentRoleLabel} className="mt-0.5 truncate text-[10.5px] leading-snug text-muted-foreground">
-                      {currentRoleLabel || strings.common.systemName}
-                    </div>
-                  </div>
-                  <ChevronUp className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="center" sideOffset={8} className="w-48">
-                <DropdownMenuLabel>
-                  <div className="min-w-0">
-                    <div title={currentDisplayName} className="truncate">{currentDisplayName}</div>
-                    <div title={currentRoleLabel} className="truncate text-xs font-normal text-muted-foreground">{currentRoleLabel}</div>
-                  </div>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="min-h-[44px]"
-                  onSelect={() => {
+                  data-testid="mobile-user-option-settings"
+                  onClick={() => {
+                    setMobileFooterPanel(null);
                     setSidebarOpen(false);
                     setMySettingsOpen(true);
                   }}
+                  className="oms-mobile-swatch-btn flex min-h-[44px] w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-[12px] font-medium transition-colors active:scale-[0.98]"
                 >
-                  <Settings className="h-4 w-4" />
-                  我的设置
-                </DropdownMenuItem>
+                  <Settings className="h-4 w-4 shrink-0 opacity-80" />
+                  <span className="truncate">我的设置</span>
+                </button>
                 {canSwitchEngineer ? (
-                  <DropdownMenuItem className="min-h-[44px]" onSelect={() => goToWorkspace("engineer")}>
-                    <ClipboardPenLine className="h-4 w-4" />
-                    工单填写
-                  </DropdownMenuItem>
+                  <button
+                    type="button"
+                    data-testid="mobile-user-option-engineer"
+                    onClick={() => {
+                      setMobileFooterPanel(null);
+                      goToWorkspace("engineer");
+                    }}
+                    className="oms-mobile-swatch-btn flex min-h-[44px] w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-[12px] font-medium transition-colors active:scale-[0.98]"
+                  >
+                    <ClipboardPenLine className="h-4 w-4 shrink-0 opacity-80" />
+                    <span className="truncate">工单填写</span>
+                  </button>
                 ) : null}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="min-h-[44px]" onSelect={logoutToLogin} variant="destructive">
-                  <LogOut className="h-4 w-4" />
-                  退出登录
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                <button
+                  type="button"
+                  data-testid="mobile-user-option-logout"
+                  onClick={() => {
+                    setMobileFooterPanel(null);
+                    logoutToLogin();
+                  }}
+                  className="oms-mobile-swatch-btn flex min-h-[44px] w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-[12px] font-medium text-red-600 transition-colors active:scale-[0.98]"
+                >
+                  <LogOut className="h-4 w-4 shrink-0 opacity-80" />
+                  <span className="truncate">退出登录</span>
+                </button>
+              </div>
+            ) : null}
 
-            <div className="flex items-center justify-between px-0.5 text-[10px] text-muted-foreground">
+            {/* 移动端用户按钮：与风格按钮同结构同高同圆角同内边距，面板向上展开 */}
+            <button
+              type="button"
+              data-testid="mobile-sidebar-user-trigger"
+              data-expanded={mobileFooterPanel === "user" ? "true" : "false"}
+              aria-expanded={mobileFooterPanel === "user"}
+              title={`${currentDisplayName}${currentRoleLabel ? ` · ${currentRoleLabel}` : ""}`}
+              onClick={() => setMobileFooterPanel((p) => (p === "user" ? null : "user"))}
+              className="oms-mobile-drawer-card oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+              aria-label="打开我的账号面板"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="relative shrink-0">
+                  <UserAvatar user={currentUser} className="oms-mobile-footer-avatar h-[24px] w-[24px] shrink-0" textClassName="text-[11px]" />
+                  <span className="oms-online-dot" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span title={currentDisplayName} className="block truncate text-[12.5px] font-medium leading-tight text-sidebar-foreground">
+                    {currentDisplayName}
+                  </span>
+                  <span title={currentRoleLabel} className="oms-mobile-footer-sub mt-0.5 block truncate text-[10.5px] leading-snug text-muted-foreground">
+                    {currentRoleLabel || strings.common.systemName}
+                  </span>
+                </span>
+              </span>
+              <ChevronUp className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-200 ${mobileFooterPanel === "user" ? "rotate-180" : ""}`} />
+            </button>
+
+            <div className="oms-mobile-footer-version flex items-center justify-between px-0.5 text-[10px] text-muted-foreground">
               <span className="truncate">OMS</span>
               <span className="shrink-0 font-mono tabular-nums" title={strings.brand.version}>v{appVersion}</span>
             </div>
