@@ -24,9 +24,6 @@ import {
   Sparkles,
   Menu,
   Check,
-  Monitor,
-  Sun,
-  Moon,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Textarea } from "./ui/textarea";
@@ -48,7 +45,7 @@ import { toast } from "sonner";
 import { ADMIN_WORKSPACE_LABEL, ADMIN_WORKSPACE_LABEL_HANT, APP_VERSION, goToWorkspace } from "@/config/app";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
-import { BG_EFFECT_OPTIONS } from "@/lib/theme";
+import { PAGE_EFFECT_OPTIONS } from "@/lib/theme";
 import { useLanguage, type AppLang } from "@/contexts/LanguageContext";
 import { MarkdownContent } from "@/lib/markdown";
 import { api } from "@/services/api";
@@ -368,7 +365,8 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const navigationType = useNavigationType();
   const { user, logout, hasPermission } = useAuth();
   const { lang, setLang } = useLanguage();
-  const { appearance, setAppearance, bgEffect, setBgEffect } = useTheme();
+  const { pageEffect, setPageEffect } = useTheme();
+  const currentPageEffectOption = PAGE_EFFECT_OPTIONS.find((item) => item.key === pageEffect) || PAGE_EFFECT_OPTIONS[0];
   const contentRef = useRef<HTMLElement | null>(null);
   const previousLocationKeyRef = useRef(location.key);
   const scrollPositionsRef = useRef(new Map<string, number>());
@@ -480,6 +478,23 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     content.addEventListener("scroll", handleScroll, { passive: true });
     return () => content.removeEventListener("scroll", handleScroll);
   }, [location.pathname]);
+
+  // 卡片指针聚光跟随（参考 gemini-page-effects.html；baseline 关闭，零额外开销）
+  useEffect(() => {
+    const content = contentRef.current;
+    if (!content || pageEffect === "baseline") return;
+    const handlePointerMove = (event: PointerEvent) => {
+      const target = event.target instanceof Element
+        ? event.target.closest<HTMLElement>('[data-effect-card="interactive"]')
+        : null;
+      if (!target) return;
+      const rect = target.getBoundingClientRect();
+      target.style.setProperty("--mx", `${event.clientX - rect.left}px`);
+      target.style.setProperty("--my", `${event.clientY - rect.top}px`);
+    };
+    content.addEventListener("pointermove", handlePointerMove, { passive: true });
+    return () => content.removeEventListener("pointermove", handlePointerMove);
+  }, [pageEffect]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -618,15 +633,13 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const currentDisplayName = displayUserName(currentUser);
 
   return (
-    <div className="relative isolate flex h-screen bg-background" style={layoutStyle}>
-      <DynamicBackground effect={bgEffect} />
+    <div className="relative isolate flex h-screen bg-background transition-colors duration-300" style={layoutStyle}>
+      <DynamicBackground effect={pageEffect} />
       {/* Sidebar */}
       <aside
         className={`${
           sidebarOpen ? "translate-x-0 lg:w-64" : "-translate-x-full lg:w-0 lg:translate-x-0"
-        } fixed inset-y-0 left-0 z-40 w-[82vw] max-w-[320px] transition-transform duration-300 bg-sidebar ${
-          bgEffect !== "none" ? "backdrop-blur-md" : ""
-        } border-r border-sidebar-border flex-shrink-0 overflow-hidden shadow-2xl lg:relative lg:z-auto lg:max-w-none lg:shadow-none lg:transition-all`}
+        } oms-effect-sidebar fixed inset-y-0 left-0 z-40 w-[82vw] max-w-[320px] transition-transform duration-300 bg-sidebar border-r border-sidebar-border flex-shrink-0 overflow-hidden shadow-2xl lg:relative lg:z-auto lg:max-w-none lg:shadow-none lg:transition-all`}
       >
         <style>{`
           @keyframes admin-test-banner-sweep {
@@ -818,62 +831,33 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                       type="button"
                       variant="ghost"
                       size="sm"
-                      data-testid="sidebar-appearance-trigger"
+                      data-testid="sidebar-page-effect-trigger"
                       className="h-8 gap-1.5 px-2 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                      aria-label={`切换外观与动态背景，当前${appearance === "dark" ? "深色" : appearance === "light" ? "浅色" : "跟随系统"}`}
-                      title="切换外观与动态背景"
+                      aria-label={`切换页面效果，当前${currentPageEffectOption.label}`}
+                      title={`页面效果：${currentPageEffectOption.label}`}
                     >
-                      {appearance === "dark" ? (
-                        <Moon className="h-3.5 w-3.5 shrink-0" />
-                      ) : appearance === "light" ? (
-                        <Sun className="h-3.5 w-3.5 shrink-0" />
-                      ) : (
-                        <Monitor className="h-3.5 w-3.5 shrink-0" />
-                      )}
-                      <span className="text-xs font-medium">
-                        {appearance === "dark" ? "深色" : appearance === "light" ? "浅色" : "自动"}
-                      </span>
-                      {bgEffect !== "none" ? (
-                        <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
-                      ) : null}
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                      <span className="text-xs font-medium">{currentPageEffectOption.shortLabel}</span>
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-44">
-                    <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">外观模式</DropdownMenuLabel>
-                    {(
-                      [
-                        { key: "system", label: "跟随系统", Icon: Monitor },
-                        { key: "light", label: "浅色", Icon: Sun },
-                        { key: "dark", label: "深色", Icon: Moon },
-                      ] as const
-                    ).map(({ key, label, Icon }) => (
-                      <DropdownMenuItem
-                        key={key}
-                        onSelect={() => setAppearance(key)}
-                        className="justify-between"
-                      >
-                        <span className="flex items-center gap-2">
-                          <Icon className="h-3.5 w-3.5" />
-                          <span>{label}</span>
-                        </span>
-                        {appearance === key ? <Check className="h-3.5 w-3.5 text-primary" /> : null}
-                      </DropdownMenuItem>
-                    ))}
+                  <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-60">
+                    <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">页面效果</DropdownMenuLabel>
                     <DropdownMenuSeparator />
-                    <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">动态背景</DropdownMenuLabel>
-                    {BG_EFFECT_OPTIONS.map(({ key, label }) => (
-                      <DropdownMenuItem
-                        key={key}
-                        data-testid={`bg-effect-option-${key}`}
-                        onSelect={() => setBgEffect(key)}
-                        className="justify-between"
-                      >
-                        <span className="flex items-center gap-2">
-                          <Sparkles className={`h-3.5 w-3.5 ${key === "none" ? "opacity-40" : ""}`} />
-                          <span>{label}</span>
-                        </span>
-                        {bgEffect === key ? <Check className="h-3.5 w-3.5 text-primary" /> : null}
-                      </DropdownMenuItem>
+                    {PAGE_EFFECT_OPTIONS.map(({ key, label, hint }) => (
+                      <div key={key}>
+                        {key === "baseline" ? <DropdownMenuSeparator /> : null}
+                        <DropdownMenuItem
+                          data-testid={`page-effect-option-${key}`}
+                          onSelect={() => setPageEffect(key)}
+                          className="items-start justify-between gap-2 py-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium leading-tight">{label}</div>
+                            <div className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{hint}</div>
+                          </div>
+                          {pageEffect === key ? <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" /> : null}
+                        </DropdownMenuItem>
+                      </div>
                     ))}
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -908,9 +892,9 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       ) : null}
 
       {/* Main Content */}
-      <div className={`flex-1 flex flex-col min-w-0 relative overflow-hidden ${bgEffect === "none" ? "bg-background" : "bg-transparent"}`}>
-        {/* Decorative Background Elements（动态背景关闭时保留默认微光） */}
-        {bgEffect === "none" ? (
+      <div className={`flex-1 flex flex-col min-w-0 relative overflow-hidden ${pageEffect === "baseline" ? "bg-background" : "bg-transparent"}`}>
+        {/* Decorative Background Elements（基线纯白对照保留原版微光，5 套页面效果交由氛围层渲染） */}
+        {pageEffect === "baseline" ? (
           <>
             <div className="absolute top-[-10%] right-[-10%] w-[40%] h-[40%] bg-primary/5 rounded-full blur-[120px] pointer-events-none" />
             <div className="absolute bottom-[-10%] left-[-10%] w-[30%] h-[30%] bg-blue-500/5 rounded-full blur-[100px] pointer-events-none" />

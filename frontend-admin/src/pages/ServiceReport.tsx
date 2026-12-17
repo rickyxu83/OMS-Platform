@@ -2540,7 +2540,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
             正在加载工单…
           </div>
         ) : orderList.length ? (
-          <div className="max-md:overflow-hidden max-md:rounded-xl max-md:border max-md:bg-card">
+          <div className="oms-effect-panel max-md:overflow-hidden max-md:rounded-xl max-md:border max-md:bg-card">
           <ResponsiveList items={orderList} keyExtractor={(order) => order.id} renderCard={renderReportOrderCard} breakpoint="md" contentClassName="px-3 py-2.5">
             <table className="w-full table-fixed caption-bottom text-sm">
               <colgroup>
@@ -2931,6 +2931,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
                 <button
                   key={mode.value}
                   type="button"
+                  data-effect-card="interactive"
                   onClick={() => navigate(`/service-report/new?mode=${mode.value}`)}
                   className="flex h-9 flex-row items-center justify-center gap-1.5 rounded-xl border bg-card px-2 text-center shadow-xs transition-colors hover:border-primary hover:bg-primary/5 active:scale-[0.98] sm:h-auto sm:min-h-[112px] sm:flex-col sm:items-start sm:justify-start sm:gap-3 sm:rounded-lg sm:p-4 sm:text-left sm:shadow-sm md:flex-row"
                 >

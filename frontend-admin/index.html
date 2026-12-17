@@ -11,21 +11,17 @@
     <script>
       (function () {
         try {
-          // 清理早期测试版残留的冷灰键，已存冷灰偏好静默回落现状白
+          // 清理早期测试版残留的冷灰/动态背景键；当前阶段固定浅色，专注 5 套页面效果对比
           localStorage.removeItem("oms-platform-admin-light-theme");
-          var mode = localStorage.getItem("oms-platform-admin-appearance");
-          var sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-          var isDark = mode === "dark" || (mode !== "light" && sysDark);
+          localStorage.removeItem("oms-platform-admin-bg-effect");
           var root = document.documentElement;
-          root.classList.toggle("dark", isDark);
-          root.style.colorScheme = isDark ? "dark" : "light";
+          root.classList.remove("dark");
+          root.style.colorScheme = "light";
           root.removeAttribute("data-theme");
-          var bgFx = localStorage.getItem("oms-platform-admin-bg-effect");
-          if (bgFx === "flow" || bgFx === "orbs" || bgFx === "dots" || bgFx === "conic" || bgFx === "waves") {
-            root.setAttribute("data-bg-effect", bgFx);
-          } else {
-            root.removeAttribute("data-bg-effect");
-          }
+          root.removeAttribute("data-bg-effect");
+          var pageFx = localStorage.getItem("oms-platform-admin-page-effect");
+          var validFx = pageFx === "aurora-top" || pageFx === "arch-grid" || pageFx === "frosted-glass" || pageFx === "warm-pearl" || pageFx === "flow-craft" || pageFx === "baseline";
+          root.setAttribute("data-page-effect", validFx ? pageFx : "aurora-top");
         } catch (e) {}
       })();
     </script>

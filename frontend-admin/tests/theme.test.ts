@@ -2,14 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   APPEARANCE_STORAGE_KEY,
-  BG_EFFECT_OPTIONS,
-  BG_EFFECT_STORAGE_KEY,
+  DEFAULT_PAGE_EFFECT,
+  LEGACY_BG_EFFECT_STORAGE_KEY,
   LEGACY_LIGHT_THEME_STORAGE_KEY,
+  PAGE_EFFECT_OPTIONS,
+  PAGE_EFFECT_STORAGE_KEY,
   cleanupLegacyThemeStorage,
   normalizeAppearanceMode,
-  normalizeBgEffect,
+  normalizePageEffect,
   readStoredAppearance,
-  readStoredBgEffect,
+  readStoredPageEffect,
   resolveAppearance,
 } from "../src/lib/theme.ts";
 
@@ -22,17 +24,17 @@ test("normalizeAppearanceMode 仅允许 system/light/dark，旧冷灰或非法�
   assert.equal(normalizeAppearanceMode(undefined), "system");
 });
 
-test("normalizeBgEffect 允许无 + 五种预设，非法值回落 none", () => {
+test("normalizePageEffect 严格保留 5 套页面效果 + baseline，非法值回落默认 aurora-top", () => {
   assert.deepEqual(
-    BG_EFFECT_OPTIONS.map((item) => item.key),
-    ["none", "flow", "orbs", "dots", "conic", "waves"],
+    PAGE_EFFECT_OPTIONS.map((item) => item.key),
+    ["aurora-top", "arch-grid", "frosted-glass", "warm-pearl", "flow-craft", "baseline"],
   );
-  for (const key of ["none", "flow", "orbs", "dots", "conic", "waves"]) {
-    assert.equal(normalizeBgEffect(key), key);
+  for (const key of ["aurora-top", "arch-grid", "frosted-glass", "warm-pearl", "flow-craft", "baseline"]) {
+    assert.equal(normalizePageEffect(key), key);
   }
-  assert.equal(normalizeBgEffect("matrix"), "none");
-  assert.equal(normalizeBgEffect(null), "none");
-  assert.equal(normalizeBgEffect(undefined), "none");
+  assert.equal(normalizePageEffect("unknown"), DEFAULT_PAGE_EFFECT);
+  assert.equal(normalizePageEffect(null), DEFAULT_PAGE_EFFECT);
+  assert.equal(normalizePageEffect(undefined), DEFAULT_PAGE_EFFECT);
 });
 
 test("resolveAppearance 正确结合系统偏好解析最终浅/深外观", () => {
@@ -42,11 +44,12 @@ test("resolveAppearance 正确结合系统偏好解析最终浅/深外观", () =
   assert.equal(resolveAppearance("dark", false), "dark");
 });
 
-test("storage 读取与旧冷灰偏好清理在合法、残留与异常场景下均安全不报错", () => {
+test("storage 读取与旧键清理在合法、残留与异常场景下均安全不报错", () => {
   const map = new Map<string, string>([
     [LEGACY_LIGHT_THEME_STORAGE_KEY, "cool"],
+    [LEGACY_BG_EFFECT_STORAGE_KEY, "orbs"],
     [APPEARANCE_STORAGE_KEY, "light"],
-    [BG_EFFECT_STORAGE_KEY, "orbs"],
+    [PAGE_EFFECT_STORAGE_KEY, "warm-pearl"],
   ]);
   const storage = {
     getItem: (k: string) => map.get(k) ?? null,
@@ -54,8 +57,9 @@ test("storage 读取与旧冷灰偏好清理在合法、残留与异常场景下
   };
   cleanupLegacyThemeStorage(storage);
   assert.equal(map.has(LEGACY_LIGHT_THEME_STORAGE_KEY), false);
+  assert.equal(map.has(LEGACY_BG_EFFECT_STORAGE_KEY), false);
   assert.equal(readStoredAppearance(storage), "light");
-  assert.equal(readStoredBgEffect(storage), "orbs");
+  assert.equal(readStoredPageEffect(storage), "warm-pearl");
 
   const broken = {
     getItem: () => { throw new Error("SecurityError"); },
@@ -63,5 +67,5 @@ test("storage 读取与旧冷灰偏好清理在合法、残留与异常场景下
   };
   assert.doesNotThrow(() => cleanupLegacyThemeStorage(broken));
   assert.equal(readStoredAppearance(broken), "system");
-  assert.equal(readStoredBgEffect(broken), "none");
+  assert.equal(readStoredPageEffect(broken), DEFAULT_PAGE_EFFECT);
 });

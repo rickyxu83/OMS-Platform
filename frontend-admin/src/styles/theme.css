@@ -128,17 +128,61 @@
   --sidebar-ring: #a67ff0;
 }
 
-/* 动态背景开启时，侧栏/卡片略透出底层动效，同时保持文字高对比可读（弹出层 --popover 维持不透明） */
-:root[data-bg-effect] {
-  --card: rgba(255, 255, 255, 0.88);
-  --sidebar: rgba(250, 250, 252, 0.82);
-  --table-header: rgba(250, 250, 252, 0.86);
+/* ============================================================================
+ * 5 套页面质感效果（严格对照 ~/briefs/gemini-page-effects.html）
+ * - 默认与 5 套共用高质感浅色变量基座；各套覆盖独立底色/磨砂透明度/边框高光
+ * - baseline 还原原版纯白（:root 默认值）并关闭高级材质与微交互
+ * ============================================================================ */
+:root[data-page-effect]:not([data-page-effect="baseline"]) {
+  --background: #f6f7fb;
+  --sidebar: rgba(251, 251, 253, 0.86);
+  --card: rgba(255, 255, 255, 0.94);
+  --card-border: rgba(15, 23, 42, 0.07);
+  --card-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.03),
+    0 6px 20px rgba(15, 23, 42, 0.035),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --border: rgba(15, 23, 42, 0.07);
+  --table-header: rgba(248, 250, 252, 0.75);
+  --table-row-hover: rgba(109, 40, 217, 0.028);
+  --sidebar-accent: rgba(109, 40, 217, 0.09);
+  --sidebar-accent-foreground: #5b21b6;
+  --sidebar-border: rgba(15, 23, 42, 0.07);
 }
 
-:root.dark[data-bg-effect] {
-  --card: rgba(29, 27, 39, 0.86);
-  --sidebar: rgba(15, 14, 22, 0.82);
-  --table-header: rgba(36, 34, 49, 0.86);
+/* 方案 2：工程细网格（Vercel 研发风） */
+:root[data-page-effect="arch-grid"] {
+  --background: #f4f5f8;
+}
+
+/* 方案 3：莫兰迪磨砂层叠（Apple 桌面风） */
+:root[data-page-effect="frosted-glass"] {
+  --background: #f3f4f8;
+  --sidebar: rgba(252, 252, 254, 0.68);
+  --card: rgba(255, 255, 255, 0.76);
+  --table-header: rgba(255, 255, 255, 0.5);
+  --card-border: rgba(255, 255, 255, 0.85);
+  --card-shadow:
+    0 2px 6px rgba(15, 23, 42, 0.03),
+    0 12px 32px rgba(88, 43, 139, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+/* 方案 4：暖珍珠（Notion 温润护眼风） */
+:root[data-page-effect="warm-pearl"] {
+  --background: #f7f6f4;
+  --sidebar: rgba(250, 249, 247, 0.9);
+  --card: rgba(254, 254, 253, 0.96);
+  --table-header: rgba(250, 249, 247, 0.8);
+  --card-border: rgba(28, 25, 23, 0.07);
+  --border: rgba(28, 25, 23, 0.07);
+  --sidebar-border: rgba(28, 25, 23, 0.07);
+  --table-row-hover: rgba(109, 40, 217, 0.025);
+}
+
+/* 方案 5：流动工艺（秩序流光 · 强化交互） */
+:root[data-page-effect="flow-craft"] {
+  --background: #f5f6fa;
 }
 
 @theme inline {
@@ -204,16 +248,15 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
-/* 打印兜底：任意页面 Ctrl+P 强制白底黑字，不受深色主题与动态背景影响 */
+/* 打印兜底：任意页面 Ctrl+P 强制白底黑字，不受深色主题与页面效果影响 */
 @media print {
-  .oms-bg-fx {
+  .oms-ambient-layer {
     display: none !important;
   }
 
   :root,
   :root.dark,
-  :root[data-bg-effect],
-  :root.dark[data-bg-effect] {
+  :root[data-page-effect] {
     --background: #ffffff;
     --foreground: #111111;
     --card: #ffffff;
@@ -399,18 +442,10 @@
 }
 
 /* ============================================================================
- * 纯 CSS 动态背景预览（参考 ~/briefs/color-dynamic-fullpage.html）
- * - 浅色保持 demo 高浓度方便测试服观感对比，定版后再下调浓度
- * - 深色（:root.dark）降低透明度并切换暗紫/深蓝冷色调，避免发灰发亮
- * - prefers-reduced-motion: reduce 自动静止
+ * 5 套页面质感氛围层 + 磨砂卡片/指针聚光/表格左标微交互
+ * 严格对照 ~/briefs/gemini-page-effects.html
  * ============================================================================ */
-@property --oms-fx-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-
-.oms-bg-fx {
+.oms-ambient-layer {
   position: absolute;
   inset: 0;
   z-index: -1;
@@ -418,156 +453,255 @@
   overflow: hidden;
 }
 
-/* 1. 流光渐变 */
-.oms-bg-fx-flow {
-  background: linear-gradient(120deg, #ede9fe, #dbeafe, #fce7f3, #d1fae5, #ede9fe);
-  background-size: 300% 300%;
-  animation: oms-fx-flow 14s ease infinite;
+.oms-amb {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.45s ease, visibility 0.45s ease;
 }
 
-:root.dark .oms-bg-fx-flow {
-  background: linear-gradient(120deg, #3b1d6e, #163a5f, #581c4c, #11433b, #3b1d6e);
-  background-size: 300% 300%;
-  opacity: 0.42;
+/* 方案 1：顶部漫射微光（aurora-top） */
+:root[data-page-effect="aurora-top"] .oms-amb-aurora {
+  opacity: 1;
+  visibility: visible;
 }
 
-@keyframes oms-fx-flow {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-
-/* 2. 漂移色球 */
-.oms-bg-fx-orbs i {
+.oms-amb-aurora::before,
+.oms-amb-aurora::after {
+  content: "";
   position: absolute;
   border-radius: 50%;
-  filter: blur(40px);
-  opacity: 0.75;
-  will-change: transform;
+  filter: blur(75px);
+  will-change: transform, opacity;
 }
 
-.oms-bg-fx-orbs i:nth-child(1) {
+.oms-amb-aurora::before {
+  width: 58vw;
+  height: 36vw;
+  left: 18%;
+  top: -18vw;
+  background: radial-gradient(ellipse at center, rgba(139, 92, 246, 0.2), rgba(167, 139, 250, 0.08) 55%, transparent 75%);
+}
+
+.oms-amb-aurora::after {
   width: 42vw;
-  height: 42vw;
-  left: -6%;
-  top: -18%;
-  background: #a78bfa;
-  animation: oms-fx-o1 11s ease-in-out infinite alternate;
+  height: 32vw;
+  right: -6vw;
+  top: -10vw;
+  background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.18), rgba(125, 211, 252, 0.06) 55%, transparent 75%);
 }
 
-.oms-bg-fx-orbs i:nth-child(2) {
-  width: 34vw;
-  height: 34vw;
-  right: -4%;
-  top: 6%;
-  background: #38bdf8;
-  animation: oms-fx-o2 13s ease-in-out infinite alternate;
+:root[data-page-effect="aurora-top"] .oms-amb-aurora::before {
+  animation: oms-breathe-top 16s ease-in-out infinite alternate;
 }
 
-.oms-bg-fx-orbs i:nth-child(3) {
-  width: 30vw;
-  height: 30vw;
-  left: 38%;
-  bottom: -22%;
-  background: #f472b6;
-  animation: oms-fx-o1 16s ease-in-out infinite alternate-reverse;
+:root[data-page-effect="aurora-top"] .oms-amb-aurora::after {
+  animation: oms-breathe-top2 21s ease-in-out infinite alternate;
 }
 
-:root.dark .oms-bg-fx-orbs i {
-  opacity: 0.28;
-  filter: blur(56px);
+@keyframes oms-breathe-top {
+  from { transform: translate(0, 0) scale(1); opacity: 0.85; }
+  to { transform: translate(4vw, 1.5vw) scale(1.08); opacity: 1; }
 }
 
-@keyframes oms-fx-o1 {
-  from { transform: translate(0, 0) scale(1); }
-  to { transform: translate(9vw, 7vh) scale(1.25); }
+@keyframes oms-breathe-top2 {
+  from { transform: translate(0, 0) scale(1.05); opacity: 0.8; }
+  to { transform: translate(-4vw, 2vw) scale(0.95); opacity: 1; }
 }
 
-@keyframes oms-fx-o2 {
-  from { transform: translate(0, 0) scale(1.15); }
-  to { transform: translate(-8vw, 10vh) scale(0.9); }
+/* 方案 2：工程细网格 · 边缘渐隐（arch-grid） */
+:root[data-page-effect="arch-grid"] .oms-amb-grid {
+  opacity: 1;
+  visibility: visible;
 }
 
-/* 3. 流动点阵 */
-.oms-bg-fx-dots {
-  background-image: radial-gradient(circle, #b7b0cc 1.6px, transparent 1.6px);
-  background-size: 24px 24px;
-  animation: oms-fx-dots 6s linear infinite;
+.oms-amb-grid {
+  background-image:
+    linear-gradient(to right, rgba(88, 43, 139, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(88, 43, 139, 0.055) 1px, transparent 1px);
+  background-size: 28px 28px;
+  -webkit-mask-image: radial-gradient(ellipse 88% 72% at 84% 12%, #000 0%, rgba(0, 0, 0, 0.45) 45%, transparent 86%);
+  mask-image: radial-gradient(ellipse 88% 72% at 84% 12%, #000 0%, rgba(0, 0, 0, 0.45) 45%, transparent 86%);
 }
 
-:root.dark .oms-bg-fx-dots {
-  background-image: radial-gradient(circle, rgba(167, 139, 250, 0.34) 1.6px, transparent 1.6px);
-}
-
-@keyframes oms-fx-dots {
-  from { background-position: 0 0; }
-  to { background-position: 96px 48px; }
-}
-
-/* 4. 旋转光晕 */
-.oms-bg-fx-conic {
-  background: conic-gradient(from var(--oms-fx-angle, 0deg) at 78% 12%, #ede9fe, #bfdbfe, #fbcfe8, #bbf7d0, #ede9fe);
-  opacity: 0.8;
-  animation: oms-fx-spin 18s linear infinite;
-}
-
-:root.dark .oms-bg-fx-conic {
-  background: conic-gradient(from var(--oms-fx-angle, 0deg) at 78% 12%, #4c1d95, #1d4ed8, #831843, #065f46, #4c1d95);
-  opacity: 0.34;
-}
-
-@keyframes oms-fx-spin {
-  to { --oms-fx-angle: 360deg; }
-}
-
-/* 5. 底部波浪 */
-.oms-bg-fx-waves i {
+.oms-amb-grid::after {
+  content: "";
   position: absolute;
-  left: -25%;
-  width: 150%;
-  height: 46vh;
-  border-radius: 45% 55% 0 0;
-  opacity: 0.5;
+  right: -8%;
+  top: -18%;
+  width: 52vw;
+  height: 42vw;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(109, 40, 217, 0.11), rgba(56, 189, 248, 0.06) 45%, transparent 72%);
+  filter: blur(50px);
+}
+
+/* 方案 3：莫兰迪磨砂层叠（frosted-glass） */
+:root[data-page-effect="frosted-glass"] .oms-amb-frosted {
+  opacity: 1;
+  visibility: visible;
+}
+
+.oms-amb-frosted i {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(70px);
   will-change: transform;
 }
 
-.oms-bg-fx-waves i:nth-child(1) {
-  bottom: -18vh;
-  background: linear-gradient(90deg, #c4b5fd, #93c5fd);
-  animation: oms-fx-w1 12s ease-in-out infinite alternate;
+.oms-amb-frosted i:nth-child(1) {
+  width: 46vw;
+  height: 46vw;
+  left: -8%;
+  top: -14%;
+  background: radial-gradient(circle, rgba(196, 181, 253, 0.42), transparent 68%);
 }
 
-.oms-bg-fx-waves i:nth-child(2) {
-  bottom: -24vh;
-  background: linear-gradient(90deg, #f9a8d4, #c4b5fd);
-  animation: oms-fx-w2 16s ease-in-out infinite alternate;
+.oms-amb-frosted i:nth-child(2) {
+  width: 44vw;
+  height: 44vw;
+  right: -8%;
+  top: 8%;
+  background: radial-gradient(circle, rgba(186, 230, 253, 0.45), transparent 68%);
 }
 
-:root.dark .oms-bg-fx-waves i {
-  opacity: 0.22;
+.oms-amb-frosted i:nth-child(3) {
+  width: 40vw;
+  height: 40vw;
+  left: 35%;
+  bottom: -18%;
+  background: radial-gradient(circle, rgba(245, 208, 254, 0.3), transparent 68%);
 }
 
-:root.dark .oms-bg-fx-waves i:nth-child(1) {
-  background: linear-gradient(90deg, #7c3aed, #2563eb);
+:root[data-page-effect="frosted-glass"] .oms-amb-frosted i:nth-child(1) {
+  animation: oms-soft-float 24s ease-in-out infinite alternate;
 }
 
-:root.dark .oms-bg-fx-waves i:nth-child(2) {
-  background: linear-gradient(90deg, #db2777, #7c3aed);
+:root[data-page-effect="frosted-glass"] .oms-amb-frosted i:nth-child(2) {
+  animation: oms-soft-float2 28s ease-in-out infinite alternate;
 }
 
-@keyframes oms-fx-w1 {
-  from { transform: translateX(-3%) rotate(-1.2deg); }
-  to { transform: translateX(3%) rotate(1.2deg); }
+:root[data-page-effect="frosted-glass"] .oms-amb-frosted i:nth-child(3) {
+  animation: oms-soft-float 32s ease-in-out infinite alternate-reverse;
 }
 
-@keyframes oms-fx-w2 {
-  from { transform: translateX(3%) rotate(1deg); }
-  to { transform: translateX(-3%) rotate(-1deg); }
+@keyframes oms-soft-float {
+  from { transform: translate(0, 0); }
+  to { transform: translate(3vw, 3vh); }
+}
+
+@keyframes oms-soft-float2 {
+  from { transform: translate(0, 0); }
+  to { transform: translate(-3vw, 2vh); }
+}
+
+/* 方案 4：暖珍珠 · 纸感护眼（warm-pearl） */
+:root[data-page-effect="warm-pearl"] .oms-amb-pearl {
+  opacity: 1;
+  visibility: visible;
+}
+
+.oms-amb-pearl {
+  background-image:
+    radial-gradient(60% 45% at 88% 0%, rgba(167, 139, 250, 0.11), transparent 70%),
+    radial-gradient(50% 40% at 15% 100%, rgba(251, 191, 36, 0.07), transparent 70%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.028'/%3E%3C/svg%3E");
+}
+
+/* 方案 5：流动工艺 · 秩序流光（flow-craft） */
+:root[data-page-effect="flow-craft"] .oms-amb-flow {
+  opacity: 1;
+  visibility: visible;
+}
+
+.oms-amb-flow {
+  background: radial-gradient(80% 45% at 50% -10%, rgba(109, 40, 217, 0.08), transparent 75%);
+}
+
+/* 非基线方案：侧栏磨砂、卡片/面板玻璃高光与层次阴影、互动卡片悬停上浮与指针聚光、表格行左侧紫条 */
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-effect-sidebar {
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  transition: background-color 0.35s ease;
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="card"],
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-effect-card="interactive"],
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-effect-panel {
+  background-color: var(--card);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-color: var(--card-border);
+  box-shadow: var(--card-shadow);
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) .oms-effect-panel {
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-effect-card="interactive"] {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s ease, border-color 0.22s ease, background-color 0.22s ease;
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-effect-card="interactive"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), rgba(109, 40, 217, 0.08), transparent 65%);
+}
+
+:root[data-page-effect="flow-craft"] [data-effect-card="interactive"]::before {
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(109, 40, 217, 0.14), transparent 65%);
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-effect-card="interactive"]:hover {
+  transform: translateY(-2px);
+  border-color: rgba(109, 40, 217, 0.24);
+  box-shadow:
+    0 8px 24px rgba(88, 43, 139, 0.07),
+    0 2px 6px rgba(15, 23, 42, 0.03),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-effect-card="interactive"]:hover::before {
+  opacity: 1;
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="table-body"] [data-slot="table-row"] td:first-child {
+  position: relative;
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="table-body"] [data-slot="table-row"] td:first-child::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: #6d28d9;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+:root[data-page-effect]:not([data-page-effect="baseline"]) [data-slot="table-body"] [data-slot="table-row"]:hover td:first-child::before {
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .oms-bg-fx,
-  .oms-bg-fx i {
+  .oms-amb-aurora::before,
+  .oms-amb-aurora::after,
+  .oms-amb-frosted i {
     animation: none !important;
   }
 }
