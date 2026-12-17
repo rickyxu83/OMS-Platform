@@ -1189,7 +1189,7 @@ export function Dashboard() {
           </CardHeader>
           <CardContent className="space-y-3.5 px-3.5 text-sm [&:last-child]:pb-3.5 sm:space-y-5 sm:px-6 sm:[&:last-child]:pb-6">
             {!workSummary.available || !displayWorkSummary ? (
-              <div className="rounded-lg border bg-background px-4 py-3 text-muted-foreground">
+              <div className="rounded-lg border bg-popover px-4 py-3 text-muted-foreground">
                 {workSummary.reason || (lang === "zh-TW" ? "AI 營運總結暫不可用" : "AI 运营总结暂不可用")}
               </div>
             ) : (
@@ -1197,14 +1197,14 @@ export function Dashboard() {
                 <>
                   <section>
                     <div className="mb-2 font-medium">{lang === "zh-TW" ? "本期工作概況" : "本期工作概况"}</div>
-                    <p className="rounded-md border bg-background px-4 py-3 leading-7">
+                    <p className="rounded-md border bg-popover px-4 py-3 leading-7">
                       {textValue(displayWorkSummary.executiveSummary, lang === "zh-TW" ? "記錄未體現足夠的可總結內容。" : "记录未体现足够的可总结内容。")}
                     </p>
                   </section>
                   {engineerCustomerReports(displayWorkSummary.customerReports).length > 0 && (
                     <section>
                       <div className="mb-2 font-medium">{lang === "zh-TW" ? "客戶工作情況" : "客户工作情况"}</div>
-                      <div className="divide-y rounded-md border bg-background">
+                      <div className="divide-y rounded-md border bg-popover">
                         {engineerCustomerReports(displayWorkSummary.customerReports).map((item, index) => (
                           <div key={`${item.customerName}-${index}`} className="px-4 py-3">
                             <div className="font-medium">{item.customerName || (lang === "zh-TW" ? "未命名客戶" : "未命名客户")}</div>
@@ -1240,7 +1240,7 @@ export function Dashboard() {
                 </>
               ) : (
                 <>
-                  <p className="rounded-lg border bg-background px-4 py-3 leading-7">
+                  <p className="rounded-lg border bg-popover px-4 py-3 leading-7">
                     {textValue(displayWorkSummary.executiveSummary, lang === "zh-TW" ? "記錄未體現足夠的可總結內容。" : "记录未体现足够的可总结内容。")}
                   </p>
                   {summaryThemes(displayWorkSummary.keyThemes).length > 0 && (
@@ -1248,7 +1248,7 @@ export function Dashboard() {
                       <div className="mb-2 font-medium">{lang === "zh-TW" ? "重點主題" : "重点主题"}</div>
                       <div className="grid gap-3 md:grid-cols-2">
                         {summaryThemes(displayWorkSummary.keyThemes).map((item, index) => (
-                          <div key={`${item.theme}-${index}`} className="rounded-lg border bg-background p-3">
+                          <div key={`${item.theme}-${index}`} className="rounded-lg border bg-popover p-3">
                             <div className="font-medium">{item.theme || (lang === "zh-TW" ? "未命名主題" : "未命名主题")}</div>
                             <div className="mt-1 text-muted-foreground leading-6">
                               {item.evidenceCount ? `${item.evidenceCount} ${lang === "zh-TW" ? "條相關記錄" : "条相关记录"}：` : ""}{item.details || "—"}
@@ -1431,7 +1431,7 @@ export function Dashboard() {
                 // 3 天内的新闻标 NEW
                 const isNew = item.publishedAt && (Date.now() - new Date(String(item.publishedAt).replace(' ', 'T')).getTime()) < 3 * 24 * 3600 * 1000
                 return (
-                <div key={item.id} className="flex items-start gap-2.5 rounded-lg border bg-background px-2.5 py-2 text-sm sm:gap-3 sm:px-3 sm:py-2.5">
+                <div key={item.id} className="flex items-start gap-2.5 rounded-lg border bg-popover px-2.5 py-2 text-sm sm:gap-3 sm:px-3 sm:py-2.5">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 sm:gap-2">
                       {isNew ? <span className="shrink-0 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">NEW</span> : null}

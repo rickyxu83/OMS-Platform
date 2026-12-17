@@ -860,7 +860,7 @@ function CompactDateFilterInput({
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none flex h-9 w-full min-w-0 items-center justify-between gap-1.5 rounded-md border border-input bg-card dark:bg-input-background px-2.5 py-1 text-base text-foreground shadow-sm transition-[background-color,border-color,color,box-shadow] peer-focus-visible:border-primary peer-focus-visible:ring-primary/20 peer-focus-visible:ring-[3px] md:text-sm"
+        className="pointer-events-none flex h-9 w-full min-w-0 items-center justify-between gap-1.5 rounded-md border border-input bg-popover dark:bg-input-background px-2.5 py-1 text-base text-foreground shadow-sm transition-[background-color,border-color,color,box-shadow] peer-focus-visible:border-primary peer-focus-visible:ring-primary/20 peer-focus-visible:ring-[3px] md:text-sm"
       >
         <span className={value ? "min-w-0 truncate tabular-nums" : "min-w-0 truncate text-slate-400"}>
           {value || "YYYY-MM-DD"}
@@ -2508,7 +2508,7 @@ export function ServiceOrders() {
               )}
             </div>
           </div>
-          <DialogFooter className="shrink-0 border-t bg-background pt-4">
+          <DialogFooter className="shrink-0 border-t bg-popover pt-4">
             <Button variant="outline" onClick={() => setCreateOpen(false)} disabled={saving}>{t.actions.cancel}</Button>
             <Button onClick={createOrder} disabled={saving}>
               {saving ? <span className="btn-loader mr-2" aria-hidden="true" /> : <Plus className="w-4 h-4 mr-2" />}
@@ -2534,7 +2534,7 @@ export function ServiceOrders() {
                 {engineers.map((engineer) => {
                   const checked = assignForm.engineerIds.includes(String(engineer.id));
                   return (
-                    <label key={engineer.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-background">
+                    <label key={engineer.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent">
                       <Checkbox
                         checked={checked}
                         onCheckedChange={(value) => toggleAssignEngineer(engineer.id, Boolean(value))}
@@ -2581,7 +2581,7 @@ export function ServiceOrders() {
               )}
             </div>
           </div>
-          <DialogFooter className="shrink-0 border-t bg-background pt-4">
+          <DialogFooter className="shrink-0 border-t bg-popover pt-4">
             <Button variant="outline" onClick={() => setAssignOpen(false)} disabled={saving}>{t.actions.cancel}</Button>
             <Button onClick={assignOrderToEngineer} disabled={saving}>
               {saving ? <span className="btn-loader mr-2" aria-hidden="true" /> : <Send className="w-4 h-4 mr-2" />}

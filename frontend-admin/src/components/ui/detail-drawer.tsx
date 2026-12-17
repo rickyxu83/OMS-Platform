@@ -174,7 +174,7 @@ const DetailDrawerContent = React.forwardRef<
           <DialogPrimitive.Close
             {...closePenHandlers}
             aria-label="关闭"
-            className="ring-offset-background focus:ring-ring absolute top-2.5 right-2.5 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-transparent text-muted-foreground transition-colors hover:border-border/80 hover:bg-popover hover:text-foreground focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none md:top-3.5 md:right-4 md:h-9 md:w-9 [&_svg]:pointer-events-none [&_svg]:size-4"
+            className="ring-offset-background focus:ring-ring absolute top-2.5 right-2.5 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-transparent text-muted-foreground transition-colors hover:border-border/80 hover:bg-accent hover:text-accent-foreground focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none md:top-3.5 md:right-4 md:h-9 md:w-9 [&_svg]:pointer-events-none [&_svg]:size-4"
           >
             <XIcon />
             <span className="sr-only">关闭</span>
@@ -275,7 +275,7 @@ function DetailDrawerAside({ className, ...props }: React.ComponentProps<"aside"
     <aside
       data-slot="detail-drawer-aside"
       className={cn(
-        "min-w-0 bg-table-header/65 divide-y divide-border/70 md:min-h-0 md:overflow-y-auto md:overscroll-contain md:border-l md:border-border/75",
+        "min-w-0 bg-table-header/75 divide-y divide-border/70 md:min-h-0 md:overflow-y-auto md:overscroll-contain md:border-l md:border-border/75",
         className,
       )}
       {...props}

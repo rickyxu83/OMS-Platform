@@ -92,7 +92,7 @@ const DialogContent = React.forwardRef<
       data-slot="dialog-content"
       data-variant={variant}
       className={cn(
-        "bg-card text-card-foreground border-border/80 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed z-50 grid w-full gap-4 overflow-y-auto overscroll-contain border p-4 shadow-2xl duration-200 sm:p-6",
+        "bg-popover text-popover-foreground border-border/80 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed z-50 grid w-full gap-4 overflow-y-auto overscroll-contain border p-4 shadow-2xl duration-200 sm:p-6",
         variantClasses,
         className,
       )}

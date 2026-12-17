@@ -2547,7 +2547,7 @@ export function Devices() {
                         ) : (
                           <div className="space-y-2">
                             {similarDevices.map((item) => (
-                              <div key={String(item.id)} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-background px-3 py-2 text-sm">
+                              <div key={String(item.id)} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-popover px-3 py-2 text-sm">
                                 <div className="min-w-0">
                                   <span className="font-medium text-foreground">设备 #{item.id}</span>
                                   <span className="ml-2 text-xs text-muted-foreground tabular-nums">
@@ -3983,7 +3983,7 @@ export function Devices() {
             <div className="space-y-1.5">
               <Label>保留设备（合并后留下的那台）</Label>
               <select
-                className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-9 w-full rounded-md border border-input bg-popover px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 value={mergeKeepId}
                 onChange={(event) => {
                   const nextKeep = event.target.value;

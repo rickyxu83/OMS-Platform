@@ -459,7 +459,7 @@ export function SettingsLeaveTypes({ canManage, onChanged }: { canManage: boolea
               type="button"
               onClick={() => setTierScheme(scheme.code)}
               title={scheme.note}
-              className={`h-8 rounded-md px-4 font-medium transition ${tierScheme === scheme.code ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+              className={`h-8 rounded-md px-4 font-medium transition ${tierScheme === scheme.code ? "bg-popover text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
             >{scheme.label}</button>
           ))}
         </div>

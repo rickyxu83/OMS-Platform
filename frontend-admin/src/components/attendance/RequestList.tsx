@@ -455,12 +455,12 @@ export function RequestList({
         </div>
 
         {draftNotice ? (
-          <div className={`mt-2 rounded-lg border px-2.5 py-1.5 text-xs ${item.rejectedReason ? "border-rose-200 bg-rose-50/70 text-rose-700" : "border-border bg-background text-muted-foreground"}`}>
+          <div className={`mt-2 rounded-lg border px-2.5 py-1.5 text-xs ${item.rejectedReason ? "border-rose-200 bg-rose-50/70 text-rose-700" : "border-border bg-card text-muted-foreground"}`}>
             {draftNotice}
           </div>
         ) : null}
 
-        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg bg-background px-3 py-2 text-xs ring-1 ring-inset ring-border/60">
+        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg bg-card px-3 py-2 text-xs ring-1 ring-inset ring-border/60">
           <div className="min-w-0 flex-1">
             {item.requestType === "overtime" && item.travelLegs?.length ? (
               <div className="space-y-0.5 tabular-nums font-medium text-foreground">
@@ -572,7 +572,7 @@ export function RequestList({
         </div>
 
         {draftNotice ? (
-          <div className={`mt-2 rounded-lg border px-2.5 py-1.5 text-xs ${rep.rejectedReason ? "border-rose-200 bg-rose-50/70 text-rose-700" : "border-border bg-background text-muted-foreground"}`}>
+          <div className={`mt-2 rounded-lg border px-2.5 py-1.5 text-xs ${rep.rejectedReason ? "border-rose-200 bg-rose-50/70 text-rose-700" : "border-border bg-card text-muted-foreground"}`}>
             {draftNotice}
           </div>
         ) : null}
@@ -593,7 +593,7 @@ export function RequestList({
           </span>
         </div>
 
-        <div className="mt-2.5 divide-y divide-border/60 rounded-lg bg-background px-3 py-1 ring-1 ring-inset ring-border/60">
+        <div className="mt-2.5 divide-y divide-border/60 rounded-lg bg-card px-3 py-1 ring-1 ring-inset ring-border/60">
           {sortedGroup.map((seg) => {
             const segStart = String(seg.startAt || "");
             const segEnd = String(seg.endAt || seg.startAt || "");
@@ -949,7 +949,7 @@ function StatusWithChain({ status, steps, item, compact = false }: { status?: st
       {pos
         ? createPortal(
             <div
-              className="pointer-events-none fixed z-[100] w-64 max-w-[calc(100vw-16px)] rounded-lg border bg-background p-3 text-left text-xs shadow-xl"
+              className="pointer-events-none fixed z-[100] w-64 max-w-[calc(100vw-16px)] rounded-lg border bg-popover text-popover-foreground p-3 text-left text-xs shadow-xl"
               style={{ left: pos.left, top: pos.top, transform: pos.above ? "translateY(-100%)" : undefined }}
             >
               <div className="mb-1.5 font-medium text-foreground">{chainSummary(steps)}</div>
@@ -1041,7 +1041,7 @@ function SegmentsHoverCard({ group }: { group: AttendanceRequest[] }) {
       {pos
         ? createPortal(
             <div
-              className="pointer-events-none fixed z-[100] w-[min(560px,calc(100vw-16px))] rounded-lg border bg-background p-3 text-left text-xs shadow-xl"
+              className="pointer-events-none fixed z-[100] w-[min(560px,calc(100vw-16px))] rounded-lg border bg-popover text-popover-foreground p-3 text-left text-xs shadow-xl"
               style={{ left: pos.left, top: pos.top, transform: pos.above ? "translateY(-100%)" : undefined }}
             >
               <div className="space-y-2">

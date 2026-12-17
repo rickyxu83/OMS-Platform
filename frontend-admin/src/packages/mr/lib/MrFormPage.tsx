@@ -1998,7 +1998,7 @@ const allowedPricingModes = constants.pricingModes.filter((mode) => activeCompan
               )
             ) : null}
           </div>
-          <DialogFooter className="flex-row justify-end gap-2 border-t bg-background px-5 py-4 sm:px-6">
+          <DialogFooter className="flex-row justify-end gap-2 border-t bg-popover px-5 py-4 sm:px-6">
             <Button variant="outline" onClick={() => setPdfPreview(null)}>取消预览</Button>
             {pdfPreview && id ? (
               <Button variant="outline" onClick={() => downloadQuotation(id, pdfPreview.file.id, pdfPreview.file.name).catch((err) => setError((err as Error).message || '附件下载失败'))}>
@@ -2033,7 +2033,7 @@ const allowedPricingModes = constants.pricingModes.filter((mode) => activeCompan
               )
             ) : null}
           </div>
-          <DialogFooter className="flex-row justify-end gap-2 border-t bg-background px-5 py-4 sm:px-6">
+          <DialogFooter className="flex-row justify-end gap-2 border-t bg-popover px-5 py-4 sm:px-6">
             <Button variant="outline" onClick={() => setOfficePreview(null)}>取消预览</Button>
             {officePreview && id ? (
               <Button variant="outline" onClick={() => downloadQuotation(id, officePreview.file.id, officePreview.file.name).catch((err) => setError((err as Error).message || '附件下载失败'))}>

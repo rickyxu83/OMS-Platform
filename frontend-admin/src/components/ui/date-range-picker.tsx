@@ -112,9 +112,9 @@ export function DateRangePicker({
             ? `flex h-9 items-center rounded-xl border transition-colors ${
                 hasValue
                   ? "border-primary/35 bg-primary/[0.06] text-primary"
-                  : "border-border bg-card text-muted-foreground hover:border-slate-300"
+                  : "border-border bg-popover text-muted-foreground hover:border-ring/60"
               }`
-            : "flex h-9 w-full items-center rounded-md border border-input bg-card dark:bg-input-background shadow-sm transition-colors hover:border-ring/60 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20"
+            : "flex h-9 w-full items-center rounded-md border border-input bg-popover dark:bg-input-background shadow-sm transition-colors hover:border-ring/60 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20"
         }
       >
         <button
@@ -129,7 +129,7 @@ export function DateRangePicker({
           }
         >
           <CalendarDays className={compact ? `h-3.5 w-3.5 shrink-0 ${hasValue ? "text-primary" : "text-muted-foreground"}` : "h-4 w-4 shrink-0 text-muted-foreground"} />
-          <span title={label} className={compact ? " whitespace-nowrap" : hasValue ? "truncate text-slate-900" : "truncate text-slate-400"}>
+          <span title={label} className={compact ? " whitespace-nowrap" : hasValue ? "truncate text-foreground" : "truncate text-muted-foreground"}>
             {label}
           </span>
         </button>
@@ -159,7 +159,7 @@ export function DateRangePicker({
           style={panelPos ? { top: panelPos.top, left: panelPos.left } : undefined}
         >
           {/* 年份：窄屏顶部横向滚动条，桌面左侧纵列 */}
-          <div className="flex shrink-0 gap-1 overflow-x-auto border-b bg-muted/40 px-2 py-1.5 text-center text-xs sm:block sm:max-h-[320px] sm:w-[72px] sm:overflow-x-hidden sm:overflow-y-auto sm:border-r sm:border-b-0 sm:px-0 sm:py-2 sm:text-sm">
+          <div className="flex shrink-0 gap-1 overflow-x-auto border-b bg-table-header/70 px-2 py-1.5 text-center text-xs sm:block sm:max-h-[320px] sm:w-[72px] sm:overflow-x-hidden sm:overflow-y-auto sm:border-r sm:border-b-0 sm:px-0 sm:py-2 sm:text-sm">
             {YEARS.map((y) => (
               <button
                 key={y}
