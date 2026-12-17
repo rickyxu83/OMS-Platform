@@ -24,6 +24,8 @@ import {
   Sparkles,
   Menu,
   Check,
+  X,
+  ChevronDown,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Textarea } from "./ui/textarea";
@@ -426,7 +428,9 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const [announcementOpen, setAnnouncementOpen] = useState(false);
   const [announcementSubmitting, setAnnouncementSubmitting] = useState(false);
   const [mobileNavVisible, setMobileNavVisible] = useState(true);
+  const [mobileStylePickerOpen, setMobileStylePickerOpen] = useState(false);
   const [mySettingsOpen, setMySettingsOpen] = useState(false);
+  const drawerTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [pendingDeviceCode, setPendingDeviceCode] = useState("");
   const [pendingTaskCount, setPendingTaskCount] = useState(0);
   const [mrPendingCount, setMrPendingCount] = useState(0);
@@ -437,6 +441,20 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     "--admin-sidebar-width": isDesktop ? (desktopCollapsed ? "72px" : "236px") : (sidebarOpen ? "236px" : "0px"),
   } as CSSProperties;
   const lastMobileScrollTopRef = useRef(0);
+
+  // 移动端抽屉打开时支持 Esc 关闭；收起抽屉时同步折叠内联配色面板
+  useEffect(() => {
+    if (!sidebarOpen) {
+      setMobileStylePickerOpen(false);
+      return;
+    }
+    if (isDesktop) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sidebarOpen, isDesktop]);
   const canSwitchEngineer = user?.role !== "engineer"
     && Array.isArray(user?.availableWorkspaces)
     && user.availableWorkspaces.some((workspace: { key?: string }) => workspace.key === "engineer");
@@ -664,11 +682,27 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       {/* Sidebar */}
       <aside
         data-collapsed={isCollapsedRail ? "true" : "false"}
+        data-mobile-open={!isDesktop && sidebarOpen ? "true" : "false"}
+        onTouchStart={(event) => {
+          if (isDesktop || !sidebarOpen) return;
+          const touch = event.touches[0];
+          if (touch) drawerTouchStartRef.current = { x: touch.clientX, y: touch.clientY };
+        }}
+        onTouchEnd={(event) => {
+          if (isDesktop || !sidebarOpen || !drawerTouchStartRef.current) return;
+          const touch = event.changedTouches[0];
+          const start = drawerTouchStartRef.current;
+          drawerTouchStartRef.current = null;
+          if (!touch) return;
+          const dx = touch.clientX - start.x;
+          const dy = Math.abs(touch.clientY - start.y);
+          if (dx < -56 && dy < 72) setSidebarOpen(false);
+        }}
         className={`${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+          sidebarOpen ? "translate-x-0" : "-translate-x-full max-lg:pointer-events-none lg:translate-x-0"
         } ${
           desktopCollapsed ? "lg:w-[72px]" : "lg:w-[236px]"
-        } oms-sidebar fixed inset-y-0 left-0 z-40 w-[82vw] max-w-[300px] flex-shrink-0 overflow-hidden shadow-2xl lg:relative lg:z-[2] lg:max-w-none lg:shadow-none`}
+        } oms-sidebar fixed inset-y-0 left-0 z-40 w-[84vw] max-w-[320px] flex-shrink-0 overflow-hidden max-lg:rounded-r-[22px] max-lg:pt-[env(safe-area-inset-top,0px)] lg:relative lg:z-[2] lg:max-w-none lg:shadow-none`}
       >
         <style>{`
           @keyframes admin-test-banner-sweep {
@@ -740,11 +774,22 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                     size="icon"
                     data-testid="sidebar-collapse-toggle"
                     onClick={toggleSidebarCollapse}
-                    className="h-8 w-8 shrink-0 text-amber-900 hover:bg-amber-200/70 hover:text-amber-950"
+                    className="hidden h-8 w-8 shrink-0 text-amber-900 hover:bg-amber-200/70 hover:text-amber-950 lg:inline-flex"
                     aria-label="收起为窄图标栏"
                     title="收起为窄图标栏"
                   >
                     <PanelLeftClose className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    data-testid="mobile-sidebar-close"
+                    onClick={() => setSidebarOpen(false)}
+                    className="inline-flex h-11 w-11 shrink-0 rounded-full text-amber-950 hover:bg-amber-200/70 lg:hidden"
+                    aria-label="关闭导航菜单"
+                  >
+                    <X className="h-5 w-5" />
                   </Button>
                 </>
               )}
@@ -787,11 +832,22 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                     size="icon"
                     data-testid="sidebar-collapse-toggle"
                     onClick={toggleSidebarCollapse}
-                    className="h-8 w-8 shrink-0 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                    className="hidden h-8 w-8 shrink-0 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground lg:inline-flex"
                     aria-label="收起为窄图标栏"
                     title="收起为窄图标栏"
                   >
                     <PanelLeftClose className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    data-testid="mobile-sidebar-close"
+                    onClick={() => setSidebarOpen(false)}
+                    className="inline-flex h-11 w-11 shrink-0 rounded-full text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground lg:hidden"
+                    aria-label="关闭导航菜单"
+                  >
+                    <X className="h-5 w-5" />
                   </Button>
                 </>
               )}
@@ -799,21 +855,21 @@ export function AdminLayout({ children }: AdminLayoutProps) {
           )}
 
           {/* Navigation */}
-          <nav className={`flex-1 overflow-y-auto py-3.5 ${isCollapsedRail ? "px-2" : "px-2.5"}`}>
+          <nav className={`flex-1 overflow-y-auto overscroll-contain py-3.5 ${isCollapsedRail ? "px-2" : "px-2.5 max-lg:px-3 max-lg:py-4"}`}>
             {navGroups.map((group) => {
               const visibleItems = group.items.filter(item => hasAccess(item.requiredPermissions));
               if (visibleItems.length === 0) return null;
 
               return (
-                <div key={group.group} className={isCollapsedRail ? "mb-3.5" : "mb-5"}>
+                <div key={group.group} className={isCollapsedRail ? "mb-3.5" : "mb-5 max-lg:mb-4"}>
                   {isCollapsedRail ? (
                     <div className="mx-auto mb-2 h-px w-6 bg-sidebar-border/80" aria-hidden="true" />
                   ) : (
-                    <div className="oms-nav-group mb-1.5 px-3 text-[11px] font-semibold tracking-wide">
+                    <div className="oms-nav-group mb-1.5 px-3 text-[11px] font-semibold tracking-wide max-lg:px-3.5 max-lg:text-[11.5px] max-lg:tracking-wider">
                       {group.group}
                     </div>
                   )}
-                  <div className="space-y-1">
+                  <div className="space-y-1 max-lg:space-y-1.5">
                     {visibleItems.map((item) => {
                       const Icon = item.icon;
                       const isActive = currentPage === item.path;
@@ -834,16 +890,16 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                           title={item.label}
                           aria-label={item.label}
                           onClick={() => navigateTo(item.path)}
-                          className={`oms-nav-item group flex w-full items-center rounded-xl text-left ${
+                          className={`oms-nav-item group flex w-full items-center rounded-xl text-left max-lg:min-h-[44px] max-lg:rounded-[14px] max-lg:active:scale-[0.985] ${
                             isCollapsedRail
                               ? "justify-center px-0 py-2.5"
-                              : "justify-between gap-2 px-3 py-2"
+                              : "justify-between gap-2 px-3 py-2 max-lg:px-3.5 max-lg:py-2.5"
                           }`}
                         >
-                          <div className={`flex min-w-0 items-center ${isCollapsedRail ? "relative justify-center" : "gap-2.5"}`}>
-                            <Icon className="h-[17px] w-[17px] shrink-0" />
+                          <div className={`flex min-w-0 items-center ${isCollapsedRail ? "relative justify-center" : "gap-2.5 max-lg:gap-3"}`}>
+                            <Icon className={`h-[17px] w-[17px] shrink-0 max-lg:h-[19px] max-lg:w-[19px] transition-opacity ${isActive ? "opacity-100" : "opacity-75 group-hover:opacity-100"}`} />
                             {!isCollapsedRail ? (
-                              <span className="truncate text-[13.5px] leading-snug">{text}</span>
+                              <span className="truncate text-[13.5px] leading-snug max-lg:text-[15px]">{text}</span>
                             ) : null}
                             {isCollapsedRail && badgeCount > 0 ? (
                               <NavCountBadge count={badgeCount} tone={badgeTone} compact />
@@ -864,8 +920,8 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             })}
           </nav>
 
-          {/* 底部：用户精简名片 + 语言/右侧页面效果/版本 */}
-          <div className={`border-t border-sidebar-border/70 ${isCollapsedRail ? "p-2" : "p-2.5"}`}>
+          {/* 桌面端底部（lg 以上保持原样不动） */}
+          <div className={`hidden border-t border-sidebar-border/70 lg:block ${isCollapsedRail ? "p-2" : "p-2.5"}`}>
             {isCollapsedRail ? (
               <div className="mb-2 flex justify-center">
                 <DropdownMenu>
@@ -1016,16 +1072,141 @@ export function AdminLayout({ children }: AdminLayoutProps) {
               </div>
             ) : null}
           </div>
+
+          {/* 移动端底部（<1024px 专用：44px 大触控目标 + 内联 6 套风格切换器 + 安全区适配） */}
+          <div className="shrink-0 space-y-2.5 border-t border-sidebar-border/80 px-3 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom,0px))] lg:hidden">
+            {/* 语言 + 页面风格 44px 快捷操作双钮 */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleLangToggle}
+                className="oms-mobile-drawer-tile flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-[13px] font-medium transition-colors active:scale-[0.98]"
+                aria-label={`切换语言，当前${strings.common.langShort}`}
+              >
+                <Languages className="h-4 w-4 shrink-0 opacity-80" />
+                <span className="truncate">{strings.common.langShort}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="mobile-sidebar-page-effect-trigger"
+                data-expanded={mobileStylePickerOpen ? "true" : "false"}
+                aria-expanded={mobileStylePickerOpen}
+                onClick={() => setMobileStylePickerOpen((open) => !open)}
+                className="oms-mobile-drawer-tile flex min-h-[44px] items-center justify-between gap-1.5 rounded-xl px-3 text-[13px] font-medium transition-colors active:scale-[0.98]"
+                aria-label={`切换页面风格，当前${currentPageEffectOption.label}`}
+              >
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className={`oms-swatch-dot oms-swatch-dot--${pageEffect}`} aria-hidden="true" />
+                  <span className="truncate">{currentPageEffectOption.shortLabel}</span>
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-200 ${mobileStylePickerOpen ? "rotate-180" : ""}`}
+                />
+              </button>
+            </div>
+
+            {/* 内联 6 套页面风格色板选择器（不浮出窄屏裁剪，点击即时预览整个界面变色） */}
+            {mobileStylePickerOpen ? (
+              <div
+                data-testid="mobile-page-effect-grid"
+                className="oms-mobile-drawer-panel grid grid-cols-2 gap-1.5 rounded-2xl p-2"
+              >
+                {PAGE_EFFECT_OPTIONS.map(({ key, shortLabel }) => {
+                  const selected = pageEffect === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      data-testid={`mobile-page-effect-option-${key}`}
+                      data-selected={selected ? "true" : "false"}
+                      onClick={() => setPageEffect(key)}
+                      className="oms-mobile-swatch-btn flex min-h-[44px] items-center justify-between gap-1.5 rounded-xl px-2.5 text-left text-[12.5px] font-medium transition-colors active:scale-[0.98]"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className={`oms-swatch-dot oms-swatch-dot--${key}`} aria-hidden="true" />
+                        <span className="truncate">{key === "baseline" ? "原版纯白" : shortLabel}</span>
+                      </span>
+                      {selected ? <Check className="h-3.5 w-3.5 shrink-0" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            {/* 移动端用户卡片（≥52px 触控高度，随风格染色） */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  title={`${currentDisplayName}${currentRoleLabel ? ` · ${currentRoleLabel}` : ""}`}
+                  className="oms-mobile-drawer-card flex min-h-[52px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-left transition-colors active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                  aria-label="打开我的账号菜单"
+                >
+                  <span className="relative shrink-0">
+                    <UserAvatar user={currentUser} className="h-9 w-9 shrink-0" textClassName="text-xs" />
+                    <span className="oms-online-dot" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div title={currentDisplayName} className="truncate text-[14px] font-semibold leading-tight text-sidebar-foreground">
+                      {currentDisplayName}
+                    </div>
+                    <div title={currentRoleLabel} className="mt-0.5 truncate text-[11.5px] leading-snug text-muted-foreground">
+                      {currentRoleLabel || strings.common.systemName}
+                    </div>
+                  </div>
+                  <ChevronUp className="h-4 w-4 shrink-0 text-muted-foreground" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" align="center" sideOffset={8} className="w-64">
+                <DropdownMenuLabel>
+                  <div className="min-w-0">
+                    <div title={currentDisplayName} className="truncate">{currentDisplayName}</div>
+                    <div title={currentRoleLabel} className="truncate text-xs font-normal text-muted-foreground">{currentRoleLabel}</div>
+                  </div>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="min-h-[44px]"
+                  onSelect={() => {
+                    setSidebarOpen(false);
+                    setMySettingsOpen(true);
+                  }}
+                >
+                  <Settings className="h-4 w-4" />
+                  我的设置
+                </DropdownMenuItem>
+                {canSwitchEngineer ? (
+                  <DropdownMenuItem className="min-h-[44px]" onSelect={() => goToWorkspace("engineer")}>
+                    <ClipboardPenLine className="h-4 w-4" />
+                    工单填写
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="min-h-[44px]" onSelect={logoutToLogin} variant="destructive">
+                  <LogOut className="h-4 w-4" />
+                  退出登录
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <div className="flex items-center justify-between px-1 text-[11px] text-muted-foreground">
+              <span className="truncate">{strings.brand.title}</span>
+              <span className="shrink-0 font-mono tabular-nums" title={strings.brand.version}>v{appVersion}</span>
+            </div>
+          </div>
         </div>
       </aside>
-      {sidebarOpen && (
-        <button
-          type="button"
-          className="fixed inset-0 z-30 bg-black/30 lg:hidden"
-          aria-label="关闭导航菜单"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
+      {/* 移动端抽屉遮罩：常驻以实现平滑淡入/淡出与背景微模糊层次 */}
+      <button
+        type="button"
+        aria-hidden={!sidebarOpen}
+        tabIndex={sidebarOpen ? 0 : -1}
+        className={`oms-mobile-drawer-backdrop fixed inset-0 z-30 lg:hidden ${
+          sidebarOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+        }`}
+        aria-label="关闭导航菜单"
+        onClick={() => setSidebarOpen(false)}
+      />
 
       {/* 左侧边缘展开柄：仅移动端无底栏时显示（桌面端已保留 72px 窄图标栏与顶部展开按钮） */}
       {!sidebarOpen && (hideMobileChrome || mobileNavItems.length === 0) ? (
@@ -1084,9 +1265,9 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                     key={item.path}
                     type="button"
                     onClick={() => navigateTo(item.path)}
-                    className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1.5 text-[11px] font-medium transition-colors sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-2.5 sm:py-2 sm:text-xs ${
+                    className={`relative flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1.5 text-[11px] font-medium transition-colors sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-2.5 sm:py-2 sm:text-xs ${
                       isActive
-                        ? "bg-primary/10 text-primary"
+                        ? "bg-primary-soft text-primary"
                         : "text-muted-foreground hover:bg-accent hover:text-foreground"
                     }`}
                   >
@@ -1107,9 +1288,9 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                 onClick={() => setSidebarOpen((open) => !open)}
                 aria-expanded={sidebarOpen}
                 aria-label="展开全部导航菜单"
-                className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1.5 text-[11px] font-medium transition-colors sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-2.5 sm:py-2 sm:text-xs ${
+                className={`flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1.5 text-[11px] font-medium transition-colors sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-2.5 sm:py-2 sm:text-xs ${
                   sidebarOpen
-                    ? "bg-primary/10 text-primary"
+                    ? "bg-primary-soft text-primary"
                     : "text-muted-foreground hover:bg-accent hover:text-foreground"
                 }`}
               >

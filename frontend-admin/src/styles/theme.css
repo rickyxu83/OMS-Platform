@@ -1192,8 +1192,183 @@
   transition: transform 0.22s cubic-bezier(0.25, 0.8, 0.25, 1), width 0.22s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
+/* ============================================================================
+ * 移动端左侧抽屉式导航（<1024px 专用，完全不影响桌面侧栏）
+ * - 跟随 5 套页面风格 + baseline 语义色板，零纯白割裂块
+ * - 平滑阻尼滑出/淡入遮罩、圆角右边沿、44px 大触控目标与内联色板切换
+ * ============================================================================ */
+@media (max-width: 1023px) {
+  .oms-sidebar {
+    transition:
+      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      background 0.22s ease,
+      border-color 0.22s ease;
+    border-right: 1px solid var(--sidebar-border, rgba(15, 23, 42, 0.1));
+    box-shadow:
+      0 20px 52px rgba(15, 23, 42, 0.24),
+      0 4px 16px rgba(15, 23, 42, 0.1);
+  }
+
+  :root[data-page-effect="warm-pearl"] .oms-sidebar {
+    box-shadow:
+      0 20px 52px rgba(45, 36, 24, 0.24),
+      0 4px 16px rgba(92, 74, 52, 0.12);
+  }
+
+  :root[data-page-effect="royal-obsidian"] .oms-sidebar {
+    border-right: 1px solid rgba(167, 139, 250, 0.2);
+    box-shadow:
+      0 24px 60px rgba(8, 6, 16, 0.52),
+      0 6px 20px rgba(24, 20, 40, 0.3);
+  }
+
+  .oms-sidebar[data-mobile-open="false"] {
+    box-shadow: none;
+  }
+}
+
+.oms-mobile-drawer-backdrop {
+  background: rgba(15, 23, 42, 0.36);
+  transition: opacity 0.26s ease;
+}
+
+.oms-mobile-drawer-backdrop.opacity-100 {
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+.oms-mobile-drawer-tile {
+  background: var(--oms-nav-active-bg, var(--popover));
+  color: var(--sidebar-foreground);
+  border: 1px solid var(--sidebar-border);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.oms-mobile-drawer-tile:hover,
+.oms-mobile-drawer-tile[data-expanded="true"] {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+  border-color: color-mix(in oklab, var(--oms-accent-bar, var(--primary)) 28%, transparent);
+}
+
+.oms-mobile-drawer-panel {
+  background: color-mix(in oklab, var(--sidebar, var(--muted)) 62%, var(--popover) 38%);
+  border: 1px solid var(--sidebar-border);
+}
+
+.oms-mobile-swatch-btn {
+  background: var(--oms-nav-active-bg, var(--popover));
+  color: var(--sidebar-foreground);
+  border: 1px solid var(--sidebar-border);
+}
+
+.oms-mobile-swatch-btn:hover {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+}
+
+.oms-mobile-swatch-btn[data-selected="true"] {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: color-mix(in oklab, var(--primary) 36%, transparent);
+  font-weight: 600;
+}
+
+.oms-mobile-drawer-card {
+  background: var(--oms-nav-active-bg, var(--popover));
+  border: 1px solid var(--sidebar-border);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.045);
+}
+
+.oms-mobile-drawer-card:hover {
+  background: var(--sidebar-accent);
+}
+
+/* 曜紫撞色深色抽屉：移动端底部双钮、色板格与用户卡片深色适配 */
+:root[data-page-effect="royal-obsidian"] .oms-mobile-drawer-tile {
+  background: rgba(255, 255, 255, 0.07);
+  color: #e2e8f0;
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: none;
+}
+
+:root[data-page-effect="royal-obsidian"] .oms-mobile-drawer-tile:hover,
+:root[data-page-effect="royal-obsidian"] .oms-mobile-drawer-tile[data-expanded="true"] {
+  background: rgba(139, 92, 246, 0.22);
+  color: #ffffff;
+  border-color: rgba(167, 139, 250, 0.36);
+}
+
+:root[data-page-effect="royal-obsidian"] .oms-mobile-drawer-panel {
+  background: rgba(255, 255, 255, 0.045);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+:root[data-page-effect="royal-obsidian"] .oms-mobile-swatch-btn {
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+:root[data-page-effect="royal-obsidian"] .oms-mobile-swatch-btn:hover {
+  background: rgba(255, 255, 255, 0.11);
+  color: #ffffff;
+}
+
+:root[data-page-effect="royal-obsidian"] .oms-mobile-swatch-btn[data-selected="true"] {
+  background: linear-gradient(90deg, rgba(139, 92, 246, 0.32), rgba(109, 40, 217, 0.18));
+  color: #ffffff;
+  border-color: rgba(167, 139, 250, 0.44);
+}
+
+:root[data-page-effect="royal-obsidian"] .oms-mobile-drawer-card {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: none;
+}
+
+:root[data-page-effect="royal-obsidian"] .oms-mobile-drawer-card:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* 6 套风格双色预览小圆点 */
+.oms-swatch-dot {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  border: 1.5px solid rgba(15, 23, 42, 0.16);
+}
+
+.oms-swatch-dot--baseline {
+  background: linear-gradient(135deg, #ffffff 50%, #582b8b 50%);
+}
+
+.oms-swatch-dot--frosted-glass {
+  background: linear-gradient(135deg, #e5e8f7 50%, #6234a8 50%);
+}
+
+.oms-swatch-dot--warm-pearl {
+  background: linear-gradient(135deg, #efe9df 50%, #8c5228 50%);
+}
+
+.oms-swatch-dot--nordic-slate {
+  background: linear-gradient(135deg, #dce8f6 50%, #2554b0 50%);
+}
+
+.oms-swatch-dot--sage-tea {
+  background: linear-gradient(135deg, #deebe3 50%, #0f6e66 50%);
+}
+
+.oms-swatch-dot--royal-obsidian {
+  background: linear-gradient(135deg, #1a152b 50%, #a78bfa 50%);
+  border-color: rgba(167, 139, 250, 0.45);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .oms-sidebar,
+  .oms-mobile-drawer-backdrop,
   .oms-nav-item,
   .oms-nav-item::before,
   .oms-tab-indicator,
