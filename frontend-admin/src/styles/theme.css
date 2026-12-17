@@ -652,12 +652,13 @@
 
 /* ============================================================================
  * 固定左侧菜单栏：悬浮岛屿 × 纯白悬浮胶囊 + 鼠标悬停紫色竖线跟随
+ * 岛屿造型固定，底色/边框/阴影随 6 套页面效果联动调色，避免冷暖色温打架（零 backdrop-filter）
  * ============================================================================ */
 .oms-sidebar {
   background: linear-gradient(180deg, #eff1f8 0%, #f4f5fb 100%);
   border-right: 1px solid rgba(15, 23, 42, 0.06);
   --oms-dot-ring: #f2f3fa;
-  transition: width 0.2s ease, transform 0.22s ease;
+  transition: width 0.2s ease, transform 0.22s ease, background 0.22s ease, border-color 0.22s ease;
 }
 
 @media (min-width: 1024px) {
@@ -671,6 +672,59 @@
     box-shadow:
       0 0 0 1px rgba(15, 23, 42, 0.055),
       0 8px 24px rgba(88, 43, 139, 0.055);
+  }
+}
+
+/* 左侧悬浮岛屿随 6 套页面效果联动色温与质感 */
+:root[data-page-effect="arch-grid"] .oms-sidebar {
+  background: linear-gradient(180deg, #eceef5 0%, #f2f4f9 100%);
+  --oms-dot-ring: #f0f2f8;
+}
+
+:root[data-page-effect="frosted-glass"] .oms-sidebar {
+  background: linear-gradient(180deg, rgba(252, 252, 255, 0.84) 0%, rgba(247, 248, 254, 0.8) 100%);
+  --oms-dot-ring: #f8f9fe;
+}
+
+:root[data-page-effect="warm-pearl"] .oms-sidebar {
+  background: linear-gradient(180deg, #f2efe9 0%, #f6f4ef 100%);
+  border-color: rgba(28, 25, 23, 0.07);
+  --oms-dot-ring: #f4f2ed;
+}
+
+@media (min-width: 1024px) {
+  :root[data-page-effect="warm-pearl"] .oms-sidebar {
+    border: 1px solid #fdfcf9;
+    box-shadow:
+      0 0 0 1px rgba(28, 25, 23, 0.06),
+      0 8px 24px rgba(120, 100, 80, 0.06);
+  }
+}
+
+:root[data-page-effect="warm-pearl"] .oms-nav-item[data-active="true"] {
+  background: #fefefd;
+  border-color: rgba(28, 25, 23, 0.06);
+}
+
+:root[data-page-effect="warm-pearl"] .oms-nav-item:hover {
+  background: rgba(28, 25, 23, 0.04);
+}
+
+:root[data-page-effect="flow-craft"] .oms-sidebar {
+  background: linear-gradient(180deg, #eef0f7 0%, #f4f5fa 100%);
+  --oms-dot-ring: #f2f3f9;
+}
+
+:root[data-page-effect="baseline"] .oms-sidebar {
+  background: #fafafa;
+  border-color: rgba(0, 0, 0, 0.08);
+  --oms-dot-ring: #fafafa;
+}
+
+@media (min-width: 1024px) {
+  :root[data-page-effect="baseline"] .oms-sidebar {
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
   }
 }
 
