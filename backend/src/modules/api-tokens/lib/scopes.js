@@ -220,6 +220,17 @@ const API_SCOPE_RULES = Object.freeze([
     pattern: /^\/api\/v1\/devices\/\d+$/,
     anyOf: [API_TOKEN_SCOPES.DEVICES_UPDATE],
   },
+  // 情报区（2026-12-17 佬拍板）：源健康监控与误报反馈对只读令牌放行
+  {
+    method: 'GET',
+    pattern: /^\/api\/v1\/tech-intel\/subscriptions$/,
+    anyOf: ALL_API_TOKEN_SCOPES,
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/v1\/tech-intel\/\d+\/feedback$/,
+    anyOf: ALL_API_TOKEN_SCOPES,
+  },
 ])
 
 function normalizePathname(rawUrl = '') {
