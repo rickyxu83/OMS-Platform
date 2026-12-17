@@ -858,7 +858,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
           )}
 
           {/* Navigation */}
-          <nav className={`flex-1 overflow-y-auto overscroll-contain py-3.5 ${isCollapsedRail ? "px-2" : "px-2.5 max-lg:px-2 max-lg:py-2"}`}>
+          <nav className={`min-h-0 flex-1 overflow-y-auto overscroll-contain py-3.5 ${isCollapsedRail ? "px-2" : "px-2.5 max-lg:px-2 max-lg:py-2"}`}>
             {navGroups.map((group) => {
               const visibleItems = group.items.filter(item => hasAccess(item.requiredPermissions));
               if (visibleItems.length === 0) return null;
