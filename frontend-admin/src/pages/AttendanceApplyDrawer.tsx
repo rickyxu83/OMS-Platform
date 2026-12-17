@@ -265,7 +265,7 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
     const departure = parseLocalDateTime(travelDepartureAt);
     const back = parseLocalDateTime(travelReturnAt);
     if (departure && arrival && departure > arrival) return "去程出发时间不能晚于工单到达时间";
-    if (back && finish && back < finish) return "回程返回时间不能早于工单完工时间";
+    if (back && finish && back < finish) return "回程返回时间不能早于工单完成时间";
     return "";
   }, [travelSegment, selectedOvertimeOrder, travelDepartureAt, travelReturnAt]);
 
@@ -308,17 +308,26 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
       ? Number(annualPreview?.workingDays || 0) > annualBalance
       : false;
 
+  const selectedOvertimeIsOnsite = !selectedOvertimeOrder?.serviceMode || selectedOvertimeOrder.serviceMode === "onsite";
+  const selectedOvertimeIsOffice = selectedOvertimeOrder?.serviceMode === "office";
   const overtimeOrderMeta: Array<[string, string]> = selectedOvertimeOrder ? [
-    ["工单", selectedOvertimeOrder.orderNo || `#${selectedOvertimeOrder.id}`],
+    ["工单编号", selectedOvertimeOrder.orderNo || `#${selectedOvertimeOrder.id}`],
     ["客户", selectedOvertimeOrder.customerName || "-"],
     ["设备", selectedOvertimeOrder.deviceName || "-"],
     ["类型", `${SERVICE_MODE_LABELS[selectedOvertimeOrder.serviceMode || ""] || selectedOvertimeOrder.serviceMode || "-"} / ${SERVICE_TYPE_LABELS[selectedOvertimeOrder.serviceType || ""] || selectedOvertimeOrder.serviceType || "-"}`],
     ["联系人", `${selectedOvertimeOrder.contactName || "-"}${selectedOvertimeOrder.contactPhone ? ` ${selectedOvertimeOrder.contactPhone}` : ""}`],
-    ["服务日", formatDateTime(selectedOvertimeOrder.serviceAt || undefined)],
-    ["出发", formatDateTime(selectedOvertimeOrder.departureAt || undefined)],
-    ["到达", formatDateTime(selectedOvertimeOrder.actualStartAt || undefined)],
-    ["完成", formatDateTime(selectedOvertimeOrder.actualEndAt || undefined)],
-    ["返回", formatDateTime(selectedOvertimeOrder.returnAt || undefined)],
+    [selectedOvertimeIsOffice ? "工作日期" : "服务日期", formatDateTime(selectedOvertimeOrder.serviceAt || undefined)],
+    ...(selectedOvertimeIsOnsite
+      ? [
+          ["出发", formatDateTime(selectedOvertimeOrder.departureAt || undefined)] as [string, string],
+          ["到达", formatDateTime(selectedOvertimeOrder.actualStartAt || undefined)] as [string, string],
+          ["完成", formatDateTime(selectedOvertimeOrder.actualEndAt || undefined)] as [string, string],
+          ["返回", formatDateTime(selectedOvertimeOrder.returnAt || undefined)] as [string, string],
+        ]
+      : [
+          ["开始", formatDateTime(selectedOvertimeOrder.actualStartAt || undefined)] as [string, string],
+          ["完成", formatDateTime(selectedOvertimeOrder.actualEndAt || undefined)] as [string, string],
+        ]),
   ] : [];
 
   function setAnnualDraft(patch: Partial<{
@@ -623,7 +632,11 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
                   <>
                     <div className="space-y-2">
                       <Label>加班时段</Label>
-                      <p className="text-xs text-muted-foreground">路上与工作时间将一并提交，同组审批一次通过或驳回（无有效加班时长的时段自动跳过）</p>
+                      <p className="text-xs text-muted-foreground">
+                        {travelSegment
+                          ? "路上与工作时间将一并提交，同组审批一次通过或驳回（无有效加班时长的时段自动跳过）"
+                          : "将按实际工作时间提交加班审批（无有效加班时长的时段自动跳过）"}
+                      </p>
                       <div className="grid gap-2 md:grid-cols-2">
                         {selectedOvertimeRows.map((segment) => {
                           const isTravel = segment.kind === "travel";
@@ -693,7 +706,7 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
                               value={travelReturnAt}
                               onChange={setTravelReturnAt}
                             />
-                            <p className="text-xs text-muted-foreground">完工（工单）：{formatDateTime(selectedOvertimeOrder.actualEndAt || undefined)}</p>
+                            <p className="text-xs text-muted-foreground">完成（工单）：{formatDateTime(selectedOvertimeOrder.actualEndAt || undefined)}</p>
                           </div>
                         </div>
                         {travelInvalid ? (
@@ -714,7 +727,7 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
                         {overtimeOrderMeta.map(([label, value]) => (
                           <div key={label}>{label}：{value}</div>
                         ))}
-                        <div className="sm:col-span-2 xl:col-span-3">问题：{selectedOvertimeOrder.issueDescription || "-"}</div>
+                        <div className="sm:col-span-2 xl:col-span-3">{selectedOvertimeIsOffice ? "工作事项" : "问题"}：{selectedOvertimeOrder.issueDescription || "-"}</div>
                       </div>
                     </div>
                   </>

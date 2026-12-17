@@ -1044,7 +1044,7 @@ function rolePayload(row) {
 
 function assertAttendanceApplicantRole(role) {
   if (!attendanceApplicantRoleSet.has(text(role))) {
-    throw forbidden('当前角色无需提交考勤申请')
+    throw forbidden('当前角色无需提交假勤申请')
   }
 }
 
@@ -1685,7 +1685,7 @@ async function createRequest(req, res) {
       if (!delegateEmployeeId) throw badRequest('请选择代理人')
       if (delegateEmployeeId === Number(employee.id)) throw badRequest('代理人不能是本人')
       const delegate = await enabledEmployeeById(delegateEmployeeId)
-      if (!delegate) throw badRequest('代理人不存在或未启用考勤')
+      if (!delegate) throw badRequest('代理人不存在或未启用假勤')
       const scope = DELEGATE_ROLE_SCOPE[req.user.role]
       if (scope && !scope.includes(delegate.user_role)) {
         throw badRequest(req.user.role === 'engineer' ? '代理人只能选工程师或工程主管' : '代理人只能选销售或销售主管')
@@ -1817,7 +1817,7 @@ async function updateRequest(req, res) {
     if (!delegateEmployeeId) throw badRequest('请选择代理人')
     if (delegateEmployeeId === Number(employee.id)) throw badRequest('代理人不能是本人')
     const delegate = await enabledEmployeeById(delegateEmployeeId)
-    if (!delegate) throw badRequest('代理人不存在或未启用考勤')
+    if (!delegate) throw badRequest('代理人不存在或未启用假勤')
     const scope = DELEGATE_ROLE_SCOPE[req.user.role]
     if (scope && !scope.includes(delegate.user_role)) {
       throw badRequest(req.user.role === 'engineer' ? '代理人只能选工程师或工程主管' : '代理人只能选销售或销售主管')
@@ -2016,7 +2016,7 @@ function normalizeTravelOverrides(order, body) {
     const back = toDate(returnInput)
     if (!back) throw badRequest('回程返回时间格式不正确')
     const finish = toDate(order.actual_end_at)
-    if (finish && back < finish) throw badRequest('回程返回时间不能早于工单完工时间')
+    if (finish && back < finish) throw badRequest('回程返回时间不能早于工单完成时间')
     const value = formatMysqlDateTime(back)
     const orderReturn = toDate(order.return_at)
     if (!orderReturn || value !== formatMysqlDateTime(orderReturn)) overrides.returnAt = value
@@ -3181,8 +3181,8 @@ async function applyApprovalLedger(connection, request, userId) {
   if (request.request_type === 'leave' && request.leave_type === 'annual') {
     const annualLeaveDays = annualLeaveDaysFromHours(request.hours)
     const currentBalance = await balanceHours(connection, request.employee_id, 'annual_leave')
-    if (currentBalance < annualLeaveDays) throw badRequest('年假余额不足，不能通过终审')
-    await insertLedger(connection, request, -annualLeaveDays, 'annual_leave', 'use', '年假使用', userId)
+    if (currentBalance < annualLeaveDays) throw badRequest('特休余额不足，不能通过终审')
+    await insertLedger(connection, request, -annualLeaveDays, 'annual_leave', 'use', '特休使用', userId)
   }
 }
 

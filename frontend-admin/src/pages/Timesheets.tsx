@@ -94,7 +94,7 @@ async function downloadEngineerWorkbook(filename: string, label: string, items: 
   const sortedGroups = [...groups.entries()].sort(([left], [right]) => left.localeCompare(right, "zh-Hans-CN"));
   const columns = [
     { header: "工单编号", key: "orderNo", width: 20 },
-    { header: "填表人", key: "engineerName", width: 14 },
+    { header: "工程师", key: "engineerName", width: 14 },
     { header: "日期", key: "date", width: 13 },
     { header: "星期", key: "weekday", width: 10 },
     { header: "工作性质", key: "workNature", width: 13 },
@@ -117,7 +117,7 @@ async function downloadEngineerWorkbook(filename: string, label: string, items: 
     worksheet.mergeCells(2, 1, 2, columns.length);
     worksheet.getCell(2, 1).value = `月报记录 · ${label}`;
     worksheet.mergeCells(3, 1, 3, columns.length);
-    worksheet.getCell(3, 1).value = `填表人：${engineer}　记录数：${engineerItems.length}`;
+    worksheet.getCell(3, 1).value = `工程师：${engineer}　记录数：${engineerItems.length}`;
     worksheet.addRow(columns.map((column) => column.header));
 
     const sortedItems = [...engineerItems].sort((left, right) => {
@@ -327,7 +327,7 @@ export function Timesheets() {
                 end={endDate}
                 onChange={(s2, e2) => { setStartDate(s2); setEndDate(e2); }}
                 placeholder="开始日期 ~ 结束日期"
-                ariaLabel="工时日期范围"
+                ariaLabel="月报日期范围"
               />
             </div>
             <div className="space-y-2">
@@ -348,14 +348,14 @@ export function Timesheets() {
             </div>
             {canSelectSalesperson && (
               <div className="space-y-2">
-                <Label>对应销售</Label>
+                <Label>对应业务</Label>
                 <Select value={salesperson} onValueChange={setSalesperson}>
                   <SelectTrigger>
-                    <SelectValue placeholder="选择销售" />
+                    <SelectValue placeholder="选择业务" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">全部销售</SelectItem>
-                    <SelectItem value="__unassigned">未关联销售</SelectItem>
+                    <SelectItem value="all">全部业务</SelectItem>
+                    <SelectItem value="__unassigned">未关联业务</SelectItem>
                     {salespeople.map((sales) => {
                       const name = (sales.realName || sales.username || "").trim();
                       if (!name) return null;

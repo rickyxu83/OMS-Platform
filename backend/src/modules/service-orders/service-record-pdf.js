@@ -465,7 +465,7 @@ function drawSheet(doc, fonts, item, logoImage) {
   const workRecord = [workContent, partContent ? `备件与硬件部件：\n${partContent}` : ''].filter(Boolean).join('\n')
   const titleText = remote ? '远程服务记录单' : '技术服务记录单'
   const recordLabel = remote ? '工作内容' : '服务内容'
-  const resultLabel = remote ? '处理结果' : '服务结论'
+  const resultLabel = '处理结果'
   const resultStatus = cleanText(resultDisplay(item), '已完成')
   const resultDescription = String(report.resultDescription || item.resultDescription || '').trim()
 
@@ -522,9 +522,9 @@ function drawSheet(doc, fonts, item, logoImage) {
   }
   cell(68, 158, 390, 122, '客户名称', item.customerName)
   cell(458, 158, 292, 102, '联系人', contactDisplay(item))
-  cell(68, 204, 390, 122, 'Case号', item.orderNo || item.id || '-')
+  cell(68, 204, 390, 122, '工单编号', item.orderNo || item.id || '-')
   cell(458, 204, 292, 102, '填写日期', cleanText(finishedDate, '-'))
-  cell(68, 250, 390, 122, '地址', cleanText(item.customerAddress, remote ? '远程服务未填写地址' : '-'))
+  cell(68, 250, 390, 122, '地址', cleanText(item.customerAddress, '-'))
   cell(458, 250, 292, 102, '服务事项', serviceItemsContent(item))
 
   // 问题描述
@@ -566,7 +566,7 @@ function drawSheet(doc, fonts, item, logoImage) {
     text(doc, fonts, '→', 403, timeSummaryY + 49, { size: 16, color: secondary, anchor: 'middle', boxWidth: 40 })
     const remoteSteps = [
       [191, 275, '01', '开始时间', actualStart],
-      [531, 615, '02', '结束时间', actualEnd],
+      [531, 615, '02', '完成时间', actualEnd],
     ]
     remoteSteps.forEach(([cx, labelX, idx, label, value]) => {
       fillCircle(doc, cx, timeSummaryY + 44, 14, primary)
@@ -580,7 +580,7 @@ function drawSheet(doc, fonts, item, logoImage) {
       [143, '01', '出发时间', departure],
       [314, '02', '到达时间', actualStart],
       [486, '03', '完成时间', actualEnd],
-      [657, '04', '返抵时间', returned],
+      [657, '04', '返回时间', returned],
     ]
     steps.forEach(([cx, idx, label, value]) => {
       fillCircle(doc, cx, timeSummaryY + 44, 14, primary)
@@ -621,7 +621,7 @@ function drawOfficeSheet(doc, fonts, item, logoImage) {
   const actualStart = formatDateTime(report.actualStartAt || item.plannedStartAt || item.submittedAt)
   const actualEnd = formatDateTime(report.actualEndAt || item.plannedEndAt || item.updatedAt || item.submittedAt)
   const finishedDate = formatDateTime(report.actualEndAt || item.submittedAt || item.updatedAt || item.createdAt).slice(0, 10)
-  const relatedName = cleanText(item.customerName, '敦阳科技内勤')
+  const relatedName = cleanText(item.customerName, '敦阳科技（内勤）')
   const category = officeCategoryDisplay(item)
   const matter = cleanText(item.issueDescription || item.deviceName, '内勤工作')
   const workContent = exportWorkContent(report, item) || cleanText(item.issueDescription, '未填写工作内容')
@@ -661,10 +661,10 @@ function drawOfficeSheet(doc, fonts, item, logoImage) {
   }
   cell(68, 158, 390, 122, '关联客户', relatedName)
   cell(458, 158, 292, 102, '工程师', engineerNames(item) || '-')
-  cell(68, 204, 390, 122, 'Case号', item.orderNo || item.id || '-')
+  cell(68, 204, 390, 122, '工单编号', item.orderNo || item.id || '-')
   cell(458, 204, 292, 102, '填写日期', cleanText(finishedDate, '-'))
   cell(68, 250, 390, 122, '内勤类别', category)
-  cell(458, 250, 292, 102, '业务人员', salesperson || '-')
+  cell(458, 250, 292, 102, '对应业务', salesperson || '-')
 
   fillRect(doc, 68, 318, 682, 118, { rx: 12, fill: '#f8fafc', stroke: '#d6dee8' })
   text(doc, fonts, '内勤工作事项', 92, 352, { size: 15.5, color: '#0f172a' })
@@ -688,7 +688,7 @@ function drawOfficeSheet(doc, fonts, item, logoImage) {
   }
 
   strokeLine(doc, 206, 696, 726, 696, { stroke: line, width: 1.4 })
-  text(doc, fonts, '工作结果', 88, 732, { size: 14, color: primary })
+  text(doc, fonts, '处理结果', 88, 732, { size: 14, color: primary })
   text(doc, fonts, resultStatus, 226, 732, { size: 15, color: '#0f172a' })
   strokeLine(doc, 226, 752, 726, 752, { stroke: '#e2e8f0', width: 1 })
   strokeLine(doc, 226, 780, 726, 780, { stroke: '#e2e8f0', width: 1 })
@@ -702,7 +702,7 @@ function drawOfficeSheet(doc, fonts, item, logoImage) {
   strokeLine(doc, 250, 876, 568, 876, { stroke: line, width: 1.4 })
   const timeSteps = [
     [204, '01', '开始时间', actualStart],
-    [614, '02', '结束时间', actualEnd],
+    [614, '02', '完成时间', actualEnd],
   ]
   timeSteps.forEach(([cx, idx, label, value]) => {
     fillCircle(doc, cx, 876, 14, primary)
@@ -762,7 +762,7 @@ function drawContinuationPages(doc, fonts, item, continuation) {
 }
 
 function buildServiceRecordPdf(item) {
-  const title = isOfficeSheet(item) ? '内勤工作记录' : '技术服务记录单'
+  const title = isOfficeSheet(item) ? '内勤工作记录' : isRemoteSheet(item) ? '远程服务记录单' : '技术服务记录单'
   const doc = new PDFDocument({ size: 'A4', margin: 0, info: { Title: `${item.orderNo || item.id || 'service-record'} ${title}` } })
   const fonts = registerFonts(doc)
   drawContinuationPages(doc, fonts, item, drawServiceRecord(doc, fonts, item, openLogo(doc)))

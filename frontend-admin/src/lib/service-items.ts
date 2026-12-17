@@ -64,7 +64,7 @@ export function orderStatusLabel(value?: string, displayStatus?: string) {
     in_progress: "进行中",
     pending_confirmation: "待确认",
     awaiting_customer_signature: "待客户签署",
-    submitted: "已提交",
+    submitted: "已结案",
     approved: "已审核",
     archived: "已归档",
     rejected: "已退回",

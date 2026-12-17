@@ -304,11 +304,11 @@ const I18N = {
       description: "选择统计日期，使用 AI 根据工单生成运营总结并显示在当前页面。",
       startDate: "开始日期",
       endDate: "结束日期",
-      salesperson: "对应销售",
+      salesperson: "对应业务",
       engineer: "工程师",
       customer: "客户",
-      allSalespeople: "全部销售",
-      unassignedSalesperson: "未关联销售",
+      allSalespeople: "全部业务",
+      unassignedSalesperson: "未关联业务",
       allEngineers: "全部工程师",
       allCustomers: "全部客户",
       cancel: "取消",
@@ -367,7 +367,7 @@ const I18N = {
       createdAt: "创建时间",
       submittedAt: "结案时间",
       updatedAt: "更新时间",
-      salesperson: "业务人员",
+      salesperson: "对应业务",
       timesheetCategory: "工时类别",
       issueDescription: "详细描述",
       internalNote: "内部备注",
@@ -452,11 +452,11 @@ const I18N = {
       description: "選擇統計日期，使用 AI 根據服務記錄生成營運總結並顯示在目前頁面。",
       startDate: "開始日期",
       endDate: "結束日期",
-      salesperson: "對應銷售",
+      salesperson: "對應業務",
       engineer: "工程師",
       customer: "客戶",
-      allSalespeople: "全部銷售",
-      unassignedSalesperson: "未關聯銷售",
+      allSalespeople: "全部業務",
+      unassignedSalesperson: "未關聯業務",
       allEngineers: "全部工程師",
       allCustomers: "全部客戶",
       cancel: "取消",
@@ -515,7 +515,7 @@ const I18N = {
       createdAt: "建立時間",
       submittedAt: "結案時間",
       updatedAt: "更新時間",
-      salesperson: "業務人員",
+      salesperson: "對應業務",
       timesheetCategory: "工時類別",
       issueDescription: "詳細描述",
       internalNote: "內部備註",
@@ -1622,19 +1622,21 @@ export function Dashboard() {
             const displayWorkContent = previewOrder.serviceMode === "office"
               ? workContent
               : samePreviewText(previewOrder.issueDescription, workContent) ? "" : workContent;
+            const previewIsOnsite = !previewOrder.serviceMode || previewOrder.serviceMode === "onsite";
+            const previewIsOffice = previewOrder.serviceMode === "office";
             const resultText = resultLabel(previewOrder.report?.result, t.detail);
-            const signatureText = previewOrder.serviceMode === "onsite"
+            const signatureText = previewIsOnsite
               ? previewOrder.report?.customerSignatureFileId
                 ? t.detail.signatureHistory
                 : previewOrder.report?.customerSignature
                   ? t.detail.signatureOnsite
                   : ""
-              : previewOrder.serviceMode === "remote" ? t.detail.signatureRemoteNone : "";
+              : "";
             const partText = partsSummary(previewOrder, t.detail);
             const fileText = filesSummary(previewOrder, t.detail);
             const phoneHref = buildTelHref(previewOrder.contactPhone);
             const mapHref = buildAmapSearchUrl(previewOrder.customerAddress, previewOrder.customerName);
-            const hasResult = Boolean(resultText || previewOrder.report?.resultDescription || previewOrder.report?.customerConfirmName || previewOrder.report?.customerName || signatureText);
+            const hasResult = Boolean(resultText || previewOrder.report?.resultDescription || (previewIsOnsite && (previewOrder.report?.customerConfirmName || previewOrder.report?.customerName || signatureText)));
             const hasDeviceMeta = Boolean(previewOrder.deviceModel || previewOrder.devicePn || previewOrder.deviceSerialNo || previewOrder.deviceRemark);
             return (
               <>
@@ -1709,7 +1711,7 @@ export function Dashboard() {
                   </DetailDrawerSection>
 
                   {(!isEmptyDetailValue(previewOrder.issueDescription) || displayWorkContent) ? (
-                    <DetailDrawerSection title="服务与处理内容">
+                    <DetailDrawerSection title={previewIsOffice ? "工作内容" : "服务与处理内容"}>
                       <div className="space-y-4">
                         {!isEmptyDetailValue(previewOrder.issueDescription) ? (
                           <div>
@@ -1732,11 +1734,11 @@ export function Dashboard() {
                   ) : null}
 
                   {hasResult ? (
-                    <DetailDrawerSection title="处理结果与确认" tinted>
+                    <DetailDrawerSection title={previewIsOnsite ? "处理结果与确认" : "处理结果"} tinted>
                       <DetailDrawerGrid cols={2}>
                         <DetailDrawerField label={t.detail.result} value={resultText} />
-                        <DetailDrawerField label={t.detail.signature} value={signatureText} />
-                        <DetailDrawerField label={t.detail.customerConfirm} value={previewOrder.report?.customerConfirmName || previewOrder.report?.customerName} />
+                        {previewIsOnsite ? <DetailDrawerField label={t.detail.signature} value={signatureText} /> : null}
+                        {previewIsOnsite ? <DetailDrawerField label={t.detail.customerConfirm} value={previewOrder.report?.customerConfirmName || previewOrder.report?.customerName} /> : null}
                         <DetailDrawerField label={t.detail.resultDescription} value={previewOrder.report?.resultDescription} fullWidth />
                       </DetailDrawerGrid>
                     </DetailDrawerSection>

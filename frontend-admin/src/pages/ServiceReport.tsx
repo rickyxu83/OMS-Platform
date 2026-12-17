@@ -315,19 +315,27 @@ function dateInRange(date: string, start: string, end: string) {
   return true;
 }
 
-/** 服务时间四段悬浮卡（复刻工单处理：出发/到达/完成/返回 时间线） */
-function ServiceTimeHoverCard({ departureAt, arriveAt, leaveAt, returnAt }: {
+/** 时间段悬浮卡（现场：出发/到达/完成/返回；远程/内勤：开始/完成） */
+function ServiceTimeHoverCard({ serviceMode, departureAt, arriveAt, leaveAt, returnAt }: {
+  serviceMode?: string | null;
   departureAt?: string | null;
   arriveAt?: string | null;
   leaveAt?: string | null;
   returnAt?: string | null;
 }) {
-  const segments = ([
-    { key: "departure", label: "出发", at: departureAt, dot: "bg-sky-100 text-sky-700" },
-    { key: "arrive", label: "到达", at: arriveAt, dot: "bg-emerald-100 text-emerald-700" },
-    { key: "leave", label: "完成", at: leaveAt, dot: "bg-amber-100 text-amber-700" },
-    { key: "return", label: "返回", at: returnAt, dot: "bg-muted text-muted-foreground" },
-  ] as const).filter((seg) => seg.at);
+  const isOnsite = !serviceMode || serviceMode === "onsite";
+  const segments = (isOnsite
+    ? [
+        { key: "departure", label: "出发", at: departureAt, dot: "bg-sky-100 text-sky-700" },
+        { key: "arrive", label: "到达", at: arriveAt, dot: "bg-emerald-100 text-emerald-700" },
+        { key: "leave", label: "完成", at: leaveAt, dot: "bg-amber-100 text-amber-700" },
+        { key: "return", label: "返回", at: returnAt, dot: "bg-muted text-muted-foreground" },
+      ]
+    : [
+        { key: "arrive", label: "开始", at: arriveAt, dot: "bg-emerald-100 text-emerald-700" },
+        { key: "leave", label: "完成", at: leaveAt, dot: "bg-amber-100 text-amber-700" },
+      ]
+  ).filter((seg) => seg.at);
   if (!segments.length) return null;
   return (
     <div className="pointer-events-none absolute left-0 top-full z-50 mt-1 hidden min-w-[190px] rounded-lg border border-border bg-popover text-popover-foreground p-2.5 text-xs shadow-lg group-hover:block">
@@ -2278,9 +2286,9 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
     }
     if (!form.issueDescription.trim()) missing.push({ label: issueFieldLabel, section: "module" });
     if (!form.workContent.trim()) missing.push({ label: workContentLabel, section: "work" });
-    if (!isOffice && !form.result) missing.push({ label: isOnsite ? "服务结果" : "处理结果", section: "signoff" });
+    if (!isOffice && !form.result) missing.push({ label: "处理结果", section: "signoff" });
     if (!form.actualStartAt) missing.push({ label: isOnsite ? "到达时间" : "开始时间", section: "work" });
-    if (!form.actualEndAt) missing.push({ label: isOnsite ? "完成时间" : "结束时间", section: "work" });
+    if (!form.actualEndAt) missing.push({ label: "完成时间", section: "work" });
     if (isOnsite && form.customerSignatureMode !== "electronic" && !form.customerSignature && !form.customerSignatureFileId && !currentOrder?.report?.customerSignatureFileId) {
       missing.push({ label: "客户现场签名或电子签署确认函", section: "signoff" });
     }
@@ -2730,6 +2738,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
                               return ed && ed !== sd ? `${sd} ~ ${ed}` : sd;
                             })()}</div>
                             <ServiceTimeHoverCard
+                              serviceMode={order.serviceMode}
                               departureAt={order.report?.departureAt}
                               arriveAt={order.report?.actualStartAt}
                               leaveAt={order.report?.actualEndAt}
@@ -2937,6 +2946,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
                               return ed && ed !== sd ? `${sd} ~ ${ed}` : sd;
                             })()}</div>
                             <ServiceTimeHoverCard
+                              serviceMode={createDraft.serviceMode}
                               departureAt={createDraft.departureAt}
                               arriveAt={createDraft.actualStartAt}
                               leaveAt={createDraft.actualEndAt}
@@ -3239,7 +3249,9 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
                   ? workContent
                   : samePreviewText(previewOrder.issueDescription, workContent) ? "" : workContent;
                 const resultLabel = previewOrder.report?.result ? optionText(RESULT_OPTIONS, previewOrder.report.result) : "";
-                const signatureLabel = mode === "onsite"
+                const previewIsOnsite = mode === "onsite";
+                const previewIsOffice = mode === "office";
+                const signatureLabel = previewIsOnsite
                   ? previewOrder.customerSignatureRequest?.signedAt || previewOrder.customerSignatureRequest?.status === "signed"
                     ? "电子签署已完成"
                     : previewOrder.report?.customerSignature
@@ -3253,19 +3265,25 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
                               ? "电子签署待发送"
                             : previewOrder.customerSignatureRequest.status || "电子签署处理中"
                         : ""
-                  : mode === "remote" ? "远程服务无需客户手写签名" : "";
+                  : "";
                 const phoneHref = buildTelHref(previewOrder.contactPhone);
                 const mapHref = buildAmapSearchUrl(previewOrder.customerAddress, previewOrder.customerName);
-                const timelineNodes = [
-                  { key: "departure", label: "出发", text: formatDateTime(previewOrder.report?.departureAt) },
-                  { key: "start", label: "到达", text: formatDateTime(previewOrder.report?.actualStartAt) },
-                  { key: "end", label: "完成", text: formatDateTime(previewOrder.report?.actualEndAt) },
-                  { key: "return", label: "返回", text: formatDateTime(previewOrder.report?.returnAt) },
-                ].filter((node) => !isEmptyDetailValue(node.text));
+                const timelineNodes = (previewIsOnsite
+                  ? [
+                      { key: "departure", label: "出发", text: formatDateTime(previewOrder.report?.departureAt) },
+                      { key: "start", label: "到达", text: formatDateTime(previewOrder.report?.actualStartAt) },
+                      { key: "end", label: "完成", text: formatDateTime(previewOrder.report?.actualEndAt) },
+                      { key: "return", label: "返回", text: formatDateTime(previewOrder.report?.returnAt) },
+                    ]
+                  : [
+                      { key: "start", label: "开始", text: formatDateTime(previewOrder.report?.actualStartAt) },
+                      { key: "end", label: "完成", text: formatDateTime(previewOrder.report?.actualEndAt) },
+                    ]
+                ).filter((node) => !isEmptyDetailValue(node.text));
                 const onsiteDuration = formatDurationSummary(previewOrder.report?.actualStartAt, previewOrder.report?.actualEndAt);
-                const totalDuration = formatDurationSummary(previewOrder.report?.departureAt, previewOrder.report?.returnAt);
+                const totalDuration = previewIsOnsite ? formatDurationSummary(previewOrder.report?.departureAt, previewOrder.report?.returnAt) : "";
                 const hasResultConfirm = Boolean(
-                  resultLabel || previewOrder.report?.customerConfirmName || previewOrder.report?.customerName || signatureLabel || previewOrder.customerSignatureRequest?.recipientEmail,
+                  resultLabel || (previewIsOnsite && (previewOrder.report?.customerConfirmName || previewOrder.report?.customerName || signatureLabel || previewOrder.customerSignatureRequest?.recipientEmail)),
                 );
                 return (
                   <>
@@ -3285,17 +3303,17 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
 
                       {timelineNodes.length > 0 ? (
                         <DetailDrawerSection
-                          title="往返与作业时间线"
+                          title={previewIsOnsite ? "往返与作业时间线" : "作业时间线"}
                           extra={
                             (onsiteDuration || totalDuration) ? (
                               <span className="inline-flex flex-wrap items-center gap-1.5">
                                 {onsiteDuration ? <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">作业 {onsiteDuration}</span> : null}
-                                {totalDuration && totalDuration !== onsiteDuration ? <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">全程 {totalDuration}</span> : null}
+                                {previewIsOnsite && totalDuration && totalDuration !== onsiteDuration ? <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">全程 {totalDuration}</span> : null}
                               </span>
                             ) : undefined
                           }
                         >
-                          <ol className="relative space-y-2.5 pl-5 before:absolute before:top-2 before:bottom-2 before:left-[7px] before:w-px before:bg-border sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-2 sm:space-y-0 sm:rounded-xl sm:border sm:border-border/70 sm:bg-table-header/60 sm:p-2.5 sm:pl-2.5 sm:before:hidden">
+                          <ol className={`relative space-y-2.5 pl-5 before:absolute before:top-2 before:bottom-2 before:left-[7px] before:w-px before:bg-border sm:grid sm:grid-cols-2 ${timelineNodes.length > 2 ? "lg:grid-cols-4" : ""} sm:gap-2 sm:space-y-0 sm:rounded-xl sm:border sm:border-border/70 sm:bg-table-header/60 sm:p-2.5 sm:pl-2.5 sm:before:hidden`}>
                             {timelineNodes.map((node, index) => (
                               <li key={node.key} className="relative flex items-baseline justify-between gap-2 sm:flex-col sm:gap-1 sm:rounded-lg sm:border sm:border-border/60 sm:bg-popover sm:px-2.5 sm:py-2">
                                 <span
@@ -3313,7 +3331,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
                         </DetailDrawerSection>
                       ) : null}
 
-                      <DetailDrawerSection title="服务与处理内容">
+                      <DetailDrawerSection title={previewIsOffice ? "工作内容" : "服务与处理内容"}>
                         <div className="space-y-4">
                           <div>
                             <div className="mb-1.5 text-xs font-medium text-muted-foreground">{reportIssuePreviewLabel(previewOrder)}</div>
@@ -3421,7 +3439,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
                           <div className="space-y-4">
                             {[
                               { title: "现场照片", files: photoFiles, kind: "image" as const },
-                              { title: "维修文档", files: documentFiles, kind: "document" as const },
+                              { title: "巡检文档", files: documentFiles, kind: "document" as const },
                               { title: "附件", files: otherFiles, kind: "document" as const },
                             ].filter((group) => group.files.length).map((group) => (
                               <div key={group.title}>
@@ -3484,7 +3502,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
                           ) : null}
                           <DetailDrawerField label="服务事项" value={serviceItemsLabel(previewOrder)} fullWidth />
                           <DetailDrawerField label="优先级" value={optionText(PRIORITY_OPTIONS, previewOrder.priority)} />
-                          <DetailDrawerField label="销售" value={previewOrder.timesheetSalesperson} />
+                          <DetailDrawerField label="对应业务" value={previewOrder.timesheetSalesperson} />
                           {!isEmptyDetailValue(previewOrder.customerAddress) ? (
                             <DetailDrawerField
                               label="客户地址"
@@ -3504,21 +3522,21 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
                       </DetailDrawerSection>
 
                       {hasResultConfirm ? (
-                        <DetailDrawerSection title="处理结果与签署" className="md:px-5">
+                        <DetailDrawerSection title={previewIsOnsite ? "处理结果与确认" : "处理结果"} className="md:px-5">
                           <DetailDrawerGrid cols={2}>
                             <DetailDrawerField label="处理结果" value={resultLabel} />
-                            <DetailDrawerField label="客户签名" value={signatureLabel} />
-                            <DetailDrawerField label="客户确认人" value={previewOrder.report?.customerConfirmName || previewOrder.report?.customerName} fullWidth />
-                            <DetailDrawerField label="签署邮箱" value={previewOrder.customerSignatureRequest?.recipientEmail} fullWidth />
+                            {previewIsOnsite ? <DetailDrawerField label="客户签名" value={signatureLabel} /> : null}
+                            {previewIsOnsite ? <DetailDrawerField label="客户确认人" value={previewOrder.report?.customerConfirmName || previewOrder.report?.customerName} fullWidth /> : null}
+                            {previewIsOnsite ? <DetailDrawerField label="签署邮箱" value={previewOrder.customerSignatureRequest?.recipientEmail} fullWidth /> : null}
                           </DetailDrawerGrid>
                         </DetailDrawerSection>
                       ) : null}
 
                       <DetailDrawerSection title="记录时间" className="md:px-5">
                         <DetailDrawerGrid cols={2}>
-                          <DetailDrawerField label="服务时间" value={serviceTimeText} tabular fullWidth />
+                          <DetailDrawerField label={previewIsOffice ? "工作时间" : "服务时间"} value={serviceTimeText} tabular fullWidth />
                           <DetailDrawerField label="创建时间" value={formatDateTime(previewOrder.createdAt)} tabular />
-                          <DetailDrawerField label="提交时间" value={formatDateTime(previewOrder.submittedAt)} tabular />
+                          <DetailDrawerField label="结案时间" value={formatDateTime(previewOrder.submittedAt)} tabular />
                           <DetailDrawerField label="更新时间" value={formatDateTime(previewOrder.updatedAt)} tabular />
                         </DetailDrawerGrid>
                       </DetailDrawerSection>
@@ -3987,7 +4005,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
               </div>
               </ReportSection>
 
-	              <ReportSection sectionId="work" title={isOffice ? "工作内容" : "处理记录"} icon={PenLine} step={workSectionStep} tag="服务时间与处理内容">
+	              <ReportSection sectionId="work" title={isOffice ? "工作内容" : "处理记录"} icon={PenLine} step={workSectionStep} tag={isOffice ? "工作时间与内容" : "服务时间与处理内容"}>
               <div className="grid grid-cols-1 gap-3 p-3 sm:gap-4 sm:p-4 md:grid-cols-2">
                 {isOnsite ? (
                   <Field
@@ -4013,12 +4031,12 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
                   />
                 </Field>
                 <Field
-                  label={isOnsite ? "完成时间" : "结束时间"}
+                  label="完成时间"
                   required
-                  action={form.actualEndAt ? <FieldClearButton label={isOnsite ? "完成时间" : "结束时间"} onClear={() => patchForm({ actualEndAt: "" })} /> : null}
+                  action={form.actualEndAt ? <FieldClearButton label="完成时间" onClear={() => patchForm({ actualEndAt: "" })} /> : null}
                 >
                   <DateTimeFieldControl
-                    label={isOnsite ? "完成时间" : "结束时间"}
+                    label="完成时间"
                     value={form.actualEndAt}
                     onChange={(actualEndAt) => patchForm({ actualEndAt })}
                   />
@@ -4660,7 +4678,13 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
             ) : null}
 
             {shouldShowAttachments ? (
-            <ReportSection sectionId="attachment" title="附件与支持信息" icon={Upload} step={attachmentSectionStep} tag="配置文件、现场照片、截图与日志">
+            <ReportSection
+              sectionId="attachment"
+              title="附件与支持信息"
+              icon={Upload}
+              step={attachmentSectionStep}
+              tag={isOnsite ? "配置文件、现场照片、截图与日志" : isOffice ? "工作文档与相关附件" : "配置文件、截图与日志"}
+            >
               <div className="grid grid-cols-1 gap-2.5 p-3 sm:gap-4 sm:p-4 lg:grid-cols-2">
                 {visibleAttachmentPurposes.map((purpose) => {
                   const meta = ATTACHMENT_PURPOSES[purpose];
@@ -4777,14 +4801,13 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
             {!isOffice ? (
               <ReportSection
                 sectionId="signoff"
-                title="完工确认"
+                title={isOnsite ? "处理结果与确认" : "处理结果"}
                 icon={CheckCircle}
                 step={signoffSectionStep}
-                tag={isOnsite ? "客户确认与签名" : "处理结果"}
-                action={!isOnsite ? <Badge variant="outline" className="md:hidden">免客户签名</Badge> : undefined}
+                tag={isOnsite ? "客户确认与签名" : "选择本次处理结论"}
               >
                 <div className="grid grid-cols-1 gap-3 p-3 sm:gap-4 sm:p-4 md:grid-cols-2">
-	                  <Field label={isOnsite ? "服务结果" : "处理结果"} required>
+	                  <Field label="处理结果" required>
                     <Select value={form.result || "resolved"} onValueChange={(value) => patchForm({ result: value })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
@@ -4867,11 +4890,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
                       </div>
                       ) : null}
                     </>
-                  ) : (
-                    <div className="hidden items-end md:flex">
-	                      <Badge variant="outline">远程服务无需客户手写签名</Badge>
-                    </div>
-                  )}
+                  ) : null}
                 </div>
               </ReportSection>
             ) : null}

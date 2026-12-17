@@ -55,7 +55,7 @@ function resultLabel(value?: string) {
   return {
     resolved: "已完成",
     unresolved: "未完成",
-    follow_up_required: "待跟进",
+    follow_up_required: "需后续跟进",
   }[String(value || "")] || value || "-";
 }
 
@@ -82,7 +82,7 @@ function Letterhead({ orderNo, signed }: { orderNo?: string; signed?: boolean })
       <div className="mt-5 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">客户服务确认函</h1>
-          <p className="mt-1 font-mono text-xs text-muted-foreground">Case ID：{orderNo || "-"}</p>
+          <p className="mt-1 font-mono text-xs text-muted-foreground">工单编号：{orderNo || "-"}</p>
         </div>
         {signed ? (
           <Badge variant="outline" className="border-emerald-500/40 bg-emerald-50 text-emerald-700">已签署</Badge>

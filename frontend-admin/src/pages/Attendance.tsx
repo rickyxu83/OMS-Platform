@@ -1625,9 +1625,9 @@ export function Attendance() {
                     id="show-disabled-employees"
                     checked={showDisabledEmployees}
                     onCheckedChange={setShowDisabledEmployees}
-                    aria-label="显示不参与考勤"
+                    aria-label="显示不参与假勤"
                   />
-                  <Label htmlFor="show-disabled-employees" className="cursor-pointer text-xs font-normal">显示不参与考勤</Label>
+                  <Label htmlFor="show-disabled-employees" className="cursor-pointer text-xs font-normal">显示不参与假勤</Label>
                 </span>
               </div>
             </div>
@@ -1825,7 +1825,7 @@ export function Attendance() {
                   {visibleEmployees.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                        {loading ? "正在加载…" : employees.length > 0 ? "当前仅存在不参与考勤的员工，打开右上角「显示不参与考勤」查看" : "暂无员工档案"}
+                        {loading ? "正在加载…" : employees.length > 0 ? "当前仅存在不参与假勤的员工，打开右上角「显示不参与假勤」查看" : "暂无员工档案"}
                       </TableCell>
                     </TableRow>
                   ) : null}
@@ -1835,7 +1835,7 @@ export function Attendance() {
             </ResponsiveList>
             {visibleEmployees.length === 0 ? (
               <div className="p-6 text-center text-sm text-muted-foreground lg:hidden">
-                {loading ? "正在加载…" : employees.length > 0 ? "当前仅存在不参与考勤的员工，打开顶部「显示不参与考勤」查看" : "暂无员工档案"}
+                {loading ? "正在加载…" : employees.length > 0 ? "当前仅存在不参与假勤的员工，打开顶部「显示不参与假勤」查看" : "暂无员工档案"}
               </div>
             ) : null}
           </CardContent>

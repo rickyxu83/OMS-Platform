@@ -677,7 +677,7 @@ export function MrListPage() {
                         </TableCell>
                         <TableCell className="truncate">
                           {order.salesOwnerId ? (
-                            <button type="button" className="block max-w-full truncate text-left transition-colors hover:text-primary hover:underline" title={`按销售筛选：${order.salesOwnerName || '-'}`} onClick={(event) => { event.stopPropagation(); setSalesFilterId(String(order.salesOwnerId)); setSalesFilterName(order.salesOwnerName || '') }}>
+                            <button type="button" className="block max-w-full truncate text-left transition-colors hover:text-primary hover:underline" title={`按业务筛选：${order.salesOwnerName || '-'}`} onClick={(event) => { event.stopPropagation(); setSalesFilterId(String(order.salesOwnerId)); setSalesFilterName(order.salesOwnerName || '') }}>
                               {order.salesOwnerName || '-'}
                             </button>
                           ) : (order.salesOwnerName || '-')}

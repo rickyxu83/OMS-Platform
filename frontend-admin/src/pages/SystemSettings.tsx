@@ -1183,10 +1183,10 @@ export function SystemSettings() {
             </div>
 
             {notifyTab === "maintenance" ? (
-              <NotificationGroup title="设备与维保" description="围绕设备维保状态和资料完整性的提醒，主要面向客户关联销售。">
+              <NotificationGroup title="设备与维保" description="围绕设备维保状态和资料完整性的提醒，主要面向客户对应业务。">
                 <NotificationRule
                   title="维保到期预警"
-                  description="设备维保到期前发送邮件通知客户销售负责人和固定收件人。"
+                  description="设备维保到期前发送邮件通知客户业务负责人和固定收件人。"
                   checked={form.notification.maintenanceExpiryEnabled}
                   onCheckedChange={(c) => setForm({ ...form, notification: { ...form.notification, maintenanceExpiryEnabled: c } })}
                 >
@@ -1213,7 +1213,7 @@ export function SystemSettings() {
 
                 <NotificationRule
                   title="维保信息待完善提醒"
-                  description="每周汇总无维保类型，或已有维保类型但缺少维保周期的客户设备，只通知对应销售。"
+                  description="每周汇总无维保类型，或已有维保类型但缺少维保周期的客户设备，只通知对应业务。"
                   checked={form.notification.noMaintenanceReminderEnabled}
                   onCheckedChange={(c) => setForm({ ...form, notification: { ...form.notification, noMaintenanceReminderEnabled: c } })}
                 />
@@ -1223,8 +1223,8 @@ export function SystemSettings() {
             {notifyTab === "customer" ? (
               <NotificationGroup title="客户资料" description="用于补齐客户主数据，避免后续通知无法匹配到负责人。">
                 <NotificationRule
-                  title="客户缺少销售提醒"
-                  description="每周汇总未填写销售人员的客户，发送给指定助理。"
+                  title="客户缺少业务提醒"
+                  description="每周汇总未填写对应业务的客户，发送给指定助理。"
                   checked={form.notification.missingCustomerSalespersonEnabled}
                   onCheckedChange={(c) => setForm({ ...form, notification: { ...form.notification, missingCustomerSalespersonEnabled: c } })}
                 >
@@ -1252,7 +1252,7 @@ export function SystemSettings() {
 
                 <NotificationRule
                   title="巡检执行提醒"
-                  description="巡检计划执行前发送给工程师；可同步给客户销售和指定管理邮箱。"
+                  description="巡检计划执行前发送给工程师；可同步给客户对应业务和指定管理邮箱。"
                   checked={form.notification.inspectionReminderEnabled}
                   onCheckedChange={(c) => setForm({ ...form, notification: { ...form.notification, inspectionReminderEnabled: c } })}
                 >
@@ -1267,8 +1267,8 @@ export function SystemSettings() {
                     </div>
                     <div className="flex items-center justify-between rounded-lg border p-3">
                       <div>
-                        <div className="font-medium">同时通知客户销售</div>
-                        <div className="text-sm text-muted-foreground">客户已关联销售且销售账号有邮箱时，会单独发送给销售。</div>
+                        <div className="font-medium">同时通知客户业务</div>
+                        <div className="text-sm text-muted-foreground">客户已关联业务且业务账号有邮箱时，会单独发送给对应业务。</div>
                       </div>
                       <Switch
                         checked={form.notification.inspectionReminderSalesNotifyEnabled}
@@ -1289,7 +1289,7 @@ export function SystemSettings() {
 
                 <NotificationRule
                   title="巡检日期待完善提醒"
-                  description="每周汇总已建立巡检但缺少起止日期的计划，只通知对应客户销售。"
+                  description="每周汇总已建立巡检但缺少起止日期的计划，只通知对应客户业务。"
                   checked={form.notification.inspectionScheduleDateMissingEnabled}
                   onCheckedChange={(c) => setForm({ ...form, notification: { ...form.notification, inspectionScheduleDateMissingEnabled: c } })}
                 />
@@ -1343,8 +1343,8 @@ export function SystemSettings() {
             {notifyTab === "operations" ? (
               <NotificationGroup title="工单与营运" description="服务单流转和周期性经营信息汇总。">
                 <NotificationRule
-                  title="销售服务单通知"
-                  description="工程师提交或修改服务单后，延迟发送给客户关联销售。"
+                  title="业务服务单通知"
+                  description="工程师提交或修改服务单后，延迟发送给客户对应业务。"
                   checked={form.notification.serviceOrderSalesNotifyEnabled}
                   onCheckedChange={(c) => setForm({ ...form, notification: { ...form.notification, serviceOrderSalesNotifyEnabled: c } })}
                 >
@@ -1352,7 +1352,7 @@ export function SystemSettings() {
                     <div className="space-y-2">
                       <div className="flex items-center gap-1.5">
                         <Label>延迟发送分钟数</Label>
-                        <HelpTooltip label="提交后不立即发邮件，而是延迟到设定分钟数后发送；延迟期间工程师仍可修改或撤回服务单，避免销售收到中间过程的通知。" />
+                        <HelpTooltip label="提交后不立即发邮件，而是延迟到设定分钟数后发送；延迟期间工程师仍可修改或撤回服务单，避免业务收到中间过程的通知。" />
                       </div>
                       <Input
                         type="number" min="5" max="1440"
@@ -1376,7 +1376,7 @@ export function SystemSettings() {
 
                 <NotificationRule
                   title="安装工单主管通知"
-                  description="工程师提交流转方式为「现场」且服务类别为「安装」的服务单后，延迟发送邮件给全部工程主管，告知「安装设备」与「安装配件」栏位是否已填写。延迟分钟数与上方销售服务单通知共用。"
+                  description="工程师提交流转方式为「现场」且服务类别为「安装」的服务单后，延迟发送邮件给全部工程主管，告知「安装设备」与「安装配件」栏位是否已填写。延迟分钟数与上方业务服务单通知共用。"
                   checked={form.notification.serviceOrderInstallSupervisorNotifyEnabled}
                   onCheckedChange={(c) => setForm({ ...form, notification: { ...form.notification, serviceOrderInstallSupervisorNotifyEnabled: c } })}
                 />
@@ -1400,8 +1400,8 @@ export function SystemSettings() {
                     <div className="grid gap-3 md:grid-cols-2">
                       <label className="flex min-h-16 items-center justify-between gap-3 rounded-md border bg-muted/20 px-3 py-2">
                         <span>
-                          <span className="block font-medium">推送给客户销售</span>
-                          <span className="block text-sm text-muted-foreground">按客户销售归属发送各自客户月度总结。</span>
+                          <span className="block font-medium">推送给客户业务</span>
+                          <span className="block text-sm text-muted-foreground">按客户业务归属发送各自客户月度总结。</span>
                         </span>
                         <Switch
                           checked={form.notification.monthlyOperationsSummarySalesEnabled}
@@ -1425,7 +1425,7 @@ export function SystemSettings() {
             ) : null}
 
             <div className="rounded-lg border bg-muted/20 p-3 text-sm text-muted-foreground">
-              系统每天 07:00 检查巡检执行，08:00 检查维保到期，08:10 检查逾期巡检；每周一 08:30 检查维保信息待完善设备，08:35 检查客户缺少销售，08:40 检查巡检日期待完善；每月 1 号 08:20 发送月度总结；销售服务单通知每 5 分钟检查一次到期队列。假勤模块启用时，每年 11~12 月每天 09:15 自动同步来年法定节假日，成功或失败都会邮件通知管理员（失败每周一提醒，12 月 15 日起每天提醒）。
+              系统每天 07:00 检查巡检执行，08:00 检查维保到期，08:10 检查逾期巡检；每周一 08:30 检查维保信息待完善设备，08:35 检查客户缺少业务，08:40 检查巡检日期待完善；每月 1 号 08:20 发送月度总结；业务服务单通知每 5 分钟检查一次到期队列。假勤模块启用时，每年 11~12 月每天 09:15 自动同步来年法定节假日，成功或失败都会邮件通知管理员（失败每周一提醒，12 月 15 日起每天提醒）。
             </div>
           </section>
           ) : null}

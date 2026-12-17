@@ -2723,16 +2723,16 @@ async function createSelfReport(req, res) {
   if (effectiveServiceMode !== 'office' && !contactName) missing.push('客户联系人')
   if (effectiveServiceMode !== 'office' && !contactPhone) missing.push('联系人电话')
   if (effectiveServiceMode === 'onsite' && !serviceType) missing.push('服务类型')
-  if (effectiveServiceMode !== 'onsite' && !timesheetCategory) missing.push('月报类别')
-  if (!issueDescription) missing.push(effectiveServiceMode === 'onsite' ? '问题描述' : effectiveServiceMode === 'office' ? '内勤工作事项' : '月报工作内容')
+  if (effectiveServiceMode !== 'onsite' && !timesheetCategory) missing.push('工时类别')
+  if (!issueDescription) missing.push(effectiveServiceMode === 'onsite' ? '问题描述' : effectiveServiceMode === 'office' ? '内勤工作事项' : '服务需求')
   if (!hasSubmittedWorkContent(workContent, workEntries)) missing.push(effectiveServiceMode === 'onsite' ? '现场处理记录' : effectiveServiceMode === 'office' ? '工作内容' : '处理记录')
-  if (effectiveServiceMode !== 'office' && !normalizedResult) missing.push(effectiveServiceMode === 'onsite' ? '服务结果' : '处理进度')
+  if (effectiveServiceMode !== 'office' && !normalizedResult) missing.push('处理结果')
   if (!actualStartAt) missing.push(effectiveServiceMode === 'onsite' ? '到达时间' : '开始时间')
-  if (!actualEndAt) missing.push(effectiveServiceMode === 'onsite' ? '完成时间' : '结束时间')
+  if (!actualEndAt) missing.push('完成时间')
   if (effectiveServiceMode === 'onsite' && !useElectronicCustomerSignature && !customerSignature && !customerSignatureFileId) missing.push('客户手写签名')
 
   if (missing.length) {
-    const filtered = effectiveServiceMode === 'office' ? missing.filter(m => m !== '处理进度' && m !== '服务结果') : missing
+    const filtered = effectiveServiceMode === 'office' ? missing.filter(m => m !== '处理结果') : missing
     if (filtered.length) {
       throw badRequest(`请先补充必填项：${filtered.join('、')}`)
     }
@@ -3779,16 +3779,16 @@ async function updateSelfReport(req, res) {
   if (effectiveServiceMode !== 'office' && !contactName && !customerConfirmName) missing.push('客户联系人')
   if (effectiveServiceMode !== 'office' && !contactPhone) missing.push('联系人电话')
   if (effectiveServiceMode === 'onsite' && !serviceType) missing.push('服务类型')
-  if (effectiveServiceMode !== 'onsite' && !timesheetCategory) missing.push('月报类别')
-  if (!issueDescription) missing.push(effectiveServiceMode === 'onsite' ? '问题描述' : effectiveServiceMode === 'office' ? '内勤工作事项' : '月报工作内容')
+  if (effectiveServiceMode !== 'onsite' && !timesheetCategory) missing.push('工时类别')
+  if (!issueDescription) missing.push(effectiveServiceMode === 'onsite' ? '问题描述' : effectiveServiceMode === 'office' ? '内勤工作事项' : '服务需求')
   if (!hasSubmittedWorkContent(workContent, workEntries)) missing.push(effectiveServiceMode === 'onsite' ? '现场处理记录' : effectiveServiceMode === 'office' ? '工作内容' : '处理记录')
-  if (effectiveServiceMode !== 'office' && !normalizedResult) missing.push(effectiveServiceMode === 'onsite' ? '服务结果' : '处理进度')
+  if (effectiveServiceMode !== 'office' && !normalizedResult) missing.push('处理结果')
   if (!actualStartAt) missing.push(effectiveServiceMode === 'onsite' ? '到达时间' : '开始时间')
-  if (!actualEndAt) missing.push(effectiveServiceMode === 'onsite' ? '完成时间' : '结束时间')
+  if (!actualEndAt) missing.push('完成时间')
   if (effectiveServiceMode === 'onsite' && !useElectronicCustomerSignature && !customerSignature && !customerSignatureFileId && !hasExistingSignature) missing.push('客户手写签名')
 
   if (missing.length) {
-    const filtered = effectiveServiceMode === 'office' ? missing.filter(m => m !== '处理进度' && m !== '服务结果') : missing
+    const filtered = effectiveServiceMode === 'office' ? missing.filter(m => m !== '处理结果') : missing
     if (filtered.length) {
       throw badRequest(`请先补充必填项：${filtered.join('、')}`)
     }
