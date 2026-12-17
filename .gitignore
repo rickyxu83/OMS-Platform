@@ -52,3 +52,4 @@ backend/tests/fixtures/quotations/
 
 # 指挥官工作流的并行 worktree 工作区（herdr 多 agent）
 .worktrees/
+/node_modules
