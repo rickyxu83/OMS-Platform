@@ -23,7 +23,7 @@
           root.removeAttribute("data-bg-effect");
           var pageFx = localStorage.getItem("oms-platform-admin-page-effect");
           var validFx = pageFx === "frosted-glass" || pageFx === "warm-pearl" || pageFx === "nordic-slate" || pageFx === "sage-tea" || pageFx === "royal-obsidian" || pageFx === "baseline";
-          root.setAttribute("data-page-effect", validFx ? pageFx : "frosted-glass");
+          root.setAttribute("data-page-effect", validFx ? pageFx : "baseline");
         } catch (e) {}
       })();
     </script>
