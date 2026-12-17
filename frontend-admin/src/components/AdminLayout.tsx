@@ -633,13 +633,13 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const currentDisplayName = displayUserName(currentUser);
 
   return (
-    <div className="relative isolate flex h-screen bg-background transition-colors duration-300" style={layoutStyle}>
+    <div className="relative flex h-screen bg-background transition-colors duration-300" style={layoutStyle}>
       <DynamicBackground effect={pageEffect} />
       {/* Sidebar */}
       <aside
         className={`${
           sidebarOpen ? "translate-x-0 lg:w-64" : "-translate-x-full lg:w-0 lg:translate-x-0"
-        } oms-effect-sidebar fixed inset-y-0 left-0 z-40 w-[82vw] max-w-[320px] transition-transform duration-300 bg-sidebar border-r border-sidebar-border flex-shrink-0 overflow-hidden shadow-2xl lg:relative lg:z-auto lg:max-w-none lg:shadow-none lg:transition-all`}
+        } oms-effect-sidebar fixed inset-y-0 left-0 z-40 w-[82vw] max-w-[320px] transition-transform duration-300 bg-sidebar border-r border-sidebar-border flex-shrink-0 overflow-hidden shadow-2xl lg:relative lg:z-[1] lg:max-w-none lg:shadow-none lg:transition-all`}
       >
         <style>{`
           @keyframes admin-test-banner-sweep {
@@ -892,7 +892,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       ) : null}
 
       {/* Main Content */}
-      <div className={`flex-1 flex flex-col min-w-0 relative overflow-hidden ${pageEffect === "baseline" ? "bg-background" : "bg-transparent"}`}>
+      <div className={`relative z-[1] flex-1 flex flex-col min-w-0 overflow-hidden ${pageEffect === "baseline" ? "bg-background" : "bg-transparent"}`}>
         {/* Decorative Background Elements（基线纯白对照保留原版微光，5 套页面效果交由氛围层渲染） */}
         {pageEffect === "baseline" ? (
           <>
