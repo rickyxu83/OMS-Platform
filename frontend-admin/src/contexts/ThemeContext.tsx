@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
 import {
   APPEARANCE_STORAGE_KEY,
   DEFAULT_PAGE_EFFECT,
@@ -27,6 +28,8 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
+  const location = useLocation();
+  const isLoginRoute = /(?:^|\/)login\/?$/.test(location.pathname || "");
   const [appearance, setAppearanceState] = useState<AppearanceMode>(() => {
     if (typeof window === "undefined") return "light";
     cleanupLegacyThemeStorage(window.localStorage);
@@ -48,10 +51,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     applyAppearanceToElement(document.documentElement, resolvedAppearance);
   }, [resolvedAppearance]);
 
-  useEffect(() => {
+  // 登录页固定原版 baseline 外观，不随用户所选页面风格变色；进入工作台后立即恢复已选风格
+  useLayoutEffect(() => {
     if (typeof document === "undefined") return;
-    applyPageEffectToElement(document.documentElement, pageEffect);
-  }, [pageEffect]);
+    applyPageEffectToElement(
+      document.documentElement,
+      isLoginRoute ? DEFAULT_PAGE_EFFECT : pageEffect,
+    );
+  }, [pageEffect, isLoginRoute]);
 
   const setAppearance = useCallback((next: AppearanceMode) => {
     if (FORCE_LIGHT_MODE) return;
