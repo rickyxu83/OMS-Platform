@@ -38,16 +38,20 @@ assert.ok(ontapTokens.includes('ontap') && ontapTokens.includes('fas2750'))
 
 // 4. 历史工单动态提取产品/软件关键词（词典命中 + 未知产品版本号 ≥2 次自动发现）
 const discoveries = extractOrderKeywords([
-  { customerId: 10, customerName: '京隆科技', issueDescription: 'VMware ESXi 8.0 升级及 vCenter 备份异常', workContent: '调整 Veeam Backup 任务与 Zabbix 监控告警' },
-  { customerId: 11, customerName: '常熟精元', issueDescription: '部署 Acronis 与 Zabbix 代理', workContent: '升级 CephGuard v4.2 集群' },
-  { customerId: 12, customerName: '颀中科技', issueDescription: '巡检 CephGuard v4.2 存储网关', workContent: '运行正常' },
+  { customerId: 10, customerName: '京隆科技', issueDescription: 'VMware ESXi 8.0 升级及 vCenter 备份异常', workContent: '调整 Veeam Backup 任务与 Zabbix 监控告警', deviceName: '飞塔91G防火墙' },
+  { customerId: 11, customerName: '常熟精元', issueDescription: '部署 Acronis 与 Zabbix 代理', workContent: '升级 CephGuard v4.2 集群，排查爱数备份', resultDescription: '超聚变服务器状态正常' },
+  { customerId: 12, customerName: '颀中科技', issueDescription: '巡检 CephGuard v4.2 存储网关', workEntriesText: 'PA-460_PANOS版本升级完成' },
 ])
 const kwMap = new Map(discoveries.map((d) => [d.keyword, d]))
 assert.ok(kwMap.has('vmware'), '应提取 VMware')
 assert.ok(kwMap.has('veeam'), '应提取 Veeam')
-assert.ok(kwMap.has('zabbix'), '应从扩展词典动态发现 Zabbix')
+assert.ok(kwMap.has('fortinet'), '应通过中文别名飞塔提取 Fortinet')
+assert.ok(kwMap.has('palo alto'), '应通过无连字符 PANOS 提取 Palo Alto')
+assert.ok(kwMap.has('anybackup'), '应通过中文爱数动态发现 AnyBackup')
+assert.ok(kwMap.has('xfusion'), '应通过 resultDescription 动态发现超聚变')
+assert.ok(kwMap.has('zabbix') && kwMap.get('zabbix').isPatternCandidate === false, '词典词应标记非正则候选')
 assert.strictEqual(kwMap.get('zabbix').count, 2)
-assert.ok(kwMap.has('cephguard'), '应自动发现重复出现的未知产品 CephGuard')
+assert.ok(kwMap.has('cephguard') && kwMap.get('cephguard').isPatternCandidate === true, '正则发现未知词应标 isPatternCandidate=true 先入待确认')
 assert.strictEqual(kwMap.get('cephguard').count, 2)
 
 // 5. RSS / XML 解析

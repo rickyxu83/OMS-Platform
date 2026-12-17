@@ -3,8 +3,10 @@ const {
   getTechIntelDetail,
   listSubscriptions,
   refreshTechIntel,
+  updateSubscriptionReview,
+  createManualSubscription,
 } = require('../../services/tech-intel')
-const { notFound } = require('../../utils/http-error')
+const { badRequest, notFound } = require('../../utils/http-error')
 
 async function list(req, res) {
   const result = await listTechIntel({
@@ -28,6 +30,29 @@ async function subscriptions(_req, res) {
   res.json({ items })
 }
 
+async function createSubscription(req, res) {
+  try {
+    const item = await createManualSubscription({
+      displayName: req.body?.displayName,
+      category: req.body?.category,
+      aliases: req.body?.aliases,
+    })
+    res.status(201).json({ item })
+  } catch (err) {
+    throw badRequest(err.message || '新增监控关键词失败')
+  }
+}
+
+async function reviewSubscription(req, res) {
+  const action = String(req.body?.action || '').trim()
+  if (!['confirm', 'block', 'enable'].includes(action)) {
+    throw badRequest('action 仅支持 confirm / block / enable')
+  }
+  const item = await updateSubscriptionReview(Number(req.params.id), action)
+  if (!item) throw notFound('订阅关键词不存在')
+  res.json({ item })
+}
+
 async function refresh(_req, res) {
   const result = await refreshTechIntel()
   res.json({ ok: true, ...result })
@@ -37,5 +62,7 @@ module.exports = {
   list,
   detail,
   subscriptions,
+  createSubscription,
+  reviewSubscription,
   refresh,
 }
