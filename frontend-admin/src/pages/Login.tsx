@@ -25,50 +25,245 @@ import { preloadAdminCore } from "@/lib/preload-admin";
 import { cancelLoginTransition, finishLoginTransition, startLoginTransition } from "@/lib/login-transition";
 import { normalizeDeviceCode, peekPendingDeviceCode, savePendingDeviceCode } from "@/lib/device-auth-link";
 
-const LOGIN_VIEWPORT_BACKGROUND = "#f6f7fb";
+const LOGIN_BACKGROUND_BLOBS = [
+  { left: "50%", top: "44%", sizeClass: "h-[580px] w-[580px]", moveX: -170, moveY: 120, scale: 1.04, scaleMove: 0.04, duration: "22s", delay: "-3s" },
+  { left: "38%", top: "32%", sizeClass: "h-[430px] w-[430px]", moveX: 210, moveY: 160, scale: 1.08, scaleMove: 0.05, duration: "25s", delay: "-9s" },
+  { left: "62%", top: "58%", sizeClass: "h-[460px] w-[460px]", moveX: -200, moveY: -165, scale: 1.06, scaleMove: 0.05, duration: "20s", delay: "-14s" },
+  { left: "28%", top: "66%", sizeClass: "h-[500px] w-[500px]", moveX: 230, moveY: -135, scale: 1.05, scaleMove: 0.045, duration: "27s", delay: "-6s" },
+  { left: "76%", top: "28%", sizeClass: "h-[480px] w-[480px]", moveX: -220, moveY: 145, scale: 1.06, scaleMove: 0.05, duration: "24s", delay: "-17s" },
+  { left: "16%", top: "18%", sizeClass: "h-[420px] w-[420px]", moveX: 280, moveY: 200, scale: 1.1, scaleMove: 0.06, duration: "28s", delay: "-11s" },
+  { left: "84%", top: "80%", sizeClass: "h-[480px] w-[480px]", moveX: -270, moveY: -210, scale: 1.07, scaleMove: 0.05, duration: "23s", delay: "-4s" },
+  { left: "54%", top: "12%", sizeClass: "h-[380px] w-[380px]", moveX: 190, moveY: 230, scale: 1.1, scaleMove: 0.06, duration: "26s", delay: "-19s" },
+];
+
+const LOGIN_VIEWPORT_BACKGROUND = "#f7f3ee";
 const IS_TEST_SERVER = String(import.meta.env.VITE_APP_ENVIRONMENT || "").toLowerCase() === "test";
+const LOGIN_MOTION_EASE = 0.2;
+const LOGIN_MOTION_SETTLE_EPSILON = 0.002;
 
-/** 沿 36px 工程细网格轨道滑行的微光信号束（3 条水平 + 3 条垂直，纯 CSS transform 动画） */
-const LOGIN_HORIZONTAL_BEAMS: ReadonlyArray<{ top: string; duration: string; delay: string }> = [
-  { top: "144px", duration: "5.6s", delay: "-1.4s" },
-  { top: "360px", duration: "6.4s", delay: "-4.1s" },
-  { top: "612px", duration: "5.2s", delay: "-2.8s" },
+/**
+ * 4 套与敦阳品牌紫（#582b8b）和谐配色的精选极光色板：
+ * 每次进入随机抽取一整套同调色板，避免单球随机混抽出现红绿黄撞色浑浊感。
+ */
+const LOGIN_AURORA_THEMES: string[][] = [
+  // 1. 暮光紫韵（品牌紫 · 鸢尾蓝 · 柔粉玫瑰 · 暖香槟）
+  [
+    "rgba(124, 58, 237, 0.30)",
+    "rgba(168, 85, 247, 0.28)",
+    "rgba(236, 72, 153, 0.22)",
+    "rgba(99, 102, 241, 0.24)",
+    "rgba(251, 207, 232, 0.42)",
+    "rgba(233, 213, 255, 0.44)",
+    "rgba(254, 243, 199, 0.38)",
+    "rgba(224, 231, 255, 0.40)",
+  ],
+  // 2. 晨曦暖紫（梅子紫 · 珊瑚蜜桃 · 琥珀柔光 · 薰衣草雾）
+  [
+    "rgba(139, 92, 246, 0.28)",
+    "rgba(244, 114, 182, 0.25)",
+    "rgba(251, 146, 60, 0.20)",
+    "rgba(168, 85, 247, 0.24)",
+    "rgba(255, 228, 230, 0.44)",
+    "rgba(243, 232, 255, 0.45)",
+    "rgba(254, 215, 170, 0.36)",
+    "rgba(250, 232, 255, 0.42)",
+  ],
+  // 3. 星云靛蓝（深紫罗兰 · 矢车菊蓝 · 冰透天青 · 丁香云）
+  [
+    "rgba(109, 40, 217, 0.27)",
+    "rgba(79, 70, 229, 0.26)",
+    "rgba(56, 189, 248, 0.22)",
+    "rgba(147, 51, 234, 0.23)",
+    "rgba(224, 242, 254, 0.44)",
+    "rgba(237, 233, 254, 0.46)",
+    "rgba(219, 234, 254, 0.42)",
+    "rgba(245, 243, 255, 0.44)",
+  ],
+  // 4. 冰川紫青（紫水晶 · 湖水青 · 薄荷薄雾 · 浅靛紫）
+  [
+    "rgba(124, 58, 237, 0.27)",
+    "rgba(20, 184, 166, 0.20)",
+    "rgba(99, 102, 241, 0.25)",
+    "rgba(168, 85, 247, 0.23)",
+    "rgba(204, 251, 241, 0.38)",
+    "rgba(237, 233, 254, 0.45)",
+    "rgba(224, 231, 255, 0.42)",
+    "rgba(250, 245, 255, 0.44)",
+  ],
 ];
 
-const LOGIN_VERTICAL_BEAMS: ReadonlyArray<{ left: string; duration: string; delay: string }> = [
-  { left: "216px", duration: "6.2s", delay: "-0.8s" },
-  { left: "576px", duration: "6.8s", delay: "-3.6s" },
-  { left: "1008px", duration: "5.8s", delay: "-2.1s" },
-];
+type LoginMotionPoint = { x: number; y: number };
+
+function clampMotionValue(value: number) {
+  return Math.max(-1, Math.min(1, value));
+}
+
+function normalizedPointerPosition(clientX: number, clientY: number) {
+  return {
+    x: clampMotionValue((clientX / Math.max(window.innerWidth, 1) - 0.5) * 2),
+    y: clampMotionValue((clientY / Math.max(window.innerHeight, 1) - 0.5) * 2),
+  };
+}
+
+function motionBlobTransform(
+  config: (typeof LOGIN_BACKGROUND_BLOBS)[number],
+  point: LoginMotionPoint,
+) {
+  const activeScale = config.scale + (Math.abs(point.x) + Math.abs(point.y)) * config.scaleMove;
+  return `translate3d(calc(-50% + ${(point.x * config.moveX).toFixed(2)}px), calc(-50% + ${(point.y * config.moveY).toFixed(2)}px), 0) scale(${activeScale.toFixed(3)})`;
+}
+
+function randomLoginPalette() {
+  const theme = LOGIN_AURORA_THEMES[Math.floor(Math.random() * LOGIN_AURORA_THEMES.length)] || LOGIN_AURORA_THEMES[0];
+  return theme;
+}
+
+function isTouchOrCoarsePointer() {
+  return window.matchMedia("(hover: none), (pointer: coarse)").matches;
+}
 
 function LoginMotionBackground() {
+  const layerRef = useRef<HTMLDivElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const targetRef = useRef<LoginMotionPoint>({ x: 0, y: 0 });
+  const currentRef = useRef<LoginMotionPoint>({ x: 0, y: 0 });
+  const [blobColors] = useState(randomLoginPalette);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (reducedMotion.matches) return;
+
+    const layer = layerRef.current;
+    const blobNodes = Array.from(layer?.querySelectorAll<HTMLElement>("[data-motion-blob]") || []);
+    if (!layer || !blobNodes.length) return;
+
+    const motionSettled = () => {
+      const target = targetRef.current;
+      const current = currentRef.current;
+      return Math.abs(target.x - current.x) < LOGIN_MOTION_SETTLE_EPSILON
+        && Math.abs(target.y - current.y) < LOGIN_MOTION_SETTLE_EPSILON;
+    };
+
+    const applyTransforms = () => {
+      const current = currentRef.current;
+      blobNodes.forEach((node, index) => {
+        const config = LOGIN_BACKGROUND_BLOBS[index];
+        if (!config) return;
+        node.style.transform = motionBlobTransform(config, current);
+      });
+    };
+
+    const render = () => {
+      rafRef.current = null;
+      const target = targetRef.current;
+      const current = currentRef.current;
+      current.x += (target.x - current.x) * LOGIN_MOTION_EASE;
+      current.y += (target.y - current.y) * LOGIN_MOTION_EASE;
+      applyTransforms();
+
+      if (!motionSettled()) {
+        rafRef.current = window.requestAnimationFrame(render);
+      }
+    };
+
+    const ensureFrame = () => {
+      if (rafRef.current) return;
+      rafRef.current = window.requestAnimationFrame(render);
+    };
+
+    const updateTarget = (clientX: number, clientY: number) => {
+      targetRef.current = normalizedPointerPosition(clientX, clientY);
+      ensureFrame();
+    };
+
+    const handlePointerMove = (event: PointerEvent) => {
+      updateTarget(event.clientX, event.clientY);
+    };
+
+    const handleMouseMove = (event: MouseEvent) => {
+      updateTarget(event.clientX, event.clientY);
+    };
+
+    const handleTouchMove = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      if (!touch) return;
+      updateTarget(touch.clientX, touch.clientY);
+    };
+
+    const handlePointerLeave = () => {
+      targetRef.current = { x: 0, y: 0 };
+      ensureFrame();
+    };
+
+    const isMobileMotion = isTouchOrCoarsePointer();
+    const supportsPointerEvent = "PointerEvent" in window;
+    if (isMobileMotion) {
+      window.addEventListener("touchmove", handleTouchMove, { passive: true });
+    } else if (supportsPointerEvent) {
+      window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    } else {
+      window.addEventListener("mousemove", handleMouseMove, { passive: true });
+    }
+    document.addEventListener("pointerleave", handlePointerLeave);
+    return () => {
+      if (isMobileMotion) {
+        window.removeEventListener("touchmove", handleTouchMove);
+      } else if (supportsPointerEvent) {
+        window.removeEventListener("pointermove", handlePointerMove);
+      } else {
+        window.removeEventListener("mousemove", handleMouseMove);
+      }
+      document.removeEventListener("pointerleave", handlePointerLeave);
+      if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
   return (
-    <div className="login-tech-bg" aria-hidden="true" data-testid="login-tech-bg">
-      {/* 底层：柔和的紫蓝角落极光晕染 */}
-      <div className="login-tech-aurora login-tech-aurora--violet" />
-      <div className="login-tech-aurora login-tech-aurora--sky" />
-      <div className="login-tech-aurora login-tech-aurora--top-sky" />
-
-      {/* 中层：36px × 36px 边缘径向渐隐工程细网格 */}
-      <div className="login-tech-grid" />
-
-      {/* 信号束层：沿水平/垂直网格线平稳穿梭的 1.5px 紫蓝微光束 */}
-      <div className="login-tech-beams">
-        {LOGIN_HORIZONTAL_BEAMS.map((beam, index) => (
-          <span
-            key={`h-${index}`}
-            className="login-beam-h"
-            style={{ top: beam.top, "--beam-dur": beam.duration, animationDelay: beam.delay } as CSSProperties}
-          />
-        ))}
-        {LOGIN_VERTICAL_BEAMS.map((beam, index) => (
-          <span
-            key={`v-${index}`}
-            className="login-beam-v"
-            style={{ left: beam.left, "--beam-dur": beam.duration, animationDelay: beam.delay } as CSSProperties}
-          />
+    <div ref={layerRef} className="fixed inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+      <div className="absolute" style={{ inset: "-14vh -14vw" }}>
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(circle at 50% 42%, rgba(255,255,255,0.42), rgba(255,255,255,0.08) 34%, transparent 56%), linear-gradient(135deg, rgba(255,255,255,0.16), rgba(255,255,255,0.22))",
+          }}
+        />
+        {LOGIN_BACKGROUND_BLOBS.map((blob, index) => (
+          <div
+            key={index}
+            className="absolute"
+            style={{ left: blob.left, top: blob.top }}
+          >
+            <div
+              data-motion-blob
+              className={`absolute will-change-transform motion-reduce:transition-none ${blob.sizeClass}`}
+              style={{
+                transform: motionBlobTransform(blob, { x: 0, y: 0 }),
+              }}
+            >
+              <div
+                className={`h-full w-full rounded-full blur-3xl ${index % 2 === 0 ? "login-aurora-breathe-a" : "login-aurora-breathe-b"}`}
+                style={
+                  {
+                    background: blobColors[index % blobColors.length],
+                    "--aurora-duration": blob.duration,
+                    animationDelay: blob.delay,
+                  } as CSSProperties
+                }
+              />
+            </div>
+          </div>
         ))}
       </div>
+      <div
+        className="absolute inset-x-0 top-0 h-[10svh] md:hidden"
+        style={{ background: `linear-gradient(to bottom, ${LOGIN_VIEWPORT_BACKGROUND} 0%, rgba(247,243,238,0.45) 45%, rgba(247,243,238,0) 100%)` }}
+      />
+      <div
+        className="absolute inset-x-0 bottom-0 h-[10svh] md:hidden"
+        style={{ background: `linear-gradient(to top, ${LOGIN_VIEWPORT_BACKGROUND} 0%, rgba(247,243,238,0.5) 45%, rgba(247,243,238,0) 100%)` }}
+      />
     </div>
   );
 }
@@ -486,13 +681,7 @@ export function Login() {
         {/* 主卡片区：垂直居中，弹起手机键盘时自然滚动不重叠 */}
         <main className="my-auto flex w-full justify-center py-5 sm:py-8">
           <div className="w-full max-w-[392px]">
-            <div className="login-glass-card relative overflow-hidden rounded-[28px] p-6 sm:p-8">
-              {/* 顶部高光掠影 */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-primary/30 to-transparent"
-              />
-
+            <div className="relative overflow-hidden rounded-[28px] border border-border/80 bg-card/88 p-6 shadow-[0_24px_60px_-15px_rgba(46,16,101,0.16),0_8px_20px_-6px_rgba(15,23,42,0.06)] ring-1 ring-border/40 backdrop-blur-2xl sm:p-8">
               <div className="mb-4 flex justify-center">
                 <div className="relative flex h-24 w-24 items-center justify-center">
                   <div
