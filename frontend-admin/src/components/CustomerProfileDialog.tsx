@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, ExternalLink, MapPin, Navigation, Phone, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
 import {
   DetailDrawer,
+  DetailDrawerAside,
   DetailDrawerBody,
   DetailDrawerContent,
   DetailDrawerDescription,
@@ -11,7 +12,9 @@ import {
   DetailDrawerFooter,
   DetailDrawerGrid,
   DetailDrawerHeader,
+  DetailDrawerMain,
   DetailDrawerSection,
+  DetailDrawerSplit,
   DetailDrawerTitle,
 } from "@/components/ui/detail-drawer";
 import { Button } from "@/components/ui/button";
@@ -128,7 +131,7 @@ export function CustomerProfileDialog({
 
   return (
     <DetailDrawer open={open} onOpenChange={onOpenChange}>
-      <DetailDrawerContent size="md">
+      <DetailDrawerContent size="lg">
         <DetailDrawerHeader>
           <DetailDrawerTitle className="flex items-center gap-2">
             <TycLogo className="h-5 w-5 shrink-0" hasData={!!profile} />
@@ -139,21 +142,25 @@ export function CustomerProfileDialog({
           </DetailDrawerDescription>
         </DetailDrawerHeader>
 
-        <DetailDrawerBody>
-          {loading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
-              <span className="btn-loader" aria-hidden="true" />
-              加载企业资讯中…
-            </div>
-          ) : !profile ? (
-            <DetailDrawerSection>
-              <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-                暂无缓存数据。点击下方「全量刷新」实时查询（消耗 3 次免费额度）。
+        {loading || !profile ? (
+          <DetailDrawerBody>
+            {loading ? (
+              <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
+                <span className="btn-loader" aria-hidden="true" />
+                加载企业资讯中…
               </div>
-            </DetailDrawerSection>
-          ) : (
-            <>
-              {/* 风险总览 */}
+            ) : (
+              <DetailDrawerSection>
+                <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+                  暂无缓存数据。点击下方「全量刷新」实时查询（消耗 3 次免费额度）。
+                </div>
+              </DetailDrawerSection>
+            )}
+          </DetailDrawerBody>
+        ) : (
+          <DetailDrawerSplit>
+            {/* 左主内容栏：风险总览、经营范围与简介、近期舆情 */}
+            <DetailDrawerMain>
               <DetailDrawerSection
                 title="风险总览"
                 extra={profile.risk?.fetchedAt ? formatDate(profile.risk.fetchedAt) : undefined}
@@ -203,8 +210,50 @@ export function CustomerProfileDialog({
                 ) : null}
               </DetailDrawerSection>
 
-              {/* 工商登记信息 */}
-              <DetailDrawerSection title="工商登记信息">
+              {(profile.businessScope || profile.profileText) ? (
+                <DetailDrawerSection title="经营与简介">
+                  <div className="space-y-3 text-xs leading-6 text-muted-foreground">
+                    {profile.businessScope ? (
+                      <div>
+                        <div className="mb-1 text-[11px] font-semibold text-foreground/80">经营范围</div>
+                        <p className="rounded-lg border border-border/60 bg-table-header/35 px-3 py-2.5 text-foreground/85">{profile.businessScope}</p>
+                      </div>
+                    ) : null}
+                    {profile.profileText ? (
+                      <div>
+                        <div className="mb-1 text-[11px] font-semibold text-foreground/80">企业简介</div>
+                        <p className="rounded-lg border border-border/60 bg-table-header/35 px-3 py-2.5 text-foreground/85">{profile.profileText}</p>
+                      </div>
+                    ) : null}
+                  </div>
+                </DetailDrawerSection>
+              ) : null}
+
+              {news.length ? (
+                <DetailDrawerSection title={`近期舆情（90 天 · ${news.length}）`}>
+                  <div className="divide-y divide-border/60">
+                    {news.map((n) => (
+                      <div key={n.id} className="py-2 first:pt-0 last:pb-0">
+                        {n.url ? (
+                          <a href={n.url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-primary hover:underline">
+                            {n.title}
+                          </a>
+                        ) : (
+                          <div className="text-sm font-medium text-foreground">{n.title}</div>
+                        )}
+                        <div className="mt-0.5 text-xs text-muted-foreground">
+                          {n.sourceName || "舆情来源"}{n.publishedAt ? ` · ${formatDate(n.publishedAt)}` : ""}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </DetailDrawerSection>
+              ) : null}
+            </DetailDrawerMain>
+
+            {/* 右侧属性栏：工商登记信息与企业标签 */}
+            <DetailDrawerAside>
+              <DetailDrawerSection title="工商登记信息" className="md:px-5">
                 <DetailDrawerGrid cols={2}>
                   <DetailDrawerField label="注册名" value={profile.companyName} fullWidth className={highlightClass("company_name")} />
                   <DetailDrawerField label="统一社会信用代码" value={profile.creditCode} tabular fullWidth />
@@ -287,51 +336,9 @@ export function CustomerProfileDialog({
                   </div>
                 ) : null}
               </DetailDrawerSection>
-
-              {/* 经营范围与简介 */}
-              {(profile.businessScope || profile.profileText) ? (
-                <DetailDrawerSection title="经营与简介" tinted>
-                  <div className="space-y-3 text-xs leading-6 text-muted-foreground">
-                    {profile.businessScope ? (
-                      <div>
-                        <div className="mb-1 text-[11px] font-semibold text-foreground/80">经营范围</div>
-                        <p>{profile.businessScope}</p>
-                      </div>
-                    ) : null}
-                    {profile.profileText ? (
-                      <div>
-                        <div className="mb-1 text-[11px] font-semibold text-foreground/80">企业简介</div>
-                        <p>{profile.profileText}</p>
-                      </div>
-                    ) : null}
-                  </div>
-                </DetailDrawerSection>
-              ) : null}
-
-              {/* 舆情 */}
-              {news.length ? (
-                <DetailDrawerSection title={`近期舆情（90 天 · ${news.length}）`}>
-                  <div className="divide-y divide-border/60">
-                    {news.map((n) => (
-                      <div key={n.id} className="py-2 first:pt-0 last:pb-0">
-                        {n.url ? (
-                          <a href={n.url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-primary hover:underline">
-                            {n.title}
-                          </a>
-                        ) : (
-                          <div className="text-sm font-medium text-foreground">{n.title}</div>
-                        )}
-                        <div className="mt-0.5 text-xs text-muted-foreground">
-                          {n.sourceName || "舆情来源"}{n.publishedAt ? ` · ${formatDate(n.publishedAt)}` : ""}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </DetailDrawerSection>
-              ) : null}
-            </>
-          )}
-        </DetailDrawerBody>
+            </DetailDrawerAside>
+          </DetailDrawerSplit>
+        )}
 
         <DetailDrawerFooter className="justify-between">
           <a href={tycSearchUrl} target="_blank" rel="noopener noreferrer">

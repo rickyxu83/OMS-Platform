@@ -17,14 +17,16 @@ import {
 } from "@/components/ui/dialog";
 import {
   DetailDrawer,
-  DetailDrawerBody,
+  DetailDrawerAside,
   DetailDrawerContent,
   DetailDrawerDescription,
   DetailDrawerField,
   DetailDrawerFooter,
   DetailDrawerGrid,
   DetailDrawerHeader,
+  DetailDrawerMain,
   DetailDrawerSection,
+  DetailDrawerSplit,
   DetailDrawerTitle,
 } from "@/components/ui/detail-drawer";
 import { buildAmapSearchUrl, isEmptyDetailValue, resolveSettledListPartition } from "@/lib/detail-links";
@@ -2058,272 +2060,277 @@ export function Customers() {
                   </DetailDrawerDescription>
                 </DetailDrawerHeader>
 
-                <DetailDrawerBody>
-                  {/* 核心指标条（紧凑扁平无套娃，无权分区不占指标位） */}
-                  <DetailDrawerSection tinted>
-                    <div className={`grid grid-cols-2 gap-x-4 gap-y-3 ${metricGridCols}`}>
-                      <div>
-                        <div className="text-[11px] font-medium text-muted-foreground">{t.dialog.serviceOrderCount}</div>
-                        <div className="mt-0.5 text-base font-semibold tabular-nums text-foreground">
-                          {Number(detailTarget.serviceOrderCount || 0)}
-                        </div>
-                      </div>
-                      {showDevicesSection ? (
-                        <div>
-                          <div className="text-[11px] font-medium text-muted-foreground">{t.dialog.deviceCount}</div>
+                <DetailDrawerSplit>
+                  {/* 左主内容栏：核心指标、巡检概况、关联设备、近期服务工单 */}
+                  <DetailDrawerMain>
+                    {/* 核心指标条（紧凑卡片无套娃，无权分区不占指标位） */}
+                    <DetailDrawerSection>
+                      <div className={`grid grid-cols-2 gap-2.5 rounded-xl border border-border/70 bg-table-header/60 p-2.5 ${metricGridCols}`}>
+                        <div className="rounded-lg border border-border/60 bg-popover px-3 py-2">
+                          <div className="text-[11px] font-medium text-muted-foreground">{t.dialog.serviceOrderCount}</div>
                           <div className="mt-0.5 text-base font-semibold tabular-nums text-foreground">
-                            {detailInsightLoading ? <span className="btn-loader btn-loader-sm" aria-hidden="true" /> : devices.length}
+                            {Number(detailTarget.serviceOrderCount || 0)}
                           </div>
                         </div>
-                      ) : null}
-                      {showInspectionsSection ? (
-                        <div>
-                          <div className="text-[11px] font-medium text-muted-foreground">{t.dialog.activeInspection}</div>
-                          <div className="mt-0.5 text-base font-semibold tabular-nums text-foreground">
-                            {detailInsightLoading ? <span className="btn-loader btn-loader-sm" aria-hidden="true" /> : activeSchedules.length}
+                        {showDevicesSection ? (
+                          <div className="rounded-lg border border-border/60 bg-popover px-3 py-2">
+                            <div className="text-[11px] font-medium text-muted-foreground">{t.dialog.deviceCount}</div>
+                            <div className="mt-0.5 text-base font-semibold tabular-nums text-foreground">
+                              {detailInsightLoading ? <span className="btn-loader btn-loader-sm" aria-hidden="true" /> : devices.length}
+                            </div>
+                          </div>
+                        ) : null}
+                        {showInspectionsSection ? (
+                          <div className="rounded-lg border border-border/60 bg-popover px-3 py-2">
+                            <div className="text-[11px] font-medium text-muted-foreground">{t.dialog.activeInspection}</div>
+                            <div className="mt-0.5 text-base font-semibold tabular-nums text-foreground">
+                              {detailInsightLoading ? <span className="btn-loader btn-loader-sm" aria-hidden="true" /> : activeSchedules.length}
+                            </div>
+                          </div>
+                        ) : null}
+                        <div className="rounded-lg border border-border/60 bg-popover px-3 py-2">
+                          <div className="text-[11px] font-medium text-muted-foreground">{t.dialog.updatedAt}</div>
+                          <div className="mt-0.5 text-sm font-medium tabular-nums text-foreground">
+                            {formatDate(detailTarget.updatedAt || detailTarget.createdAt)}
                           </div>
                         </div>
-                      ) : null}
-                      <div>
-                        <div className="text-[11px] font-medium text-muted-foreground">{t.dialog.updatedAt}</div>
-                        <div className="mt-0.5 text-sm font-medium tabular-nums text-foreground">
-                          {formatDate(detailTarget.updatedAt || detailTarget.createdAt)}
-                        </div>
                       </div>
-                    </div>
-                  </DetailDrawerSection>
+                    </DetailDrawerSection>
 
-                  {(detailInsightLoading || detailInsightError) ? (
-                    <div className="space-y-2 px-4 py-3 md:px-6">
-                      {detailInsightLoading ? (
-                        <div className="flex items-center gap-2 rounded-lg border border-border/70 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                          <span className="btn-loader btn-loader-sm" aria-hidden="true" />
-                          {t.dialog.loadingInsight}
-                        </div>
-                      ) : null}
-                      {detailInsightError ? (
-                        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                          {detailInsightError}
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
+                    {(detailInsightLoading || detailInsightError) ? (
+                      <div className="space-y-2 px-4 py-3 md:px-6">
+                        {detailInsightLoading ? (
+                          <div className="flex items-center gap-2 rounded-lg border border-border/70 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                            <span className="btn-loader btn-loader-sm" aria-hidden="true" />
+                            {t.dialog.loadingInsight}
+                          </div>
+                        ) : null}
+                        {detailInsightError ? (
+                          <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                            {detailInsightError}
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
 
-                  {/* 联系人与地址（全部为空时整节隐藏） */}
-                  {hasContactOrAddress ? (
-                    <DetailDrawerSection title="联系与地址">
-                      <div className="space-y-4">
-                        {contacts.length > 0 ? (
-                          <div>
-                            <div className="mb-1.5 text-xs font-medium text-muted-foreground">{t.dialog.contacts}</div>
-                            <div className="divide-y divide-border/60 rounded-lg border border-border/70">
-                              {contacts.map((contact, index) => (
-                                <div key={contact.id ?? `detail-contact-${index}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                                  <div className="min-w-0">
-                                    <div className="text-sm font-medium text-foreground">{contact.name || t.misc.unknown}</div>
-                                    {contact.email ? (
-                                      <a className="block truncate text-xs text-primary hover:underline" href={`mailto:${contact.email}`}>
-                                        {contact.email}
-                                      </a>
+                    {/* 巡检概况（无 inspection.view 权限或接口 403 时整节隐藏） */}
+                    {showInspectionsSection ? (
+                      <DetailDrawerSection
+                        title={t.dialog.inspectionStatus}
+                        extra={<Badge variant={inspectionOverallVariant}>{inspectionOverallLabel}</Badge>}
+                      >
+                        <DetailDrawerGrid cols={2}>
+                          <DetailDrawerField
+                            label={t.dialog.lastInspection}
+                            value={
+                              latestInspectionOrder ? (
+                                <span className="inline-flex flex-wrap items-center gap-1.5">
+                                  <span className="tabular-nums">{formatDate(latestInspectionOrder.serviceAt || latestInspectionOrder.createdAt)}</span>
+                                  <Badge variant={ORDER_STATUS_VARIANT[orderStatus(latestInspectionOrder)] || "secondary"}>
+                                    {orderStatusLabel(latestInspectionOrder)}
+                                  </Badge>
+                                </span>
+                              ) : t.dialog.noInspectionRecord
+                            }
+                          />
+                          <DetailDrawerField
+                            label={t.dialog.nextInspection}
+                            value={
+                              nextSchedule ? (
+                                <div>
+                                  <div className="tabular-nums">{formatDate(nextSchedule.nextRunAnchor)}</div>
+                                  <div className="truncate text-xs text-muted-foreground">
+                                    {[CADENCE_LABELS[nextSchedule.cadence || ""] || nextSchedule.cadence, nextSchedule.targetEngineerName].filter(Boolean).join(" · ")}
+                                  </div>
+                                </div>
+                              ) : t.dialog.noActiveInspection
+                            }
+                          />
+                          <DetailDrawerField
+                            label={t.dialog.currentInspectionStatus}
+                            value={<Badge variant={currentInspectionVariant}>{currentInspectionStatus}</Badge>}
+                          />
+                          <DetailDrawerField
+                            label={t.dialog.coveredDevices}
+                            value={
+                              <div>
+                                <span className="font-medium tabular-nums">
+                                  {devices.length ? `${coveredDeviceCount}/${devices.length} 台` : coveredDeviceCount ? `${coveredDeviceCount} 台` : "-"}
+                                </span>
+                                <span className="ml-1.5 text-xs text-muted-foreground">
+                                  （{activeSchedules.length}/{schedules.length} 计划）
+                                </span>
+                              </div>
+                            }
+                          />
+                        </DetailDrawerGrid>
+                        <div className="mt-3">
+                          <Button asChild variant="outline" size="sm">
+                            <Link to={inspectionPlanHref}>
+                              <ClipboardCheck className="mr-1.5 h-3.5 w-3.5" />
+                              {t.dialog.viewInspectionPlans}
+                            </Link>
+                          </Button>
+                        </div>
+                      </DetailDrawerSection>
+                    ) : null}
+
+                    {/* 关联设备（无权或 403 时隐藏） */}
+                    {showDevicesSection ? (
+                      <DetailDrawerSection
+                        title={t.dialog.deviceList}
+                        extra={devices.length ? <Badge variant="secondary">{devices.length}</Badge> : undefined}
+                      >
+                        {devices.length ? (
+                          <div className="divide-y divide-border/60 rounded-lg border border-border/70">
+                            {devices.slice(0, 8).map((device) => (
+                              <Link
+                                key={device.id}
+                                to={`/devices?deviceId=${encodeURIComponent(String(device.id))}`}
+                                className="flex min-h-[44px] flex-col justify-center px-3 py-2 transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-primary/5"
+                                title="点击查看设备详情"
+                              >
+                                <div title={customerDeviceLabel(device)} className="truncate text-sm font-medium text-primary">
+                                  {customerDeviceLabel(device)}
+                                </div>
+                                {(device.model || device.serialNo) ? (
+                                  <div className="mt-0.5 truncate text-xs text-muted-foreground tabular-nums">
+                                    {[device.model, device.serialNo].filter(Boolean).join(" · ")}
+                                  </div>
+                                ) : null}
+                              </Link>
+                            ))}
+                            {devices.length > 8 ? (
+                              <div className="px-3 py-2 text-xs text-muted-foreground">还有 {devices.length - 8} 台设备…</div>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <div className="text-sm text-muted-foreground">{t.dialog.noDevices}</div>
+                        )}
+                      </DetailDrawerSection>
+                    ) : null}
+
+                    {/* 近期服务工单（无权或 403 时隐藏） */}
+                    {showOrdersSection ? (
+                      <DetailDrawerSection
+                        title={t.dialog.recentOrders}
+                        extra={orders.length ? <Badge variant="secondary">{orders.length}</Badge> : undefined}
+                      >
+                        {orders.length ? (
+                          <div className="divide-y divide-border/60 rounded-lg border border-border/70">
+                            {orders.slice(0, 6).map((order) => {
+                              const status = orderStatus(order);
+                              return (
+                                <Link
+                                  key={order.id}
+                                  to={serviceOrderHref(order)}
+                                  className="block min-h-[44px] px-3 py-2.5 transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-primary/5"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="truncate font-mono text-sm font-semibold text-primary">
+                                      {order.orderNo || `#${order.id}`}
+                                    </span>
+                                    <Badge variant={ORDER_STATUS_VARIANT[status] || "secondary"} className="shrink-0">
+                                      {orderStatusLabel(order)}
+                                    </Badge>
+                                  </div>
+                                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                                    {!isEmptyDetailValue(order.deviceName) ? <span className="truncate">{order.deviceName}</span> : null}
+                                    <span className="tabular-nums">
+                                      {formatDate(order.serviceAt || order.createdAt)}
+                                      {order.inspectionScheduleId ? ` · ${t.dialog.recentInspection}` : ""}
+                                    </span>
+                                  </div>
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="text-sm text-muted-foreground">{t.dialog.noRecentOrders}</div>
+                        )}
+                      </DetailDrawerSection>
+                    ) : null}
+                  </DetailDrawerMain>
+
+                  {/* 右侧属性栏：联系与地址（全空隐藏）+ 客户档案与建档记录 */}
+                  <DetailDrawerAside>
+                    {hasContactOrAddress ? (
+                      <DetailDrawerSection title="联系与地址" className="md:px-5">
+                        <div className="space-y-4">
+                          {contacts.length > 0 ? (
+                            <div>
+                              <div className="mb-1.5 text-xs font-medium text-muted-foreground">{t.dialog.contacts}</div>
+                              <div className="divide-y divide-border/60 rounded-lg border border-border/70 bg-popover">
+                                {contacts.map((contact, index) => (
+                                  <div key={contact.id ?? `detail-contact-${index}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                                    <div className="min-w-0">
+                                      <div className="text-sm font-medium text-foreground">{contact.name || t.misc.unknown}</div>
+                                      {contact.email ? (
+                                        <a className="block truncate text-xs text-primary hover:underline" href={`mailto:${contact.email}`}>
+                                          {contact.email}
+                                        </a>
+                                      ) : null}
+                                    </div>
+                                    {contact.phone ? (
+                                      <div className="shrink-0 text-sm">{renderPhoneLink(contact.phone)}</div>
                                     ) : null}
                                   </div>
-                                  {contact.phone ? (
-                                    <div className="shrink-0 text-sm">{renderPhoneLink(contact.phone)}</div>
-                                  ) : null}
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ) : null}
-
-                        {!isEmptyDetailValue(detailTarget.address) ? (
-                          <div>
-                            <div className="mb-1 text-xs font-medium text-muted-foreground">{t.dialog.address}</div>
-                            {mapHref ? (
-                              <a
-                                href={mapHref}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="group inline-flex items-start gap-1.5 text-sm leading-6 text-foreground hover:text-primary"
-                                title="在高德地图中打开导航"
-                              >
-                                <MapPin className="mt-1 h-3.5 w-3.5 shrink-0 text-primary" />
-                                <span className="underline-offset-4 group-hover:underline">{detailTarget.address}</span>
-                                <Navigation className="mt-1 h-3 w-3 shrink-0 text-muted-foreground group-hover:text-primary" />
-                              </a>
-                            ) : (
-                              <div className="text-sm leading-6 text-foreground">{detailTarget.address}</div>
-                            )}
-                          </div>
-                        ) : null}
-
-                        {canManageSalesDeliveryAddress && !isEmptyDetailValue(detailTarget.salesDeliveryAddress) ? (
-                          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2">
-                            <div className="text-xs font-medium text-amber-800 dark:text-amber-300">{t.dialog.salesDeliveryAddress}</div>
-                            <div className="mt-0.5 text-sm text-foreground">{detailTarget.salesDeliveryAddress}</div>
-                          </div>
-                        ) : null}
-
-                        {detailTarget.latitude != null && detailTarget.longitude != null ? (
-                          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                            <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                            <span className="truncate">{detailTarget.mapPoiName || t.dialog.selectedCoordinate}</span>
-                            <span className="shrink-0 font-mono tabular-nums">
-                              {Number(detailTarget.latitude).toFixed(5)}, {Number(detailTarget.longitude).toFixed(5)}
-                            </span>
-                          </div>
-                        ) : null}
-                      </div>
-                    </DetailDrawerSection>
-                  ) : null}
-
-                  {/* 巡检概况（无 inspection.view 权限或接口 403 时整节隐藏） */}
-                  {showInspectionsSection ? (
-                    <DetailDrawerSection
-                      title={t.dialog.inspectionStatus}
-                      tinted
-                      extra={<Badge variant={inspectionOverallVariant}>{inspectionOverallLabel}</Badge>}
-                    >
-                      <DetailDrawerGrid cols={2}>
-                        <DetailDrawerField
-                          label={t.dialog.lastInspection}
-                          value={
-                            latestInspectionOrder ? (
-                              <span className="inline-flex flex-wrap items-center gap-1.5">
-                                <span className="tabular-nums">{formatDate(latestInspectionOrder.serviceAt || latestInspectionOrder.createdAt)}</span>
-                                <Badge variant={ORDER_STATUS_VARIANT[orderStatus(latestInspectionOrder)] || "secondary"}>
-                                  {orderStatusLabel(latestInspectionOrder)}
-                                </Badge>
-                              </span>
-                            ) : t.dialog.noInspectionRecord
-                          }
-                        />
-                        <DetailDrawerField
-                          label={t.dialog.nextInspection}
-                          value={
-                            nextSchedule ? (
-                              <div>
-                                <div className="tabular-nums">{formatDate(nextSchedule.nextRunAnchor)}</div>
-                                <div className="truncate text-xs text-muted-foreground">
-                                  {[CADENCE_LABELS[nextSchedule.cadence || ""] || nextSchedule.cadence, nextSchedule.targetEngineerName].filter(Boolean).join(" · ")}
-                                </div>
+                                ))}
                               </div>
-                            ) : t.dialog.noActiveInspection
-                          }
-                        />
-                        <DetailDrawerField
-                          label={t.dialog.currentInspectionStatus}
-                          value={<Badge variant={currentInspectionVariant}>{currentInspectionStatus}</Badge>}
-                        />
-                        <DetailDrawerField
-                          label={t.dialog.coveredDevices}
-                          value={
+                            </div>
+                          ) : null}
+
+                          {!isEmptyDetailValue(detailTarget.address) ? (
                             <div>
-                              <span className="font-medium tabular-nums">
-                                {devices.length ? `${coveredDeviceCount}/${devices.length} 台` : coveredDeviceCount ? `${coveredDeviceCount} 台` : "-"}
-                              </span>
-                              <span className="ml-1.5 text-xs text-muted-foreground">
-                                （{activeSchedules.length}/{schedules.length} 计划）
+                              <div className="mb-1 text-xs font-medium text-muted-foreground">{t.dialog.address}</div>
+                              {mapHref ? (
+                                <a
+                                  href={mapHref}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="group inline-flex items-start gap-1.5 text-sm leading-6 text-foreground hover:text-primary"
+                                  title="在高德地图中打开导航"
+                                >
+                                  <MapPin className="mt-1 h-3.5 w-3.5 shrink-0 text-primary" />
+                                  <span className="underline-offset-4 group-hover:underline">{detailTarget.address}</span>
+                                  <Navigation className="mt-1 h-3 w-3 shrink-0 text-muted-foreground group-hover:text-primary" />
+                                </a>
+                              ) : (
+                                <div className="text-sm leading-6 text-foreground">{detailTarget.address}</div>
+                              )}
+                            </div>
+                          ) : null}
+
+                          {canManageSalesDeliveryAddress && !isEmptyDetailValue(detailTarget.salesDeliveryAddress) ? (
+                            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2">
+                              <div className="text-xs font-medium text-amber-800 dark:text-amber-300">{t.dialog.salesDeliveryAddress}</div>
+                              <div className="mt-0.5 text-sm text-foreground">{detailTarget.salesDeliveryAddress}</div>
+                            </div>
+                          ) : null}
+
+                          {detailTarget.latitude != null && detailTarget.longitude != null ? (
+                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                              <span className="truncate">{detailTarget.mapPoiName || t.dialog.selectedCoordinate}</span>
+                              <span className="shrink-0 font-mono tabular-nums">
+                                {Number(detailTarget.latitude).toFixed(5)}, {Number(detailTarget.longitude).toFixed(5)}
                               </span>
                             </div>
-                          }
-                        />
-                      </DetailDrawerGrid>
-                      <div className="mt-3">
-                        <Button asChild variant="outline" size="sm">
-                          <Link to={inspectionPlanHref}>
-                            <ClipboardCheck className="mr-1.5 h-3.5 w-3.5" />
-                            {t.dialog.viewInspectionPlans}
-                          </Link>
-                        </Button>
-                      </div>
-                    </DetailDrawerSection>
-                  ) : null}
-
-                  {/* 关联设备（无权或 403 时隐藏） */}
-                  {showDevicesSection ? (
-                    <DetailDrawerSection
-                      title={t.dialog.deviceList}
-                      extra={devices.length ? <Badge variant="secondary">{devices.length}</Badge> : undefined}
-                    >
-                      {devices.length ? (
-                        <div className="divide-y divide-border/60 rounded-lg border border-border/70">
-                          {devices.slice(0, 8).map((device) => (
-                            <Link
-                              key={device.id}
-                              to={`/devices?deviceId=${encodeURIComponent(String(device.id))}`}
-                              className="flex min-h-[44px] flex-col justify-center px-3 py-2 transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-primary/5"
-                              title="点击查看设备详情"
-                            >
-                              <div title={customerDeviceLabel(device)} className="truncate text-sm font-medium text-primary">
-                                {customerDeviceLabel(device)}
-                              </div>
-                              {(device.model || device.serialNo) ? (
-                                <div className="mt-0.5 truncate text-xs text-muted-foreground tabular-nums">
-                                  {[device.model, device.serialNo].filter(Boolean).join(" · ")}
-                                </div>
-                              ) : null}
-                            </Link>
-                          ))}
-                          {devices.length > 8 ? (
-                            <div className="px-3 py-2 text-xs text-muted-foreground">还有 {devices.length - 8} 台设备…</div>
                           ) : null}
                         </div>
-                      ) : (
-                        <div className="text-sm text-muted-foreground">{t.dialog.noDevices}</div>
-                      )}
-                    </DetailDrawerSection>
-                  ) : null}
+                      </DetailDrawerSection>
+                    ) : null}
 
-                  {/* 近期服务工单（无权或 403 时隐藏） */}
-                  {showOrdersSection ? (
-                    <DetailDrawerSection
-                      title={t.dialog.recentOrders}
-                      extra={orders.length ? <Badge variant="secondary">{orders.length}</Badge> : undefined}
-                    >
-                      {orders.length ? (
-                        <div className="divide-y divide-border/60 rounded-lg border border-border/70">
-                          {orders.slice(0, 6).map((order) => {
-                            const status = orderStatus(order);
-                            return (
-                              <Link
-                                key={order.id}
-                                to={serviceOrderHref(order)}
-                                className="block min-h-[44px] px-3 py-2.5 transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-primary/5"
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="truncate font-mono text-sm font-semibold text-primary">
-                                    {order.orderNo || `#${order.id}`}
-                                  </span>
-                                  <Badge variant={ORDER_STATUS_VARIANT[status] || "secondary"} className="shrink-0">
-                                    {orderStatusLabel(order)}
-                                  </Badge>
-                                </div>
-                                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                                  {!isEmptyDetailValue(order.deviceName) ? <span className="truncate">{order.deviceName}</span> : null}
-                                  <span className="tabular-nums">
-                                    {formatDate(order.serviceAt || order.createdAt)}
-                                    {order.inspectionScheduleId ? ` · ${t.dialog.recentInspection}` : ""}
-                                  </span>
-                                </div>
-                              </Link>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <div className="text-sm text-muted-foreground">{t.dialog.noRecentOrders}</div>
-                      )}
+                    <DetailDrawerSection title="建档记录" className="md:px-5">
+                      <DetailDrawerGrid cols={2}>
+                        <DetailDrawerField label="客户编号" value={detailTarget.code} tabular />
+                        <DetailDrawerField label={t.list.salesperson} value={detailTarget.salesperson} />
+                        <DetailDrawerField label={t.dialog.createdAt} value={formatDate(detailTarget.createdAt)} tabular />
+                        <DetailDrawerField label={t.dialog.updatedAt} value={formatDate(detailTarget.updatedAt)} tabular />
+                      </DetailDrawerGrid>
                     </DetailDrawerSection>
-                  ) : null}
-
-                  {/* 建档时间 */}
-                  <DetailDrawerSection title="建档记录" tinted>
-                    <DetailDrawerGrid cols={2}>
-                      <DetailDrawerField label={t.dialog.createdAt} value={formatDate(detailTarget.createdAt)} tabular />
-                      <DetailDrawerField label={t.dialog.updatedAt} value={formatDate(detailTarget.updatedAt)} tabular />
-                    </DetailDrawerGrid>
-                  </DetailDrawerSection>
-                </DetailDrawerBody>
+                  </DetailDrawerAside>
+                </DetailDrawerSplit>
 
                 <DetailDrawerFooter>
                   <Button variant="outline" onClick={() => setDetailTarget(null)}>
