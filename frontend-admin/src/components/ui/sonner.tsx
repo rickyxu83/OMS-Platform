@@ -20,6 +20,12 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={resolvedAppearance}
       position={isMobile ? "top-center" : "bottom-right"}
+      mobileOffset={{
+        top: "calc(0.75rem + env(safe-area-inset-top, 0px))",
+        bottom: "calc(0.75rem + env(safe-area-inset-bottom, 0px))",
+        left: "1rem",
+        right: "1rem",
+      }}
       richColors
       closeButton
       className="toaster group"

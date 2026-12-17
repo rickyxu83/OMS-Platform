@@ -144,8 +144,8 @@ const DetailDrawerContent = React.forwardRef<
           // 公共基础：浮层使用纯实底 bg-popover，杜绝透出底层表格文字，flex 纵向布局（固定顶/底 + 中间滚动）
           "bg-popover text-popover-foreground fixed z-50 flex flex-col overflow-hidden shadow-2xl outline-none",
           "data-[state=open]:animate-in data-[state=closed]:animate-out duration-200",
-          // 手机端（<768px）：底部滑出近全高 Bottom Sheet
-          "max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:h-[92vh] max-md:supports-[height:100dvh]:h-[92dvh] max-md:w-full max-md:rounded-t-2xl max-md:border-t max-md:border-border/80",
+          // 手机端（<768px）：底部滑出近全高 Bottom Sheet，顶部严守 safe-area-inset-top 防刘海/灵动岛遮挡
+          "max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:h-[92vh] max-md:supports-[height:100dvh]:h-[92dvh] max-md:max-h-[calc(100vh-max(1.25rem,env(safe-area-inset-top,0px)))] max-md:supports-[height:100dvh]:max-h-[calc(100dvh-max(1.25rem,env(safe-area-inset-top,0px)))] max-md:w-full max-md:rounded-t-2xl max-md:border-t max-md:border-border/80",
           "max-md:data-[state=open]:slide-in-from-bottom max-md:data-[state=closed]:slide-out-to-bottom",
           // 桌面/平板端（≥768px）：居中大圆角双栏浮卡，视线居中不转头
           "md:left-1/2 md:top-1/2 md:right-auto md:bottom-auto md:-translate-x-1/2 md:-translate-y-1/2 md:max-h-[85vh] md:supports-[max-height:85dvh]:max-h-[85dvh] md:rounded-[20px] md:border md:border-border/80 md:shadow-[0_28px_72px_rgba(15,23,42,0.22),0_6px_20px_rgba(88,43,139,0.08)]",
@@ -230,7 +230,7 @@ function DetailDrawerBody({ className, ...props }: React.ComponentProps<"div">) 
     <div
       data-slot="detail-drawer-body"
       className={cn(
-        "min-h-0 flex-1 overflow-y-auto overscroll-contain divide-y divide-border/70",
+        "min-h-0 flex-1 overflow-y-auto overscroll-contain divide-y divide-border/70 max-md:last:pb-[max(1rem,env(safe-area-inset-bottom,0px))]",
         className,
       )}
       {...props}

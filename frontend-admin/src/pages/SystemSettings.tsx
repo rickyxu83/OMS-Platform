@@ -716,7 +716,7 @@ export function SystemSettings() {
   }
 
   return (
-    <PageContainer className="pb-16">
+    <PageContainer className="pb-28 lg:pb-16">
       <PageHeader
         title="系统设置"
         subtitle="集成密钥、自动提醒与登录公告的集中配置入口"
@@ -1433,7 +1433,7 @@ export function SystemSettings() {
       )}
 
       {!loading && activeTab !== "announcements" && (
-        <div className="fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] left-0 right-0 z-40 border-t bg-background/95 px-4 shadow-[0_-8px_22px_rgba(15,23,42,0.07)] backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:bottom-0 lg:left-[var(--admin-sidebar-width)]">
+        <div className="fixed bottom-[calc(3.85rem+max(0.5rem,env(safe-area-inset-bottom,0px)))] left-0 right-0 z-40 border-t bg-background/95 px-4 shadow-[0_-8px_22px_rgba(15,23,42,0.07)] backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:bottom-0 lg:left-[var(--admin-sidebar-width)]">
           <div className="mx-auto flex min-h-11 max-w-screen-2xl flex-col gap-1.5 py-1.5 sm:flex-row sm:items-center sm:justify-between lg:h-11 lg:py-0">
             <div className="text-xs text-muted-foreground">
               修改系统配置后，点击保存才会生效。

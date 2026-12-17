@@ -1764,7 +1764,7 @@ export function Devices() {
   return (
     <PageContainer className="max-md:space-y-2 max-md:px-3 max-md:py-2.5">
       {normalizationProgress ? (
-        <div className="fixed right-4 top-4 z-[60] w-80 sm:right-6 sm:top-6">
+        <div className="fixed right-4 top-[calc(1rem+env(safe-area-inset-top,0px))] z-[60] w-80 max-w-[calc(100vw-2rem)] sm:right-6 sm:top-6">
           <ProgressPanel progress={normalizationProgress} title="型号后台搜索" />
         </div>
       ) : null}

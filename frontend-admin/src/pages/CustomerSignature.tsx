@@ -262,7 +262,7 @@ export function CustomerSignature() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col bg-gradient-to-b from-primary/10 via-muted/20 to-muted/40 px-4 py-6 text-foreground sm:py-10">
+    <main className="flex min-h-screen supports-[min-height:100dvh]:min-h-[100dvh] flex-col bg-gradient-to-b from-primary/10 via-muted/20 to-muted/40 px-4 pt-[max(1.5rem,calc(1rem+env(safe-area-inset-top,0px)))] pb-[max(1.5rem,calc(1rem+env(safe-area-inset-bottom,0px)))] text-foreground sm:py-10">
       <div className="mx-auto w-full max-w-2xl flex-1">
         {loading ? (
           <div className="flex items-center justify-center gap-2 rounded-2xl border bg-background p-10 text-sm text-muted-foreground shadow-xl shadow-primary/5">

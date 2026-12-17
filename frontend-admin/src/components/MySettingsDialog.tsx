@@ -675,7 +675,7 @@ export function MySettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[min(94vh,860px)] max-h-[94vh] w-[calc(100vw-0.75rem)] max-w-[calc(100vw-0.75rem)] flex-col gap-0 overflow-hidden rounded-xl bg-card p-0 sm:h-[min(90vh,960px)] sm:max-h-[90vh] sm:w-[calc(100vw-2rem)] sm:max-w-[calc(100vw-2rem)] sm:p-0 supports-[height:100dvh]:h-[min(94dvh,860px)] supports-[height:100dvh]:max-h-[94dvh] sm:supports-[height:100dvh]:h-[min(90dvh,960px)] sm:supports-[height:100dvh]:max-h-[90dvh] lg:h-[min(88vh,820px)] lg:max-w-[1120px] lg:supports-[height:100dvh]:h-[min(88dvh,820px)]">
+      <DialogContent className="flex h-[min(94vh,860px)] max-h-[calc(100vh-max(1.5rem,env(safe-area-inset-top,0px))-max(1.5rem,env(safe-area-inset-bottom,0px)))] w-[calc(100vw-0.75rem)] max-w-[calc(100vw-0.75rem)] flex-col gap-0 overflow-hidden rounded-xl bg-card p-0 sm:h-[min(90vh,960px)] sm:max-h-[90vh] sm:w-[calc(100vw-2rem)] sm:max-w-[calc(100vw-2rem)] sm:p-0 supports-[height:100dvh]:h-[min(94dvh,860px)] supports-[height:100dvh]:max-h-[calc(100dvh-max(1.5rem,env(safe-area-inset-top,0px))-max(1.5rem,env(safe-area-inset-bottom,0px)))] sm:supports-[height:100dvh]:h-[min(90dvh,960px)] sm:supports-[height:100dvh]:max-h-[90dvh] lg:h-[min(88vh,820px)] lg:max-w-[1120px] lg:supports-[height:100dvh]:h-[min(88dvh,820px)]">
         {/* 隐藏文件选择器（三端共用） */}
         <input
           ref={fileInputRef}

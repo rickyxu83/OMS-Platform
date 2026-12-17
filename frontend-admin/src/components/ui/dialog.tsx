@@ -73,16 +73,16 @@ const DialogContent = React.forwardRef<
   const variantClasses =
     variant === "form"
       ? cn(
-          // 手机端：底部弹出表单 sheet，单手可达、不挤占左右边距
-          "max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:left-0 max-md:translate-x-0 max-md:translate-y-0 max-md:max-w-none max-md:rounded-t-2xl max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:max-h-[92vh] max-md:supports-[height:100dvh]:max-h-[92dvh] max-md:pb-[max(1rem,env(safe-area-inset-bottom))]",
+          // 手机端：底部弹出表单 sheet，单手可达、不挤占左右边距，上下均预留系统安全区
+          "max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:left-0 max-md:translate-x-0 max-md:translate-y-0 max-md:max-w-none max-md:rounded-t-2xl max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:max-h-[min(92vh,calc(100vh-max(1.25rem,env(safe-area-inset-top,0px))))] max-md:supports-[height:100dvh]:max-h-[min(92dvh,calc(100dvh-max(1.25rem,env(safe-area-inset-top,0px))))] max-md:pb-[max(1rem,env(safe-area-inset-bottom,0px))]",
           "max-md:data-[state=open]:slide-in-from-bottom max-md:data-[state=closed]:slide-out-to-bottom",
           // 平板与桌面端：居中弹窗
           "md:top-[50%] md:left-[50%] md:translate-x-[-50%] md:translate-y-[-50%] md:max-h-[calc(100vh-2.5rem)] md:supports-[height:100dvh]:max-h-[calc(100dvh-2.5rem)] md:max-w-lg md:rounded-2xl",
           "md:data-[state=closed]:zoom-out-95 md:data-[state=open]:zoom-in-95",
         )
       : variant === "confirm"
-        ? "top-[50%] left-[50%] translate-x-[-50%] translate-y-[-50%] max-h-[calc(100vh-2rem)] supports-[height:100dvh]:max-h-[calc(100dvh-2rem)] max-w-[calc(100%-1.5rem)] rounded-2xl sm:max-w-[440px] data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
-        : "top-[50%] left-[50%] translate-x-[-50%] translate-y-[-50%] max-h-[calc(100vh-2rem)] supports-[height:100dvh]:max-h-[calc(100dvh-2rem)] max-w-[calc(100%-1.5rem)] rounded-xl sm:max-w-lg sm:rounded-2xl data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95";
+        ? "top-[50%] left-[50%] translate-x-[-50%] translate-y-[-50%] max-h-[calc(100vh-2rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] supports-[height:100dvh]:max-h-[calc(100dvh-2rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] max-w-[calc(100%-1.5rem)] rounded-2xl sm:max-w-[440px] data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
+        : "top-[50%] left-[50%] translate-x-[-50%] translate-y-[-50%] max-h-[calc(100vh-2rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] supports-[height:100dvh]:max-h-[calc(100dvh-2rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] max-w-[calc(100%-1.5rem)] rounded-xl sm:max-w-lg sm:rounded-2xl data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95";
 
   return (
   <DialogPortal>

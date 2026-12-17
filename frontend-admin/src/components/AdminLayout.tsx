@@ -677,8 +677,11 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const currentRoleLabel = strings.roles[currentUser.role] || currentUser.role || "";
   const currentDisplayName = displayUserName(currentUser);
 
+  const isFullHeightDesktopPage = currentPage === "smart-report";
+  const hasMobileBottomNav = !hideMobileChrome && mobileNavItems.length > 0;
+
   return (
-    <div className="oms-workbench-shell relative flex h-screen" style={layoutStyle}>
+    <div className="oms-workbench-shell relative flex h-screen supports-[height:100dvh]:h-[100dvh]" style={layoutStyle}>
       {/* Sidebar */}
       <aside
         data-collapsed={isCollapsedRail ? "true" : "false"}
@@ -702,7 +705,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
           sidebarOpen ? "translate-x-0" : "-translate-x-full max-lg:pointer-events-none lg:translate-x-0"
         } ${
           desktopCollapsed ? "lg:w-[72px]" : "lg:w-[236px]"
-        } oms-sidebar fixed inset-y-0 left-0 z-40 w-[60vw] max-w-[210px] flex-shrink-0 overflow-hidden max-lg:rounded-r-[18px] max-lg:pt-[env(safe-area-inset-top,0px)] lg:relative lg:z-[2] lg:max-w-none lg:shadow-none`}
+        } oms-sidebar fixed inset-y-0 left-0 z-40 w-[60vw] max-w-[210px] flex-shrink-0 overflow-hidden max-lg:h-screen max-lg:supports-[height:100dvh]:h-[100dvh] max-lg:rounded-r-[18px] max-lg:pt-[env(safe-area-inset-top,0px)] lg:relative lg:z-[2] lg:max-w-none lg:shadow-none`}
       >
         <style>{`
           @keyframes admin-test-banner-sweep {
@@ -1228,14 +1231,21 @@ export function AdminLayout({ children }: AdminLayoutProps) {
 
       {/* Main Content */}
       <div className="relative z-[1] flex-1 flex flex-col min-w-0 overflow-hidden bg-transparent">
+        {/* 手机端顶部安全区占位：独立于滚动容器之外，确保页面顶部内容与 sticky 工具条都不被刘海/灵动岛/系统顶栏遮挡；桌面隐藏，env=0 时高度为 0 */}
+        <div aria-hidden="true" className="oms-mobile-safe-top shrink-0 lg:hidden" />
 
         {/* Page Content：key 随 pathname 变化触发进入动画，PUSH 右滑入、POP（返回）左滑入 */}
+        {/* 注意：子容器必须用 min-h-full 而非固定 h-full，否则超高页面溢出出子容器后，滚动容器底部 padding 会失效导致最底按钮被底栏遮挡 */}
         <main
           ref={contentRef}
-          className={`mobile-admin-content relative z-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-transparent lg:pb-0 ${hideMobileChrome ? "pb-0" : "pb-[calc(5rem_+_env(safe-area-inset-bottom,0px))]"}`}
+          data-has-mobile-nav={hasMobileBottomNav ? "true" : "false"}
+          data-hide-mobile-chrome={hideMobileChrome ? "true" : "false"}
+          className="mobile-admin-content relative z-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-transparent"
         >
-          {/* h-full 把 main 的高度传给整页高度型页面（如智能报表对话+预览布局）；普通列表页内容超高时随 main 滚动，行为不变 */}
-          <div key={location.pathname} className={`h-full ${navigationType === "POP" ? "route-enter-pop" : "route-enter-push"}`}>
+          <div
+            key={location.pathname}
+            className={`mobile-admin-page ${isFullHeightDesktopPage ? "min-h-full lg:h-full" : "min-h-full"} ${navigationType === "POP" ? "route-enter-pop" : "route-enter-push"}`}
+          >
             {children}
           </div>
         </main>

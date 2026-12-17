@@ -369,9 +369,36 @@
   }
 }
 
+.oms-mobile-safe-top {
+  height: env(safe-area-inset-top, 0px);
+  background: var(--background);
+}
+
 @media (max-width: 1023px) {
-  .mobile-admin-content > div {
-    padding: 1rem;
+  .mobile-admin-content {
+    scroll-padding-top: 0.75rem;
+    scroll-padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .mobile-admin-content[data-has-mobile-nav="true"] {
+    scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .mobile-admin-content[data-hide-mobile-chrome="true"] {
+    scroll-padding-top: 4.5rem;
+  }
+
+  /* 手机端页面内容区：各业务页已自带水平/顶部内边距，此处统一承接左右安全区与底栏+底部安全区留白（落在 min-h-full 容器上避免固定高度子容器溢出失效） */
+  .mobile-admin-content > .mobile-admin-page {
+    padding: 0 env(safe-area-inset-right, 0px) calc(1.5rem + env(safe-area-inset-bottom, 0px)) env(safe-area-inset-left, 0px);
+  }
+
+  .mobile-admin-content[data-has-mobile-nav="true"] > .mobile-admin-page {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .mobile-admin-content[data-hide-mobile-chrome="true"] > .mobile-admin-page {
+    padding: 0 env(safe-area-inset-right, 0px) calc(1rem + env(safe-area-inset-bottom, 0px)) env(safe-area-inset-left, 0px);
   }
 
   .mobile-admin-content h1.text-3xl {
@@ -380,7 +407,7 @@
   }
 
   .mobile-bottom-nav {
-    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
   }
 }
 

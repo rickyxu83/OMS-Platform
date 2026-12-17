@@ -463,8 +463,9 @@ export function TechIntelCard({
         {isCompactViewport && filteredItems.length > 5 ? (
           <button
             type="button"
+            data-testid="tech-intel-expand-btn"
             onClick={() => setExpanded((prev) => !prev)}
-            className="mt-2.5 flex w-full items-center justify-center gap-1 rounded-lg border border-border/80 bg-muted/40 py-2 text-xs font-medium text-muted-foreground transition-colors active:bg-muted"
+            className="mt-2.5 flex min-h-[44px] w-full items-center justify-center gap-1 rounded-lg border border-border/80 bg-muted/40 py-2.5 text-xs font-medium text-muted-foreground transition-colors active:bg-muted"
           >
             {expanded ? "收起情报" : `展开其余 ${hiddenCount} 条情报`}
             <ChevronDown className={`h-3.5 w-3.5 transition-transform ${expanded ? "rotate-180" : ""}`} />
