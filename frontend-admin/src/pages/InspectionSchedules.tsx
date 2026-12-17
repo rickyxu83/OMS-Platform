@@ -613,7 +613,7 @@ export function InspectionSchedules() {
   const customerOptionsDropdown = dialogOpen && customerOptionsOpen && customerDropdownBox
     ? (
       <div
-        className="absolute z-[80] overflow-y-auto rounded-md border border-border bg-background p-1 shadow-xl"
+        className="absolute z-[80] overflow-y-auto rounded-md border border-border bg-popover text-popover-foreground p-1 shadow-xl"
         style={{
           top: customerDropdownBox.top,
           left: customerDropdownBox.left,
@@ -651,7 +651,7 @@ export function InspectionSchedules() {
   const engineerOptionsDropdown = dialogOpen && engineerOptionsOpen && engineerDropdownBox
     ? (
       <div
-        className="absolute z-[80] space-y-1.5 overflow-y-auto overscroll-contain rounded-md border border-border bg-background p-3 shadow-xl"
+        className="absolute z-[80] space-y-1.5 overflow-y-auto overscroll-contain rounded-md border border-border bg-popover text-popover-foreground p-3 shadow-xl"
         style={{
           top: engineerDropdownBox.top,
           left: engineerDropdownBox.left,

@@ -1393,12 +1393,12 @@ export function Attendance() {
             <button
               type="button"
               onClick={() => setRecordView("detail")}
-              className={`h-8 flex-1 rounded-md px-4 font-medium transition md:flex-none ${recordView === "detail" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+              className={`h-8 flex-1 rounded-md px-4 font-medium transition md:flex-none ${recordView === "detail" ? "bg-popover text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
             >申请明细</button>
             <button
               type="button"
               onClick={() => setRecordView("summary")}
-              className={`h-8 flex-1 rounded-md px-4 font-medium transition md:flex-none ${recordView === "summary" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+              className={`h-8 flex-1 rounded-md px-4 font-medium transition md:flex-none ${recordView === "summary" ? "bg-popover text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
             >月度汇总</button>
           </div>
           ) : null}
@@ -1533,7 +1533,7 @@ export function Attendance() {
                     {activeStats.length ? (
                       <div className="mt-2.5 grid grid-cols-2 gap-1.5">
                         {activeStats.map((stat) => (
-                          <div key={stat.label} className="rounded-lg bg-background px-2.5 py-1.5 text-xs ring-1 ring-inset ring-border/60">
+                          <div key={stat.label} className="rounded-lg bg-card px-2.5 py-1.5 text-xs ring-1 ring-inset ring-border/60">
                             <div className="flex items-center justify-between gap-1">
                               <span className="text-muted-foreground">{stat.label}</span>
                               <span className="font-semibold tabular-nums text-foreground">{stat.value}</span>
@@ -1864,17 +1864,17 @@ export function Attendance() {
               <button
                 type="button"
                 onClick={() => setSettingsView("rules")}
-                className={`h-8 flex-1 rounded-md px-2 font-medium transition md:flex-none md:px-4 ${settingsView === "rules" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                className={`h-8 flex-1 rounded-md px-2 font-medium transition md:flex-none md:px-4 ${settingsView === "rules" ? "bg-popover text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
               >审批流程</button>
               <button
                 type="button"
                 onClick={() => setSettingsView("leaveTypes")}
-                className={`h-8 flex-1 rounded-md px-2 font-medium transition md:flex-none md:px-4 ${settingsView === "leaveTypes" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                className={`h-8 flex-1 rounded-md px-2 font-medium transition md:flex-none md:px-4 ${settingsView === "leaveTypes" ? "bg-popover text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
               >假别管理</button>
               <button
                 type="button"
                 onClick={() => setSettingsView("holidays")}
-                className={`h-8 flex-1 rounded-md px-2 font-medium transition md:flex-none md:px-4 ${settingsView === "holidays" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                className={`h-8 flex-1 rounded-md px-2 font-medium transition md:flex-none md:px-4 ${settingsView === "holidays" ? "bg-popover text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
               >工作日历</button>
             </div>
           ) : null}

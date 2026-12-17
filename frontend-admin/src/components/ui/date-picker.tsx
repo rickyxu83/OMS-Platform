@@ -91,7 +91,7 @@ export function DatePicker({ value, onChange, placeholder = "选择日期", aria
 
   return (
     <div ref={ref} className={`relative min-w-0 ${className}`}>
-      <div className={`flex h-9 w-full min-w-0 items-center overflow-hidden rounded-md border border-input bg-card dark:bg-input-background shadow-sm transition-colors hover:border-ring/60 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 ${triggerClassName}`}>
+      <div className={`flex h-9 w-full min-w-0 items-center overflow-hidden rounded-md border border-input bg-popover dark:bg-input-background shadow-sm transition-colors hover:border-ring/60 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 ${triggerClassName}`}>
         <button
           type="button"
           aria-label={ariaLabel || placeholder}
@@ -100,7 +100,7 @@ export function DatePicker({ value, onChange, placeholder = "选择日期", aria
           className="flex h-full min-w-0 flex-1 items-center gap-2 px-2.5 text-left text-sm focus:outline-none"
         >
           <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <span title={value || placeholder} className={value ? "truncate text-slate-900" : "truncate text-slate-400"}>
+          <span title={value || placeholder} className={value ? "truncate text-foreground" : "truncate text-muted-foreground"}>
             {value || placeholder}
           </span>
         </button>
@@ -130,7 +130,7 @@ export function DatePicker({ value, onChange, placeholder = "选择日期", aria
           style={panelPos ? { top: panelPos.top, left: panelPos.left } : undefined}
         >
           {/* 年份：窄屏顶部横向滚动条，桌面左侧纵列 */}
-          <div className="flex shrink-0 gap-1 overflow-x-auto border-b bg-muted/40 px-2 py-1.5 text-center text-xs sm:block sm:max-h-[320px] sm:w-[72px] sm:overflow-x-hidden sm:overflow-y-auto sm:border-r sm:border-b-0 sm:px-0 sm:py-2 sm:text-sm">
+          <div className="flex shrink-0 gap-1 overflow-x-auto border-b bg-table-header/70 px-2 py-1.5 text-center text-xs sm:block sm:max-h-[320px] sm:w-[72px] sm:overflow-x-hidden sm:overflow-y-auto sm:border-r sm:border-b-0 sm:px-0 sm:py-2 sm:text-sm">
             {YEARS.map((y) => (
               <button
                 key={y}

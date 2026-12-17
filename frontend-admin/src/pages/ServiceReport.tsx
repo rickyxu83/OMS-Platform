@@ -3597,7 +3597,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
                 </div>
               )}
             </div>
-            <DialogFooter className="flex-row justify-end gap-2 border-t bg-background px-5 py-4 sm:px-6">
+            <DialogFooter className="flex-row justify-end gap-2 border-t bg-popover px-5 py-4 sm:px-6">
               <Button variant="outline" onClick={clearAttachmentPreview}>取消预览</Button>
               {attachmentPreviewFile ? (
                 <Button

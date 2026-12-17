@@ -2595,7 +2595,7 @@ export function Customers() {
               </div>
             </div>
           </div>
-          <DialogFooter className="shrink-0 border-t border-border/80 bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
+          <DialogFooter className="shrink-0 border-t border-border/80 bg-popover px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
             <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>
               {t.actions.cancel}
             </Button>
