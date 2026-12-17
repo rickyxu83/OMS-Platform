@@ -68,7 +68,12 @@ export async function request(path: string, options: RequestInit = {}) {
   let response: Response
   try {
     response = await fetch(`${API_BASE}${path}`, { ...options, headers, credentials: 'include' })
-  } catch {
+  } catch (err: any) {
+    if (options.signal?.aborted || err?.name === 'AbortError') {
+      const abortErr = new Error('请求已取消')
+      abortErr.name = 'AbortError'
+      throw abortErr
+    }
     throw new Error('无法连接服务器')
   }
 
@@ -217,7 +222,7 @@ export async function fetchSummaryStream(path: string, onProgress?: (progress: S
 
 export const api = {
   get: (path: string) => request(path),
-  post: (path: string, body?: any) => request(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
+  post: (path: string, body?: any, options?: RequestInit) => request(path, { ...options, method: 'POST', body: body ? JSON.stringify(body) : undefined }),
   postForm: (path: string, body: FormData) => request(path, { method: 'POST', body }),
   put: (path: string, body?: any) => request(path, { method: 'PUT', body: body ? JSON.stringify(body) : undefined }),
   patch: (path: string, body?: any) => request(path, { method: 'PATCH', body: body ? JSON.stringify(body) : undefined }),

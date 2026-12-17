@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRight, Eye, EyeOff, Fingerprint, Globe, Loader2, LockKeyhole, TriangleAlert, UserRound } from "lucide-react";
-import { startAuthentication } from "@simplewebauthn/browser";
+import { startAuthentication, WebAuthnAbortService } from "@simplewebauthn/browser";
+import {
+  createPasskeyCeremonyCoordinator,
+  isSilentPasskeyFallbackError,
+} from "@/lib/passkey-ceremony";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -285,7 +289,13 @@ export function Login() {
   // 通行密钥（002-login-security）：login-methods 探测 + 浏览器能力探测双重门控，不满足就不出现入口
   const [passkeyAvailable, setPasskeyAvailable] = useState(false);
   const [passkeyLoading, setPasskeyLoading] = useState(false);
-  const passkeyActiveRef = useRef(false);
+  const passkeyCoordinatorRef = useRef<ReturnType<typeof createPasskeyCeremonyCoordinator> | null>(null);
+  if (!passkeyCoordinatorRef.current) {
+    passkeyCoordinatorRef.current = createPasskeyCeremonyCoordinator({
+      startAuthentication,
+      cancelCeremony: () => WebAuthnAbortService.cancelCeremony(),
+    });
+  }
   // identifier-first 单框流：先只问账号，再按账号能力决定唤起生物识别还是展开密码框
   const [step, setStep] = useState<"identifier" | "password">("identifier");
 
@@ -491,53 +501,57 @@ export function Login() {
   useEffect(() => {
     if (!passkeyAvailable) return;
     let active = true;
-    passkeyActiveRef.current = true;
+    const coordinator = passkeyCoordinatorRef.current!;
     (async () => {
-      try {
-        const conditionalReady = await PublicKeyCredential.isConditionalMediationAvailable?.().catch(() => false);
-        if (!active || !conditionalReady) return;
-        const options = await api.post("/auth/webauthn/login/options", { identifier: "" });
-        if (!active) return;
-        // useBrowserAutofill：挂起等待用户从自动填充中选择；其他 WebAuthn 调用会自动中止它
-        const response = await startAuthentication({ optionsJSON: options.publicKey, useBrowserAutofill: true });
-        if (!active) return;
-        if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) startLoginTransition();
-        const verify = await api.post("/auth/webauthn/login/verify", { challengeToken: options.challengeToken, response });
-        if (!active) {
-          cancelLoginTransition();
-          return;
-        }
-        const result = completeLogin(verify, true);
-        routeAfterLogin(result);
-      } catch {
-        cancelLoginTransition(); /* 用户未选择/被中止：静默 */
-      }
+      const conditionalReady = await PublicKeyCredential.isConditionalMediationAvailable?.().catch(() => false);
+      if (!active || !conditionalReady) return;
+      await coordinator.startConditional({
+        fetchOptions: (signal) => api.post("/auth/webauthn/login/options", { identifier: "" }, { signal }),
+        verify: (challengeToken, response, signal) => api.post("/auth/webauthn/login/verify", { challengeToken, response }, { signal }),
+        onVerifiedStart: () => {
+          if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) startLoginTransition();
+        },
+        onAuthenticated: (verify) => {
+          if (!active) {
+            cancelLoginTransition();
+            return;
+          }
+          const result = completeLogin(verify, true);
+          routeAfterLogin(result);
+        },
+        onError: () => {
+          cancelLoginTransition(); /* 用户未选择/被显式验证中止：静默 */
+        },
+      });
     })();
     return () => {
       active = false;
-      passkeyActiveRef.current = false;
+      coordinator.dispose();
       cancelLoginTransition();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [passkeyAvailable]);
 
-  // 通行密钥登录尝试：成功返回 true；账号无凭据/用户取消/接口异常返回 false（由调用方落密码步）
+  // 通行密钥登录尝试：成功返回 true；账号无凭据/用户取消/超时/中止返回 false（由调用方静默落密码步）
   const attemptPasskeyLogin = async (identifier: string): Promise<boolean> => {
     if (!passkeyAvailable) return false;
     setPasskeyLoading(true);
     try {
-      const options = await api.post("/auth/webauthn/login/options", { identifier });
-      if (!(options?.publicKey?.allowCredentials || []).length) return false;
-      const response = await startAuthentication({ optionsJSON: options.publicKey });
-      // 乐观过渡：指纹/人脸一通过立即开播动画，前段正好盖住 verify 网络往返（消除暂停感）
-      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) startLoginTransition();
-      const verify = await api.post("/auth/webauthn/login/verify", { challengeToken: options.challengeToken, response });
+      const outcome = await passkeyCoordinatorRef.current!.runExplicitAuthentication({
+        fetchOptions: (signal) => api.post("/auth/webauthn/login/options", { identifier }, { signal }),
+        verify: (challengeToken, response, signal) => api.post("/auth/webauthn/login/verify", { challengeToken, response }, { signal }),
+        onVerifiedStart: () => {
+          // 乐观过渡：指纹/人脸一通过立即开播动画，前段正好盖住 verify 网络往返（消除暂停感）
+          if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) startLoginTransition();
+        },
+      });
+      if (outcome.status === "no_credentials") return false;
       if (rememberMe) {
         localStorage.setItem("remembered_username", identifier);
       } else {
         localStorage.removeItem("remembered_username");
       }
-      const result = completeLogin(verify, rememberMe);
+      const result = completeLogin(outcome.verifyResult, rememberMe);
       if (!routeAfterLogin(result)) {
         cancelLoginTransition();
         setError(t.errorAuth);
@@ -545,8 +559,8 @@ export function Login() {
       return true;
     } catch (err: any) {
       cancelLoginTransition();
-      // NotAllowedError/AbortError = 用户取消/本机无匹配凭据/超时：静默落密码步
-      if (err?.name !== "NotAllowedError" && err?.name !== "AbortError") {
+      // NotAllowedError/AbortError/PasskeyTimeoutError = 用户取消/本机无匹配凭据/Safari 挂起超时：静默落密码步
+      if (!isSilentPasskeyFallbackError(err)) {
         setError(err?.message || t.errorFallback);
       }
       return false;
