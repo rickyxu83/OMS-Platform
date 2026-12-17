@@ -2,6 +2,7 @@ const {
   listTechIntel,
   getTechIntelDetail,
   listSubscriptions,
+  listSourceHealth,
   refreshTechIntel,
   updateSubscriptionReview,
   createManualSubscription,
