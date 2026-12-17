@@ -575,6 +575,13 @@ function extractOrderKeywords(orderRows = []) {
     }
 
     // 动态发现未知软件/产品：匹配 "BrandName v7.2" / "ProductName 12.x" 这类带版本号的专有名词
+    // 治理门槛（2026-12-17 佬拍板）：品牌词必须在已知厂商词典里才纳入，防「Apple iOS」误提取为「iOS」
+    const knownVendorWords = new Set()
+    for (const entry of allEntries) {
+      knownVendorWords.add(entry.keyword)
+      knownVendorWords.add(entry.displayName.toLowerCase())
+      for (const alias of entry.aliases) knownVendorWords.add(alias.toLowerCase())
+    }
     const verMatches = rawText.matchAll(/\b([A-Z][A-Za-z0-9_-]{3,20})\s+(?:v|ver\.?)?\d+\.\d+(?:\.\d+)?\b/g)
     for (const m of verMatches) {
       const rawName = m[1]
@@ -582,6 +589,8 @@ function extractOrderKeywords(orderRows = []) {
       if (IGNORED_UNKNOWN_TOKENS.has(key)) continue
       // 已在内置或扩展词典中的跳过
       if (allEntries.some((e) => e.keyword === key || e.aliases.includes(key))) continue
+      // 品牌词必须在已知厂商词典里才纳入（防「Apple iOS」误提取为「iOS」）
+      if (!knownVendorWords.has(key)) continue
       let cand = unknownCandidates.get(key)
       if (!cand) {
         cand = {
@@ -604,7 +613,24 @@ function extractOrderKeywords(orderRows = []) {
   }
 
   // 未知候选词需要出现 >= 2 次才纳入，防止一次性拼写噪音污染订阅表
+  // 同产品不同版本合并（2026-12-17 佬拍板）：去掉版本号后缀归并（如「VMware vSphere 7.0」与「VMware vSphere 8.0」合并为「VMware vSphere」）
+  const normalizedCandidates = new Map()
   for (const cand of unknownCandidates.values()) {
+    const normalized = cand.keyword.replace(/\s+(?:v|ver\.?)?\d+\.\d+(?:\.\d+)?\s*$/, '').trim()
+    if (!normalized || normalized === cand.keyword) {
+      normalizedCandidates.set(cand.keyword, cand)
+      continue
+    }
+    const existing = normalizedCandidates.get(normalized)
+    if (existing) {
+      existing.count += cand.count
+      for (const [cid, cname] of cand.customers) existing.customers.set(cid, cname)
+      if (!existing.aliases.includes(cand.keyword)) existing.aliases.push(cand.keyword)
+    } else {
+      normalizedCandidates.set(normalized, { ...cand, keyword: normalized, aliases: [normalized, cand.keyword] })
+    }
+  }
+  for (const cand of normalizedCandidates.values()) {
     if (cand.count >= 2 && !foundMap.has(cand.keyword)) {
       foundMap.set(cand.keyword, cand)
     }
@@ -1058,14 +1084,35 @@ function buildDynamicNvdQueries(inventory, { maxQueries = 18 } = {}) {
   if (subByKey.has('dell') && hasDeviceMatching(/\bunity\b/)) {
     pushTarget('dell', 'Dell Unity', { resultsPerPage: 10, preferLatest: true })
   }
+  if (subByKey.has('dell') && hasDeviceMatching(/power\s*edge/)) {
+    pushTarget('dell', 'Dell PowerEdge', { resultsPerPage: 10, preferLatest: true })
+  }
+  if (subByKey.has('dell') && hasDeviceMatching(/power\s*vault/)) {
+    pushTarget('dell', 'Dell PowerVault', { resultsPerPage: 10, preferLatest: true })
+  }
   if (subByKey.has('netapp') && hasDeviceMatching(/\bfas\d|\baff\b|\be28/)) {
     pushTarget('netapp', 'NetApp ONTAP', { resultsPerPage: 12, preferLatest: true })
+  }
+  if (subByKey.has('netapp') && hasDeviceMatching(/e-series|santricity|e28/)) {
+    pushTarget('netapp', 'NetApp E-Series', { resultsPerPage: 10, preferLatest: true })
   }
   if (subByKey.has('huawei') && hasDeviceMatching(/ocean\s*stor/)) {
     pushTarget('huawei', 'Huawei OceanStor', { resultsPerPage: 10, preferLatest: true })
   }
+  if (subByKey.has('huawei') && hasDeviceMatching(/cloud\s*engine/)) {
+    pushTarget('huawei', 'Huawei CloudEngine', { resultsPerPage: 10, preferLatest: true })
+  }
   if (subByKey.has('hpe') && hasDeviceMatching(/nimble|primera|alletra|3par|msa\s*20/)) {
     pushTarget('hpe', 'Hewlett Packard Enterprise', { resultsPerPage: 15, preferLatest: true })
+  }
+  if (subByKey.has('hpe') && hasDeviceMatching(/proliant|dl\d{3}/)) {
+    pushTarget('hpe', 'HPE ProLiant', { resultsPerPage: 10, preferLatest: true })
+  }
+  if (subByKey.has('ibm') && hasDeviceMatching(/storwize|flashsystem|v\d{4}/)) {
+    pushTarget('ibm', 'IBM Storwize', { resultsPerPage: 10, preferLatest: true })
+  }
+  if (subByKey.has('veeam')) {
+    pushTarget('veeam', 'Veeam', { resultsPerPage: 15, preferLatest: true })
   }
 
   // 2) 核心软件基线（虚拟化 / 备份 / OS）：强制保底槽位，绝不被硬件厂商挤掉

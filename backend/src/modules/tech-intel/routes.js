@@ -12,5 +12,6 @@ router.post('/subscriptions', requireIntelManager, controller.createSubscription
 router.patch('/subscriptions/:id', requireIntelManager, controller.reviewSubscription)
 router.post('/refresh', requireIntelManager, controller.refresh)
 router.get('/:id', controller.detail)
+router.post('/:id/feedback', controller.feedback)
 
 module.exports = router

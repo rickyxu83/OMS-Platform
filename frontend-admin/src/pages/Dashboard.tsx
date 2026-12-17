@@ -799,6 +799,7 @@ export function Dashboard() {
   const [selectedIntel, setSelectedIntel] = useState<TechIntelItem | null>(null);
   const [subscriptionsOpen, setSubscriptionsOpen] = useState(false);
   const [subscriptions, setSubscriptions] = useState<TechIntelSubscription[]>([]);
+  const [sourceHealth, setSourceHealth] = useState<Array<{ sourceKey: string; sourceName: string; lastRunAt: string; errorCount: number; totalFetched: number; runCount: number; status: "green" | "yellow" | "red" }>>([]);
   const [subscriptionsLoading, setSubscriptionsLoading] = useState(false);
   // 当前用户的客户名列表（用于「只看我的客户」过滤）
   const [myCustomerNames, setMyCustomerNames] = useState<Set<string>>(new Set());
@@ -872,8 +873,10 @@ export function Dashboard() {
     try {
       const res: any = await api.get("/tech-intel/subscriptions");
       setSubscriptions(Array.isArray(res?.items) ? res.items : []);
+      setSourceHealth(Array.isArray(res?.sourceHealth) ? res.sourceHealth : []);
     } catch {
       setSubscriptions([]);
+      setSourceHealth([]);
     } finally {
       setSubscriptionsLoading(false);
     }
@@ -1921,6 +1924,7 @@ export function Dashboard() {
         open={subscriptionsOpen}
         onClose={() => setSubscriptionsOpen(false)}
         subscriptions={subscriptions}
+        sourceHealth={sourceHealth}
         loading={subscriptionsLoading}
         canManage={canRefreshTechIntel}
         onReview={handleReviewSubscription}

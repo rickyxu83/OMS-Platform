@@ -1,4 +1,6 @@
 import { useMemo, useState, type CSSProperties } from "react";
+import { api } from "@/services/api";
+import { toast } from "sonner";
 import {
   AlertTriangle,
   Ban,
@@ -524,6 +526,22 @@ interface TechIntelDetailDrawerProps {
 
 export function TechIntelDetailDrawer({ item, onClose }: TechIntelDetailDrawerProps) {
   const sev = item ? (SEVERITY_STYLE[item.severity] || SEVERITY_STYLE.info) : SEVERITY_STYLE.info;
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
+
+  // 单条误报反馈（2026-12-17 佬拍板）：工程师在情报详情页点「误报/不适用」，沉淀排除词表
+  const handleFeedback = async (action: "false_positive" | "not_applicable") => {
+    if (!item) return;
+    setFeedbackBusy(true);
+    try {
+      await api.post(`/tech-intel/${item.id}/feedback`, { action });
+      toast.success(action === "false_positive" ? "已标记误报" : "已标记不适用");
+      onClose();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "反馈失败");
+    } finally {
+      setFeedbackBusy(false);
+    }
+  };
 
   return (
     <DetailDrawer open={Boolean(item)} onOpenChange={(open) => !open && onClose()}>
@@ -777,6 +795,16 @@ export function TechIntelDetailDrawer({ item, onClose }: TechIntelDetailDrawerPr
           <Button variant="outline" onClick={onClose}>
             关闭
           </Button>
+          {item?.id ? (
+            <>
+              <Button variant="ghost" size="sm" className="text-rose-600 hover:bg-rose-50" disabled={feedbackBusy} onClick={() => handleFeedback("false_positive")}>
+                误报
+              </Button>
+              <Button variant="ghost" size="sm" className="text-amber-600 hover:bg-amber-50" disabled={feedbackBusy} onClick={() => handleFeedback("not_applicable")}>
+                不适用
+              </Button>
+            </>
+          ) : null}
           {item?.vendorUrl ? (
             <Button
               onClick={() => window.open(item.vendorUrl!, "_blank", "noopener,noreferrer")}
@@ -796,6 +824,7 @@ interface TechIntelSubscriptionsDrawerProps {
   open: boolean;
   onClose: () => void;
   subscriptions: TechIntelSubscription[];
+  sourceHealth?: Array<{ sourceKey: string; sourceName: string; lastRunAt: string; errorCount: number; totalFetched: number; runCount: number; status: "green" | "yellow" | "red" }>;
   loading: boolean;
   canManage?: boolean;
   onReview?: (id: number, action: "confirm" | "block" | "enable") => Promise<void>;
@@ -806,6 +835,7 @@ export function TechIntelSubscriptionsDrawer({
   open,
   onClose,
   subscriptions,
+  sourceHealth = [],
   loading,
   canManage = false,
   onReview,
@@ -1045,6 +1075,23 @@ export function TechIntelSubscriptionsDrawer({
               })
           )}
         </DetailDrawerBody>
+        {/* 源健康监控（2026-12-17 佬拍板）：每源最近成功抓取与条数，连续失败或长期零新增显式告警 */}
+        {sourceHealth.length ? (
+          <div className="border-t border-border/60 px-4 py-3">
+            <div className="text-xs font-semibold text-muted-foreground mb-2">数据源健康状态</div>
+            <div className="space-y-1.5">
+              {sourceHealth.map((source) => (
+                <div key={source.sourceKey} className="flex items-center gap-2 text-xs">
+                  <span className={`inline-block h-2 w-2 rounded-full ${source.status === 'green' ? 'bg-emerald-500' : source.status === 'yellow' ? 'bg-amber-500' : 'bg-rose-500'}`} />
+                  <span className="flex-1 truncate">{source.sourceName}</span>
+                  <span className="text-muted-foreground">
+                    {source.totalFetched} 条 · {source.errorCount > 0 ? `${source.errorCount} 次失败` : '正常'} · {source.lastRunAt ? new Date(source.lastRunAt).toLocaleString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <DetailDrawerFooter>
           <Button variant="outline" onClick={onClose}>
             关闭

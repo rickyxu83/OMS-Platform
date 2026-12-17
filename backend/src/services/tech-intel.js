@@ -105,6 +105,31 @@ async function ensureTables() {
   await query(
     "ALTER TABLE tech_intel_items MODIFY COLUMN match_scope ENUM('customer_model', 'customer_vendor', 'catalog', 'order_software', 'software_product') NOT NULL DEFAULT 'catalog'",
   )
+  // 源健康监控（2026-12-17 佬拍板）：每源记录最近成功抓取与条数，连续失败或长期零新增显式告警
+  await query(
+    `CREATE TABLE IF NOT EXISTS tech_intel_source_runs (
+      id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      source_key VARCHAR(64) NOT NULL,
+      source_name VARCHAR(128) NOT NULL,
+      run_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      fetched_count INT NOT NULL DEFAULT 0,
+      error_message VARCHAR(500) DEFAULT NULL,
+      KEY idx_intel_source_runs_source (source_key, run_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  )
+  // 单条误报反馈（2026-12-17 佬拍板）：工程师在情报详情页点「误报/不适用」，沉淀排除词表
+  await query(
+    `CREATE TABLE IF NOT EXISTS tech_intel_feedback (
+      id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      item_id BIGINT UNSIGNED NOT NULL,
+      user_id BIGINT UNSIGNED NOT NULL,
+      action ENUM('false_positive', 'not_applicable') NOT NULL,
+      note VARCHAR(500) DEFAULT NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uk_intel_feedback_item_user (item_id, user_id),
+      KEY idx_intel_feedback_item (item_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  )
   tablesReady = true
 }
 
@@ -388,6 +413,12 @@ async function loadInventoryAndSyncSubscriptions() {
     aliases: parseJsonSafe(row.aliasesJson, builtinByKey.get(row.keyword)?.aliases || [row.keyword]),
   }))
 
+  // 订阅治理（2026-12-17 佬拍板）：pending 状态 30 天未确认自动删除，防噪音堆积
+  await query(
+    `DELETE FROM tech_intel_subscriptions
+     WHERE review_status = 'pending' AND created_at < DATE_SUB(NOW(), INTERVAL 30 DAY)`,
+  )
+
   return {
     subscriptions,
     catalogModels,
@@ -446,10 +477,10 @@ async function fetchCisaKevItems() {
 // Source 2: NIST NVD CVE 2.0 API（按产品线/厂商/软件关键词抓近期 CVE，自动遵守 120 天窗口、支持 429 退避重试与尾页抓最新）
 async function fetchNvdKeywordItems(
   keywordQuery,
-  { apiKey = '', days = 90, resultsPerPage = 15, preferLatest = true, delayMs = 6200 } = {},
+  { apiKey = '', days = 115, resultsPerPage = 15, preferLatest = true, delayMs = 6200 } = {},
 ) {
   const results = []
-  const safeDays = Math.min(115, Math.max(7, Number(days) || 90))
+  const safeDays = Math.min(115, Math.max(7, Number(days) || 115))
   const headers = apiKey ? { apiKey } : {}
   const end = new Date()
   const start = new Date(end.getTime() - safeDays * 24 * 3600 * 1000)
@@ -826,19 +857,43 @@ async function refreshTechIntel() {
     // 1) 同步订阅范围（型号库 + 在用设备 + 历史工单动态扩充）
     const inventory = await loadInventoryAndSyncSubscriptions()
 
-    // 2) 并行抓取 CISA KEV + 厂商官方直连源（含 Broadcom VMware 官方安全通告 API）
+    // 2) 并行抓取 CISA KEV + 厂商官方直连源（含 Broadcom VMware 官方安全通告 API）+ 源健康监控
+    const sourceRuns = []
+    const recordRun = (sourceKey, sourceName, fetchedCount, errorMessage = null) => {
+      sourceRuns.push({ sourceKey, sourceName, fetchedCount, errorMessage })
+    }
+    const fetchWithHealth = async (sourceKey, sourceName, fetcher) => {
+      try {
+        const items = await fetcher()
+        recordRun(sourceKey, sourceName, items.length)
+        return items
+      } catch (error) {
+        recordRun(sourceKey, sourceName, 0, error.message || 'fetch failed')
+        return []
+      }
+    }
     const [kevItems, ciscoItems, vmwareItems, redhatItems, ubuntuItems, debianItems] = await Promise.all([
-      fetchCisaKevItems(),
-      fetchCiscoRssItems(),
-      fetchBroadcomVmwareAdvisories(),
-      fetchRedhatApiItems(),
-      fetchUbuntuRssItems(),
-      fetchDebianRssItems(),
+      fetchWithHealth('cisa_kev', 'CISA KEV 在野利用库', fetchCisaKevItems),
+      fetchWithHealth('cisco_rss', 'Cisco PSIRT RSS', fetchCiscoRssItems),
+      fetchWithHealth('broadcom_vmware', 'Broadcom / VMware 官方安全通告 API', fetchBroadcomVmwareAdvisories),
+      fetchWithHealth('redhat_api', 'Red Hat Security Data CVE API', fetchRedhatApiItems),
+      fetchWithHealth('ubuntu_rss', 'Ubuntu Security Notices RSS', fetchUbuntuRssItems),
+      fetchWithHealth('debian_rss', 'Debian Security Advisories RSS', fetchDebianRssItems),
     ])
+    // 落库源健康记录（连续失败或长期零新增在情报区显式告警，绝不静默失效）
+    for (const run of sourceRuns) {
+      await query(
+        `INSERT INTO tech_intel_source_runs (source_key, source_name, fetched_count, error_message)
+         VALUES (:sourceKey, :sourceName, :fetchedCount, :errorMessage)`,
+        run,
+      )
+    }
 
     // 3) 均衡分层 NVD 定向查询：客户在用存储产品线（PowerStore/Unity/ONTAP/OceanStor/HPE）+ 核心软件基线（VMware/Veeam/Windows Server/Veritas）+ 工单自动发现词 + 主力硬件厂商
+    // NVD 源健康监控：按查询词聚合条数与失败原因
     const nvdTargets = buildDynamicNvdQueries(inventory, { maxQueries: 16 })
     const nvdItems = []
+    const nvdRuns = new Map()
     // 无 API Key 时 NVD 限制 5 req / 30s：前 4 个快速突发，之后按 6.2s 节流避免 HTTP 429 静默丢数据
     const nvdDelayMs = nvdApiKey ? 250 : 6200
     for (let i = 0; i < nvdTargets.length; i++) {
@@ -847,14 +902,28 @@ async function refreshTechIntel() {
         await sleep(waitMs)
       }
       const target = nvdTargets[i]
-      const batch = await fetchNvdKeywordItems(target.query, {
-        apiKey: nvdApiKey,
-        days: 90,
-        resultsPerPage: target.resultsPerPage || 15,
-        preferLatest: target.preferLatest !== false,
-        delayMs: nvdDelayMs,
-      })
-      nvdItems.push(...batch)
+      try {
+        const batch = await fetchNvdKeywordItems(target.query, {
+          apiKey: nvdApiKey,
+          days: 115,
+          resultsPerPage: target.resultsPerPage || 15,
+          preferLatest: target.preferLatest !== false,
+          delayMs: nvdDelayMs,
+        })
+        nvdItems.push(...batch)
+        const prev = nvdRuns.get(target.keyword) || { fetchedCount: 0, errorMessage: null }
+        nvdRuns.set(target.keyword, { fetchedCount: prev.fetchedCount + batch.length, errorMessage: prev.errorMessage })
+      } catch (error) {
+        const prev = nvdRuns.get(target.keyword) || { fetchedCount: 0, errorMessage: null }
+        nvdRuns.set(target.keyword, { fetchedCount: prev.fetchedCount, errorMessage: error.message || 'fetch failed' })
+      }
+    }
+    for (const [keyword, run] of nvdRuns) {
+      await query(
+        `INSERT INTO tech_intel_source_runs (source_key, source_name, fetched_count, error_message)
+         VALUES (:sourceKey, :sourceName, :fetchedCount, :errorMessage)`,
+        { sourceKey: `nvd_${keyword}`, sourceName: `NVD 定向查询（${keyword}）`, fetchedCount: run.fetchedCount, errorMessage: run.errorMessage },
+      )
     }
 
     const allRaw = [
@@ -1173,6 +1242,33 @@ async function listSubscriptions() {
   }))
 }
 
+// 源健康监控（2026-12-17 佬拍板）：每源最近成功抓取与条数，连续失败或长期零新增显式告警
+async function listSourceHealth() {
+  await ensureTables()
+  const rows = await query(
+    `SELECT source_key, source_name, MAX(run_at) AS lastRunAt,
+            SUM(CASE WHEN error_message IS NOT NULL THEN 1 ELSE 0 END) AS errorCount,
+            SUM(fetched_count) AS totalFetched,
+            COUNT(*) AS runCount
+     FROM tech_intel_source_runs
+     WHERE run_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+     GROUP BY source_key, source_name
+     ORDER BY lastRunAt DESC`,
+  )
+  return rows.map((row) => ({
+    sourceKey: row.source_key,
+    sourceName: row.source_name,
+    lastRunAt: row.lastRunAt,
+    errorCount: Number(row.errorCount || 0),
+    totalFetched: Number(row.totalFetched || 0),
+    runCount: Number(row.runCount || 0),
+    // 健康灯：连续 3 次失败或 7 天内零新增 → 红；有失败但有成功 → 黄；全部成功且有产出 → 绿
+    status: Number(row.errorCount || 0) >= 3 || Number(row.totalFetched || 0) === 0 ? 'red'
+      : Number(row.errorCount || 0) > 0 ? 'yellow'
+      : 'green',
+  }))
+}
+
 // 工单提交/修改后的轻量增量提取（只扫单张工单，异步不阻塞接口；新词入订阅表，待下次定时或手动同步即纳入抓取）
 async function syncOrderKeywordsForOrder(orderId) {
   const id = Number(orderId)
@@ -1305,6 +1401,7 @@ module.exports = {
   listTechIntel,
   getTechIntelDetail,
   listSubscriptions,
+  listSourceHealth,
   updateSubscriptionReview,
   createManualSubscription,
 }
