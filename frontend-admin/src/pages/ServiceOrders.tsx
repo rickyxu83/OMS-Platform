@@ -2381,7 +2381,7 @@ export function ServiceOrders() {
       />
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="flex max-h-[calc(100vh-2rem)] supports-[height:100dvh]:max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-[640px]">
+        <DialogContent variant="form" className="flex flex-col overflow-hidden md:max-w-[640px]">
           <DialogHeader>
             <DialogTitle>{t.actions.create}</DialogTitle>
             <DialogDescription>{t.dialogs.createDesc}</DialogDescription>
@@ -2519,7 +2519,7 @@ export function ServiceOrders() {
       </Dialog>
 
       <Dialog open={assignOpen} onOpenChange={setAssignOpen}>
-        <DialogContent className="flex max-h-[calc(100vh-2rem)] supports-[height:100dvh]:max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-[520px]">
+        <DialogContent variant="form" className="flex flex-col overflow-hidden md:max-w-[520px]">
           <DialogHeader>
             <DialogTitle>{t.actions.assign}</DialogTitle>
             <DialogDescription>{t.dialogs.assignDesc}</DialogDescription>
@@ -2592,7 +2592,7 @@ export function ServiceOrders() {
       </Dialog>
 
       <Dialog open={deleteOpen} onOpenChange={(open) => { if (!open) closeDeleteDialog(); }}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[760px]">
+        <DialogContent variant="confirm" className="max-h-[90vh] overflow-y-auto sm:max-w-[680px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-red-600" />
@@ -2692,7 +2692,7 @@ export function ServiceOrders() {
       </Dialog>
 
       <Dialog open={transitionOpen} onOpenChange={setTransitionOpen}>
-        <DialogContent className="sm:max-w-[520px]">
+        <DialogContent variant="form" className="md:max-w-[520px]">
           <DialogHeader>
             <DialogTitle>{t.dialogs.transitionTitle}</DialogTitle>
             <DialogDescription>{t.dialogs.transitionDesc}</DialogDescription>

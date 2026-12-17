@@ -1,13 +1,47 @@
-import { Archive, Building2, CircleCheck, CircleCheckBig, CircleSlash, CircleX, Clock3, Download, Flag, Hourglass, Loader2, PenLine, Pencil, Radio, Send, Upload, Wrench, type LucideIcon } from "lucide-react";
+import {
+  Archive,
+  Building2,
+  CircleCheck,
+  CircleCheckBig,
+  CircleSlash,
+  CircleX,
+  Clock3,
+  Download,
+  FileText,
+  Flag,
+  Hourglass,
+  Loader2,
+  MapPin,
+  Navigation,
+  PenLine,
+  Pencil,
+  Phone,
+  Radio,
+  Send,
+  Upload,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { indicatorSpan } from "@/components/StatusIndicator";
+import {
+  DetailDrawer,
+  DetailDrawerBody,
+  DetailDrawerContent,
+  DetailDrawerDescription,
+  DetailDrawerField,
+  DetailDrawerFooter,
+  DetailDrawerGrid,
+  DetailDrawerHeader,
+  DetailDrawerSection,
+  DetailDrawerTitle,
+} from "@/components/ui/detail-drawer";
 import { MarkdownContent } from "@/lib/markdown";
 import { formatDateTime, formatDateRange, formatFileSize } from "@/lib/format";
 import { serviceItemsLabel } from "@/lib/service-items";
 import { displayServiceOrderParts, displayServiceOrderWorkContent } from "@/lib/service-order-detail-view";
 import type { ServiceOrderDetailFile, ServiceOrderDetailItem } from "@/lib/service-order-detail";
-
+import { buildAmapSearchUrl, buildTelHref, formatDurationSummary, isEmptyDetailValue } from "@/lib/detail-links";
+import { cn } from "@/lib/utils";
 
 interface ServiceOrderDetailDialogProps {
   order: ServiceOrderDetailItem | null;
@@ -56,59 +90,34 @@ const DEFAULT_DETAIL_LABELS = {
   unnamedEngineer: "未指定",
 };
 
-// —— 图标+文字指示器（使用公共 StatusIndicator）——
-
-const STATUS_INDICATOR: Record<string, { icon: LucideIcon; color: string }> = {
-  draft: { icon: Pencil, color: "text-slate-400" },
-  assigned: { icon: Send, color: "text-sky-600" },
-  in_progress: { icon: Clock3, color: "text-indigo-600" },
-  pending_confirmation: { icon: Hourglass, color: "text-amber-600" },
-  awaiting_customer_signature: { icon: PenLine, color: "text-amber-600" },
-  submitted: { icon: Upload, color: "text-emerald-600" },
-  approved: { icon: CircleCheck, color: "text-emerald-600" },
-  archived: { icon: Archive, color: "text-slate-400" },
-  cancelled: { icon: CircleSlash, color: "text-rose-500" },
-  completed: { icon: CircleCheckBig, color: "text-emerald-600" },
-  rejected: { icon: CircleX, color: "text-rose-500" },
+const STATUS_STYLE: Record<string, { icon: LucideIcon; badge: string }> = {
+  draft: { icon: Pencil, badge: "bg-muted text-muted-foreground border-border" },
+  assigned: { icon: Send, badge: "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/20" },
+  in_progress: { icon: Clock3, badge: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20" },
+  pending_confirmation: { icon: Hourglass, badge: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20" },
+  awaiting_customer_signature: { icon: PenLine, badge: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20" },
+  submitted: { icon: Upload, badge: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20" },
+  approved: { icon: CircleCheck, badge: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20" },
+  archived: { icon: Archive, badge: "bg-muted text-muted-foreground border-border" },
+  cancelled: { icon: CircleSlash, badge: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/20" },
+  completed: { icon: CircleCheckBig, badge: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20" },
+  rejected: { icon: CircleX, badge: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/20" },
 };
 
-const TYPE_INDICATOR: Record<string, { icon: LucideIcon; color: string }> = {
-  install: { icon: Wrench, color: "text-sky-600" },
-  repair: { icon: Wrench, color: "text-amber-600" },
-  maintain: { icon: Clock3, color: "text-teal-600" },
-  inspect: { icon: CircleCheck, color: "text-indigo-600" },
-  training: { icon: Pencil, color: "text-purple-600" },
-  remote: { icon: Radio, color: "text-purple-600" },
-  other: { icon: Clock3, color: "text-slate-400" },
+const MODE_STYLE: Record<string, { icon: LucideIcon; color: string }> = {
+  onsite: { icon: Wrench, color: "text-sky-600 dark:text-sky-400" },
+  remote: { icon: Radio, color: "text-purple-600 dark:text-purple-400" },
+  office: { icon: Building2, color: "text-indigo-600 dark:text-indigo-400" },
 };
 
-const MODE_INDICATOR: Record<string, { icon: LucideIcon; color: string }> = {
-  onsite: { icon: Wrench, color: "text-sky-600" },
-  remote: { icon: Radio, color: "text-purple-600" },
-  office: { icon: Building2, color: "text-indigo-600" },
+const PRIORITY_STYLE: Record<string, { label: string; color: string }> = {
+  low: { label: "低优先级", color: "text-muted-foreground" },
+  normal: { label: "普通", color: "text-muted-foreground" },
+  high: { label: "高优先级", color: "text-amber-600 dark:text-amber-400" },
+  urgent: { label: "紧急", color: "text-rose-600 dark:text-rose-400" },
 };
 
-const PRIORITY_INDICATOR: Record<string, { color: string }> = {
-  low: { color: "text-slate-400" },
-  normal: { color: "text-slate-400" },
-  high: { color: "text-amber-600" },
-  urgent: { color: "text-rose-600" },
-};
-
-const PRIORITY_LABELS: Record<string, string> = {
-  low: "低",
-  normal: "普通",
-  high: "高",
-  urgent: "紧急",
-};
-
-
-function textValue(value?: string | null, fallback = "-") {
-  const text = String(value || "").trim();
-  return text || fallback;
-}
-
-function compactText(value?: string | null, fallback = "-") {
+function compactText(value?: string | null, fallback = "") {
   const text = String(value || "").replace(/\s+/g, " ").trim();
   return text || fallback;
 }
@@ -121,7 +130,7 @@ function workflowStatus(order: ServiceOrderDetailItem) {
   return order.workflowStatus || order.status || "";
 }
 
-function orderMainContent(order: ServiceOrderDetailItem, fallback = "-") {
+function orderMainContent(order: ServiceOrderDetailItem, fallback = "") {
   if (order.serviceMode === "office") {
     return compactText(order.issueDescription || order.displayTitle || order.deviceName || order.report?.workContent, fallback);
   }
@@ -130,9 +139,8 @@ function orderMainContent(order: ServiceOrderDetailItem, fallback = "-") {
 
 function previewSummary(order: ServiceOrderDetailItem) {
   const text = orderMainContent(order, "");
-  return text.length > 90 ? `${text.slice(0, 90)}...` : text;
+  return text.length > 90 ? `${text.slice(0, 90)}…` : text;
 }
-
 
 function serviceResultLabel(value?: string | null) {
   if (value === "resolved") return "已完成";
@@ -140,7 +148,6 @@ function serviceResultLabel(value?: string | null) {
   if (value === "follow_up_required") return "需后续跟进";
   return value || "";
 }
-
 
 function filePurposeLabel(value?: string) {
   if (value === "inspection_document") return "巡检文档";
@@ -173,38 +180,17 @@ function samePreviewText(a?: string | null, b?: string | null) {
   return Boolean(left && right && left === right);
 }
 
-function engineerText(order: ServiceOrderDetailItem, fallback: string) {
+function engineerText(order: ServiceOrderDetailItem) {
   const names = (order.engineers || [])
     .map((engineer) => engineer.realName || engineer.name || engineer.username || "")
     .filter(Boolean);
-  return names.length ? names.join("、") : order.engineerName || fallback;
+  return names.length ? names.join("、") : (order.engineerName || "").trim();
 }
 
 function serviceTimeRange(order: ServiceOrderDetailItem) {
   const start = order.report?.actualStartAt || order.report?.departureAt || order.actualStartAt || order.departureAt || "";
   const end = order.report?.actualEndAt || order.report?.returnAt || order.actualEndAt || order.returnAt || "";
   return formatDateRange(start, end);
-}
-
-function DetailField({ label, value }: { label: string; value?: string | null }) {
-  return (
-    <div className="min-w-0">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="mt-1 break-words text-sm leading-6">{textValue(value)}</div>
-    </div>
-  );
-}
-
-function DetailBlock({ label, value }: { label: string; value?: string | null }) {
-  const displayValue = compactText(value);
-  return (
-    <div>
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="mt-1 rounded-md border bg-muted/30 px-3 py-2 text-sm leading-6">
-        {displayValue !== "-" ? <MarkdownContent content={displayValue} /> : displayValue}
-      </div>
-    </div>
-  );
 }
 
 function FileList({
@@ -220,26 +206,39 @@ function FileList({
 }) {
   if (!files.length) return null;
   return (
-    <div>
-      <div className="text-xs text-muted-foreground">{title}</div>
-      <div className="mt-2 grid gap-2">
-        {files.map((file) => (
-          <button
-            key={file.id}
-            type="button"
-            className="flex items-center justify-between gap-3 rounded-md border bg-muted/30 px-3 py-2 text-left text-sm transition-colors hover:border-primary hover:bg-primary/5 disabled:cursor-progress disabled:opacity-60"
-            disabled={!onDownloadFile || downloadingFileId === file.id}
-            onClick={() => onDownloadFile?.(file)}
-          >
-            <span className="min-w-0">
-              <span className="block truncate font-medium" title={file.originalName || `${title} #${file.id}`}>{file.originalName || `${title} #${file.id}`}</span>
-              <span className="text-xs text-muted-foreground">{filePurposeLabel(file.purpose)} · {formatFileSize(file.size)}</span>
-            </span>
-            <Download className="h-4 w-4 shrink-0 text-muted-foreground" />
-          </button>
-        ))}
+    <DetailDrawerSection title={`${title}（${files.length}）`}>
+      <div className="divide-y divide-border/60 rounded-lg border border-border/70 bg-muted/20">
+        {files.map((file) => {
+          const isDownloading = downloadingFileId === file.id;
+          return (
+            <button
+              key={file.id}
+              type="button"
+              className="flex min-h-[44px] w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-primary/5 disabled:cursor-progress disabled:opacity-60"
+              disabled={!onDownloadFile || isDownloading}
+              onClick={() => onDownloadFile?.(file)}
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <FileText className="h-4 w-4 shrink-0 text-primary/70" />
+                <span className="min-w-0">
+                  <span className="block truncate font-medium text-foreground" title={file.originalName || `${title} #${file.id}`}>
+                    {file.originalName || `${title} #${file.id}`}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {filePurposeLabel(file.purpose)} · {formatFileSize(file.size)}
+                  </span>
+                </span>
+              </span>
+              {isDownloading ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
+              ) : (
+                <Download className="h-4 w-4 shrink-0 text-muted-foreground" />
+              )}
+            </button>
+          );
+        })}
       </div>
-    </div>
+    </DetailDrawerSection>
   );
 }
 
@@ -256,20 +255,30 @@ export function ServiceOrderDetailDialog({
   detailLabels = DEFAULT_DETAIL_LABELS,
 }: ServiceOrderDetailDialogProps) {
   const status = order ? workflowStatus(order) : "";
-  const statusLabel = order ? order.displayStatus || statusLabels[status] || status || "-" : "-";
-  const modeLabel = order ? modeLabels[order.serviceMode || ""] || order.serviceMode || "-" : "-";
+  const statusLabel = order ? order.displayStatus || statusLabels[status] || status || "" : "";
+  const statusStyle = STATUS_STYLE[status] || { icon: Clock3, badge: "bg-muted text-muted-foreground border-border" };
+  const StatusIcon = statusStyle.icon;
+
+  const modeLabel = order ? modeLabels[order.serviceMode || ""] || order.serviceMode || "" : "";
+  const modeStyle = MODE_STYLE[order?.serviceMode || ""] || { icon: Wrench, color: "text-muted-foreground" };
+  const ModeIcon = modeStyle.icon;
+
   const typeLabel = summaryTypeLabel || (order ? serviceItemsLabel({
     serviceMode: order.serviceMode || undefined,
     serviceType: order.serviceType || undefined,
     serviceModules: order.serviceModules,
     timesheetCategory: order.timesheetCategory || undefined,
     parts: order.parts,
-  }) : "-");
-  const priorityLabel = order ? PRIORITY_LABELS[order.priority || ""] || order.priority || "-" : "-";
+  }) : "");
+
+  const priorityMeta = PRIORITY_STYLE[order?.priority || ""] || (order?.priority ? { label: order.priority, color: "text-muted-foreground" } : null);
+  const showPriority = Boolean(priorityMeta && order?.priority && order.priority !== "normal");
+
   const workContent = order ? displayServiceOrderWorkContent(order) : "";
   const displayWorkContent = order?.serviceMode === "office"
     ? workContent
     : samePreviewText(order?.issueDescription, workContent) ? "" : workContent;
+
   const resultText = serviceResultLabel(order?.report?.result);
   const customerSignatureText = order?.serviceMode === "onsite"
     ? order.report?.customerSignatureFileId
@@ -278,143 +287,341 @@ export function ServiceOrderDetailDialog({
         ? "已完成现场签名"
         : ""
     : order?.serviceMode === "remote" ? "远程服务无需客户手写签名" : "";
+
   const inspectionDocuments = (order?.files || []).filter((file) => file.purpose === "inspection_document");
   const attachments = (order?.files || []).filter((file) => file.purpose !== "inspection_document");
   const serviceParts = displayServiceOrderParts(order?.parts);
+
   const departureAt = order?.report?.departureAt ?? order?.departureAt;
   const actualStartAt = order?.report?.actualStartAt ?? order?.actualStartAt;
   const actualEndAt = order?.report?.actualEndAt ?? order?.actualEndAt;
   const returnAt = order?.report?.returnAt ?? order?.returnAt;
-  const hasOrderTimes = Boolean(departureAt || actualStartAt || actualEndAt || returnAt);
+
+  const timelineNodes = [
+    { key: "departure", label: "出发", raw: departureAt, text: formatDateTime(departureAt) },
+    { key: "start", label: "到达", raw: actualStartAt, text: formatDateTime(actualStartAt) },
+    { key: "end", label: "完成", raw: actualEndAt, text: formatDateTime(actualEndAt) },
+    { key: "return", label: "返回", raw: returnAt, text: formatDateTime(returnAt) },
+  ].filter((node) => !isEmptyDetailValue(node.text));
+
+  const onsiteDuration = formatDurationSummary(actualStartAt, actualEndAt);
+  const totalDuration = formatDurationSummary(departureAt, returnAt);
+
+  const phoneHref = buildTelHref(order?.contactPhone);
+  const mapHref = buildAmapSearchUrl(order?.customerAddress, order?.customerName);
+  const engineerDisplay = order ? engineerText(order) : "";
+  const serviceTimeDisplay = order ? serviceTimeRange(order) : "";
+  const serviceAtDisplay = order ? formatDateTime(order.serviceAt) : "";
+  const createdAtDisplay = order ? formatDateTime(order.createdAt) : "";
+  const submittedAtDisplay = order ? formatDateTime(order.submittedAt) : "";
+  const updatedAtDisplay = order ? formatDateTime(order.updatedAt) : "";
+  const hasAnyTimeMeta = [serviceTimeDisplay, serviceAtDisplay, createdAtDisplay, submittedAtDisplay, updatedAtDisplay]
+    .some((value) => !isEmptyDetailValue(value));
+
+  const issueText = compactText(order?.issueDescription);
+  const hasResultSection = Boolean(
+    resultText || order?.report?.resultDescription || order?.report?.customerConfirmName || order?.report?.customerName || customerSignatureText,
+  );
+  const hasTargetDeviceMeta = Boolean(order?.deviceModel || order?.devicePn || order?.deviceSerialNo || order?.deviceRemark);
+  const hasReportedTimes = Boolean(order?.reportedDepartureAt || order?.reportedReturnAt);
+  const summaryText = order ? previewSummary(order) : "";
 
   return (
-    <Dialog open={Boolean(order)} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="sm:max-w-[760px]">
-        <DialogHeader>
-          <DialogTitle>{order ? displayId(order) : "工单详情"}</DialogTitle>
-          <DialogDescription>{order ? `${textValue(order.customerName)} · ${previewSummary(order)}` : ""}</DialogDescription>
-        </DialogHeader>
-        {order ? (
-          <div className="max-h-[70vh] space-y-5 overflow-y-auto pr-1">
-            {loading ? (
-              <div role="status" aria-live="polite" className="flex items-center gap-2 rounded-md border bg-muted/20 px-3 py-2 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" /> 正在加载完整工单详情…
-              </div>
+    <DetailDrawer open={Boolean(order)} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DetailDrawerContent size="md">
+        <DetailDrawerHeader>
+          <div className="flex flex-wrap items-center gap-2">
+            <DetailDrawerTitle className="font-mono tracking-tight">
+              {order ? displayId(order) : "工单详情"}
+            </DetailDrawerTitle>
+            {statusLabel ? (
+              <span className={cn("inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium", statusStyle.badge)}>
+                <StatusIcon className="h-3 w-3 shrink-0" />
+                {statusLabel}
+              </span>
             ) : null}
-            {error ? <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div> : null}
+          </div>
 
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              {indicatorSpan((STATUS_INDICATOR[status] || { icon: Clock3 }).icon, (STATUS_INDICATOR[status] || { color: "text-slate-400" }).color, statusLabel)}
-              {indicatorSpan((TYPE_INDICATOR[order.serviceType || ""] || TYPE_INDICATOR.other).icon, (TYPE_INDICATOR[order.serviceType || ""] || TYPE_INDICATOR.other).color, typeLabel)}
-              {indicatorSpan((MODE_INDICATOR[order.serviceMode || ""] || { icon: Wrench }).icon, (MODE_INDICATOR[order.serviceMode || ""] || { color: "text-slate-400" }).color, modeLabel)}
-              {indicatorSpan(Flag, (PRIORITY_INDICATOR[order.priority || ""] || PRIORITY_INDICATOR.normal).color, priorityLabel)}
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-3">
-              <DetailField label={detailLabels.customerName || DEFAULT_DETAIL_LABELS.customerName} value={order.customerName} />
-              <DetailField label={detailLabels.contactName || DEFAULT_DETAIL_LABELS.contactName} value={order.contactName || detailLabels.unnamedContact || DEFAULT_DETAIL_LABELS.unnamedContact} />
-              <DetailField label="联系电话" value={order.contactPhone} />
-              <DetailField label="客户地址" value={order.customerAddress} />
-              <DetailField label="设备" value={order.deviceName || "未指定设备"} />
-              <DetailField label={detailLabels.engineer || DEFAULT_DETAIL_LABELS.engineer} value={engineerText(order, detailLabels.unnamedEngineer || DEFAULT_DETAIL_LABELS.unnamedEngineer)} />
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-3">
-              <DetailField label="服务时间" value={serviceTimeRange(order)} />
-              <DetailField label="服务日" value={formatDateTime(order.serviceAt)} />
-              <DetailField label="创建时间" value={formatDateTime(order.createdAt)} />
-              <DetailField label="结案时间" value={formatDateTime(order.submittedAt)} />
-              <DetailField label="更新时间" value={formatDateTime(order.updatedAt)} />
-              {order.timesheetSalesperson ? <DetailField label="业务人员" value={order.timesheetSalesperson} /> : null}
-              <DetailField label="工时类别" value={order.timesheetCategory} />
-            </div>
-
-            {hasOrderTimes ? (
-              <div>
-                <div className="text-xs text-muted-foreground">往返与作业时间（工单）</div>
-                <div className="mt-2 grid gap-4 rounded-md border bg-muted/30 p-3 md:grid-cols-2">
-                  <DetailField label="出发" value={formatDateTime(departureAt)} />
-                  <DetailField label="到达" value={formatDateTime(actualStartAt)} />
-                  <DetailField label="完成" value={formatDateTime(actualEndAt)} />
-                  <DetailField label="返回" value={formatDateTime(returnAt)} />
-                </div>
-              </div>
-            ) : null}
-
-            <DetailBlock label={issuePreviewLabel(order)} value={order.issueDescription} />
-            {displayWorkContent ? <DetailBlock label={workContentPreviewLabel(order)} value={displayWorkContent} /> : null}
-
-            {resultText || order.report?.resultDescription || order.report?.customerConfirmName || customerSignatureText ? (
-              <div className="grid gap-4 rounded-md border bg-muted/30 p-3 md:grid-cols-3">
-                {resultText ? <DetailField label="处理结果" value={resultText} /> : null}
-                {order.report?.resultDescription ? <DetailField label="结果说明" value={order.report.resultDescription} /> : null}
-                {order.report?.customerConfirmName || order.report?.customerName ? (
-                  <DetailField label="客户确认人" value={order.report.customerConfirmName || order.report.customerName} />
+          {order ? (
+            <>
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                {!isEmptyDetailValue(modeLabel) ? (
+                  <span className="inline-flex items-center gap-1 font-medium text-foreground/85">
+                    <ModeIcon className={cn("h-3.5 w-3.5", modeStyle.color)} />
+                    {modeLabel}
+                  </span>
                 ) : null}
-                {customerSignatureText ? <DetailField label="客户签名" value={customerSignatureText} /> : null}
+                {!isEmptyDetailValue(typeLabel) ? (
+                  <span className="inline-flex items-center gap-1">
+                    <span className="text-border">·</span>
+                    <span>{typeLabel}</span>
+                  </span>
+                ) : null}
+                {showPriority && priorityMeta ? (
+                  <span className={cn("inline-flex items-center gap-1 font-medium", priorityMeta.color)}>
+                    <Flag className="h-3 w-3" />
+                    {priorityMeta.label}
+                  </span>
+                ) : null}
+              </div>
+              <DetailDrawerDescription className="line-clamp-2">
+                {[compactText(order.customerName), summaryText].filter(Boolean).join(" · ") || "查看工单完整记录"}
+              </DetailDrawerDescription>
+            </>
+          ) : null}
+        </DetailDrawerHeader>
+
+        {order ? (
+          <DetailDrawerBody>
+            {(loading || error) ? (
+              <div className="space-y-2 px-4 py-3 md:px-6">
+                {loading ? (
+                  <div role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-border/70 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" /> 正在加载完整工单详情…
+                  </div>
+                ) : null}
+                {error ? (
+                  <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                    {error}
+                  </div>
+                ) : null}
               </div>
             ) : null}
 
-            {(order.reportedDepartureAt || order.reportedReturnAt) ? (
-              <div>
-                <div className="text-xs text-muted-foreground">申请人自报往返时间</div>
-                <div className="mt-2 grid gap-4 rounded-md border bg-muted/30 p-3 md:grid-cols-2">
-                  {order.reportedDepartureAt ? <DetailField label="自报出发" value={formatDateTime(order.reportedDepartureAt)} /> : null}
-                  {order.reportedReturnAt ? <DetailField label="自报返回" value={formatDateTime(order.reportedReturnAt)} /> : null}
-                </div>
-              </div>
+            {/* 区块 1：核心概况（空字段自动隐藏，电话/地址支持一键交互） */}
+            <DetailDrawerSection title="基本信息" tinted>
+              <DetailDrawerGrid cols={2}>
+                <DetailDrawerField
+                  label={detailLabels.customerName || DEFAULT_DETAIL_LABELS.customerName}
+                  value={order.customerName}
+                  fullWidth={!order.contactName && !order.contactPhone}
+                />
+                <DetailDrawerField
+                  label={detailLabels.engineer || DEFAULT_DETAIL_LABELS.engineer}
+                  value={engineerDisplay || (detailLabels.unnamedEngineer !== DEFAULT_DETAIL_LABELS.unnamedEngineer ? detailLabels.unnamedEngineer : "")}
+                />
+                <DetailDrawerField
+                  label={detailLabels.contactName || DEFAULT_DETAIL_LABELS.contactName}
+                  value={order.contactName}
+                />
+                {!isEmptyDetailValue(order.contactPhone) ? (
+                  <DetailDrawerField
+                    label="联系电话"
+                    value={
+                      phoneHref ? (
+                        <a
+                          href={phoneHref}
+                          className="inline-flex min-h-[28px] items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline"
+                        >
+                          <Phone className="h-3.5 w-3.5 shrink-0" />
+                          <span className="tabular-nums">{order.contactPhone}</span>
+                        </a>
+                      ) : (
+                        <span className="tabular-nums">{order.contactPhone}</span>
+                      )
+                    }
+                  />
+                ) : null}
+                <DetailDrawerField label="目标设备" value={order.deviceName} />
+                <DetailDrawerField label="业务人员" value={order.timesheetSalesperson} />
+                <DetailDrawerField label="工时类别" value={order.timesheetCategory} />
+                {!isEmptyDetailValue(order.customerAddress) ? (
+                  <DetailDrawerField
+                    label="客户地址"
+                    fullWidth
+                    value={
+                      mapHref ? (
+                        <a
+                          href={mapHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="group inline-flex items-start gap-1.5 text-foreground transition-colors hover:text-primary"
+                          title="在高德地图中打开导航"
+                        >
+                          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                          <span className="underline-offset-4 group-hover:underline">{order.customerAddress}</span>
+                          <Navigation className="mt-0.5 h-3 w-3 shrink-0 text-muted-foreground group-hover:text-primary" />
+                        </a>
+                      ) : (
+                        order.customerAddress
+                      )
+                    }
+                  />
+                ) : null}
+              </DetailDrawerGrid>
+            </DetailDrawerSection>
+
+            {/* 区块 2：可视化往返与作业时间线（仅渲染有效节点 + 自动计算耗时） */}
+            {(timelineNodes.length > 0 || hasReportedTimes) ? (
+              <DetailDrawerSection
+                title="往返与作业时间线"
+                extra={
+                  (onsiteDuration || totalDuration) ? (
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      {onsiteDuration ? (
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                          作业 {onsiteDuration}
+                        </span>
+                      ) : null}
+                      {totalDuration && totalDuration !== onsiteDuration ? (
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                          全程 {totalDuration}
+                        </span>
+                      ) : null}
+                    </span>
+                  ) : null
+                }
+              >
+                {timelineNodes.length > 0 ? (
+                  <ol className="relative space-y-3 pl-5 before:absolute before:top-2 before:bottom-2 before:left-[7px] before:w-px before:bg-border sm:grid sm:grid-cols-2 sm:gap-x-4 sm:gap-y-3 sm:space-y-0 sm:pl-0 sm:before:hidden">
+                    {timelineNodes.map((node, index) => (
+                      <li key={node.key} className="relative flex items-baseline justify-between gap-2 sm:flex-col sm:gap-0.5 sm:rounded-lg sm:bg-muted/35 sm:px-3 sm:py-2">
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "absolute top-1.5 -left-5 flex h-3.5 w-3.5 items-center justify-center rounded-full border-2 border-background sm:hidden",
+                            index === timelineNodes.length - 1 ? "bg-primary" : "bg-primary/65",
+                          )}
+                        />
+                        <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                          <span className={cn("hidden h-2 w-2 rounded-full sm:inline-block", index === timelineNodes.length - 1 ? "bg-primary" : "bg-primary/60")} />
+                          {node.label}
+                        </span>
+                        <span className="text-sm font-medium tabular-nums text-foreground">{node.text}</span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : null}
+
+                {hasReportedTimes ? (
+                  <div className={cn("rounded-lg bg-muted/35 px-3 py-2.5", timelineNodes.length > 0 && "mt-3")}>
+                    <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">申请人自报往返</div>
+                    <DetailDrawerGrid cols={2}>
+                      <DetailDrawerField label="自报出发" value={formatDateTime(order.reportedDepartureAt)} tabular />
+                      <DetailDrawerField label="自报返回" value={formatDateTime(order.reportedReturnAt)} tabular />
+                    </DetailDrawerGrid>
+                  </div>
+                ) : null}
+              </DetailDrawerSection>
             ) : null}
 
-            {(order.deviceModel || order.devicePn || order.deviceSerialNo || order.deviceRemark) ? (
-              <div>
-                <div className="text-xs text-muted-foreground">目标设备详情</div>
-                <div className="mt-2 grid gap-4 rounded-md border bg-muted/30 p-3 md:grid-cols-3">
-                  <DetailField label="型号 / 版本" value={order.deviceModel} />
-                  <DetailField label="料号 / PN" value={order.devicePn} />
-                  <DetailField label="序列号 / SN" value={order.deviceSerialNo} />
-                  <DetailField label="设备备注" value={order.deviceRemark} />
-                </div>
-              </div>
-            ) : null}
-
-            {order.installedDevices?.length ? (
-              <div>
-                <div className="text-xs text-muted-foreground">安装设备</div>
-                <div className="mt-2 grid gap-2">
-                  {order.installedDevices.map((device, index) => (
-                    <div key={`${device.id || "installed"}-${index}`} className="rounded-md border bg-muted/30 p-3">
-                      <div className="mb-2 text-sm font-medium">{compactText(device.name || device.model, `安装设备 ${index + 1}`)}</div>
-                      <div className="grid gap-4 md:grid-cols-3">
-                        <DetailField label="型号 / 版本" value={device.model} />
-                        <DetailField label="料号 / PN" value={device.pn} />
-                        <DetailField label="序列号 / SN" value={device.serialNo} />
-                        <DetailField label="备注" value={device.remark} />
+            {/* 区块 3：服务需求与处理记录（去套娃卡片，左紫线轻强调） */}
+            {(issueText || displayWorkContent) ? (
+              <DetailDrawerSection title="服务与处理内容">
+                <div className="space-y-4">
+                  {issueText ? (
+                    <div>
+                      <div className="mb-1.5 text-xs font-medium text-muted-foreground">{issuePreviewLabel(order)}</div>
+                      <div className="border-l-2 border-primary/35 pl-3 text-sm leading-6 text-foreground">
+                        <MarkdownContent content={issueText} />
                       </div>
                     </div>
-                  ))}
+                  ) : null}
+                  {displayWorkContent ? (
+                    <div>
+                      <div className="mb-1.5 text-xs font-medium text-muted-foreground">{workContentPreviewLabel(order)}</div>
+                      <div className="border-l-2 border-border pl-3 text-sm leading-6 text-foreground">
+                        <MarkdownContent content={displayWorkContent} />
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
-              </div>
+              </DetailDrawerSection>
             ) : null}
 
-            {serviceParts ? <DetailBlock label="备件与硬件部件" value={serviceParts} /> : null}
+            {/* 区块 4：处理结果与客户确认 */}
+            {hasResultSection ? (
+              <DetailDrawerSection title="处理结果与确认" tinted>
+                <DetailDrawerGrid cols={2}>
+                  <DetailDrawerField label="处理结果" value={resultText} />
+                  <DetailDrawerField label="客户签名" value={customerSignatureText} />
+                  <DetailDrawerField label="客户确认人" value={order.report?.customerConfirmName || order.report?.customerName} />
+                  <DetailDrawerField label="结果说明" value={order.report?.resultDescription} fullWidth />
+                </DetailDrawerGrid>
+              </DetailDrawerSection>
+            ) : null}
+
+            {/* 区块 5：设备与备件 */}
+            {(hasTargetDeviceMeta || (order.installedDevices?.length ?? 0) > 0 || serviceParts) ? (
+              <DetailDrawerSection title="设备与备件">
+                <div className="space-y-4">
+                  {hasTargetDeviceMeta ? (
+                    <div>
+                      <div className="mb-2 text-xs font-medium text-muted-foreground">目标设备参数</div>
+                      <DetailDrawerGrid cols={3}>
+                        <DetailDrawerField label="型号 / 版本" value={order.deviceModel} />
+                        <DetailDrawerField label="料号 / PN" value={order.devicePn} tabular />
+                        <DetailDrawerField label="序列号 / SN" value={order.deviceSerialNo} tabular />
+                        <DetailDrawerField label="设备备注" value={order.deviceRemark} fullWidth />
+                      </DetailDrawerGrid>
+                    </div>
+                  ) : null}
+
+                  {order.installedDevices?.length ? (
+                    <div>
+                      <div className="mb-2 text-xs font-medium text-muted-foreground">
+                        安装设备（{order.installedDevices.length}）
+                      </div>
+                      <div className="divide-y divide-border/60 rounded-lg border border-border/70">
+                        {order.installedDevices.map((device, index) => (
+                          <div key={`${device.id || "installed"}-${index}`} className="px-3 py-2.5">
+                            <div className="mb-1.5 text-sm font-medium text-foreground">
+                              {compactText(device.name || device.model, `安装设备 ${index + 1}`)}
+                            </div>
+                            <DetailDrawerGrid cols={3}>
+                              <DetailDrawerField label="型号 / 版本" value={device.model} />
+                              <DetailDrawerField label="料号 / PN" value={device.pn} tabular />
+                              <DetailDrawerField label="序列号 / SN" value={device.serialNo} tabular />
+                              <DetailDrawerField label="备注" value={device.remark} fullWidth />
+                            </DetailDrawerGrid>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {serviceParts ? (
+                    <div>
+                      <div className="mb-1.5 text-xs font-medium text-muted-foreground">备件与硬件部件</div>
+                      <div className="border-l-2 border-border pl-3 text-sm leading-6 text-foreground">
+                        <MarkdownContent content={serviceParts} />
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              </DetailDrawerSection>
+            ) : null}
+
+            {/* 区块 6：文档与附件 */}
             <FileList title="巡检文档" files={inspectionDocuments} downloadingFileId={downloadingFileId} onDownloadFile={onDownloadFile} />
             <FileList title="附件" files={attachments} downloadingFileId={downloadingFileId} onDownloadFile={onDownloadFile} />
 
-            {(order.reviewedAt || order.reviewComment) ? (
-              <div className="rounded-md border bg-muted/30 p-3">
-                <div className="text-xs text-muted-foreground">审核信息</div>
-                <div className="mt-1 text-sm leading-6">
-                  {formatDateTime(order.reviewedAt)}
-                  {order.reviewComment ? ` · ${compactText(order.reviewComment, "")}` : ""}
-                </div>
-              </div>
+            {/* 区块 7：时间记录与审核信息 */}
+            {(hasAnyTimeMeta || order.reviewedAt || order.reviewComment) ? (
+              <DetailDrawerSection title="记录时间与审核" tinted>
+                <DetailDrawerGrid cols={2}>
+                  <DetailDrawerField label="服务时段" value={serviceTimeDisplay} tabular fullWidth />
+                  <DetailDrawerField label="服务日期" value={serviceAtDisplay} tabular />
+                  <DetailDrawerField label="创建时间" value={createdAtDisplay} tabular />
+                  <DetailDrawerField label="结案时间" value={submittedAtDisplay} tabular />
+                  <DetailDrawerField label="更新时间" value={updatedAtDisplay} tabular />
+                  {(order.reviewedAt || order.reviewComment) ? (
+                    <DetailDrawerField
+                      label="审核信息"
+                      fullWidth
+                      value={[formatDateTime(order.reviewedAt), compactText(order.reviewComment)].filter((v) => !isEmptyDetailValue(v)).join(" · ")}
+                    />
+                  ) : null}
+                </DetailDrawerGrid>
+              </DetailDrawerSection>
             ) : null}
-          </div>
+          </DetailDrawerBody>
         ) : null}
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>关闭</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+
+        <DetailDrawerFooter>
+          <Button variant="outline" className="w-full sm:w-auto" onClick={onClose}>关闭</Button>
+        </DetailDrawerFooter>
+      </DetailDrawerContent>
+    </DetailDrawer>
   );
 }

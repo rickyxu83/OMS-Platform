@@ -19,6 +19,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DetailDrawer,
+  DetailDrawerBody,
+  DetailDrawerContent,
+  DetailDrawerDescription,
+  DetailDrawerField,
+  DetailDrawerFooter,
+  DetailDrawerGrid,
+  DetailDrawerHeader,
+  DetailDrawerSection,
+  DetailDrawerTitle,
+} from "@/components/ui/detail-drawer";
 import { ErrorToast } from "@/components/ErrorToast";
 import { HelpTooltip } from "@/components/HelpTooltip";
 import { PageContainer, PageHeader } from "@/components/PageHeader";
@@ -1049,12 +1061,8 @@ export function InspectionSchedules() {
         </CardContent>
       </Card>
 
-      <Dialog open={Boolean(detailTarget)} onOpenChange={(open) => { if (!open) closeScheduleDetail(); }}>
-        <DialogContent className="max-h-[92vh] max-w-[calc(100vw-1rem)] overflow-hidden p-0 sm:max-w-[760px]">
-          <DialogHeader className="px-6 pt-6 pr-12">
-            <DialogTitle>巡检计划详情</DialogTitle>
-            <DialogDescription>计划基本信息、巡检设备与执行节奏</DialogDescription>
-          </DialogHeader>
+      <DetailDrawer open={Boolean(detailTarget)} onOpenChange={(open) => { if (!open) closeScheduleDetail(); }}>
+        <DetailDrawerContent size="md">
           {detailTarget ? (() => {
             const cadenceLabel = CADENCE_LABELS[detailTarget.cadence || ""] || detailTarget.cadence || "-";
             const deviceNames = detailTarget.deviceNames || [];
@@ -1076,118 +1084,116 @@ export function InspectionSchedules() {
               return <span>{names.join("、") || `${ids?.length || 0} 台设备`}</span>;
             };
             return (
-              <div className="max-h-[calc(92vh-9rem)] overflow-y-auto px-6 pb-2">
-                <div className="space-y-5 py-2">
-                  <div className="rounded-lg border bg-slate-50/60 p-5">
-                    <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                      <div className="min-w-0">
-                        <div className="text-lg font-semibold leading-7 text-slate-900">
-                          {detailTarget.name || detailTarget.customerName || `计划 #${detailTarget.id}`}
-                        </div>
-                      </div>
-                      <Badge variant={detailTarget.active ? "success" : "secondary"}>
-                        {detailTarget.active ? "已启用" : "已停用"}
-                      </Badge>
-                    </div>
-                    <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-                      <div className="rounded-md bg-white/80 p-3 ring-1 ring-border/70">
-                        <div className="text-xs text-muted-foreground">巡检工程师</div>
-                        <div className="mt-1 truncate text-sm font-semibold text-slate-900">{assignments.length || (detailTarget.targetEngineerName ? 1 : 0)} 人</div>
-                      </div>
-                      <div className="rounded-md bg-white/80 p-3 ring-1 ring-border/70">
-                        <div className="text-xs text-muted-foreground">巡检周期</div>
-                        <div className="mt-1"><Badge variant={CADENCE_VARIANT[detailTarget.cadence || ""] || "outline"}>{cadenceLabel}</Badge></div>
-                      </div>
-                      <div className="rounded-md bg-white/80 p-3 ring-1 ring-border/70">
-                        <div className="text-xs text-muted-foreground">下次生成</div>
-                        <div className="mt-1 text-sm font-semibold text-slate-900">{formatDate(detailTarget.nextRunAnchor)}</div>
-                      </div>
-                      <div className="rounded-md bg-white/80 p-3 ring-1 ring-border/70">
-                        <div className="text-xs text-muted-foreground">设备数量</div>
-                        <div className="mt-1 text-sm font-semibold text-slate-900">{deviceNames.length || detailTarget.deviceIds?.length || 0}</div>
-                      </div>
-                    </div>
+              <>
+                <DetailDrawerHeader>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <DetailDrawerTitle className="break-words">
+                      {detailTarget.name || detailTarget.customerName || `计划 #${detailTarget.id}`}
+                    </DetailDrawerTitle>
+                    <Badge variant={detailTarget.active ? "success" : "secondary"}>
+                      {detailTarget.active ? "已启用" : "已停用"}
+                    </Badge>
                   </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <Badge variant={CADENCE_VARIANT[detailTarget.cadence || ""] || "outline"}>{cadenceLabel}</Badge>
+                    {detailTarget.customerName ? <span>{detailTarget.customerName}</span> : null}
+                  </div>
+                  <DetailDrawerDescription className="sr-only">
+                    计划基本信息、巡检设备与执行节奏
+                  </DetailDrawerDescription>
+                </DetailDrawerHeader>
 
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <div className="rounded-lg border p-4">
-                      <div className="text-sm font-medium">巡检分工</div>
-                      <div className="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
-                        {assignments.length ? assignments.map((assignment) => (
-                          <div key={String(assignment.targetEngineerId)} className="rounded-md bg-slate-50 px-3 py-2">
-                            <div className="text-sm font-semibold">{assignment.targetEngineerName || `工程师 #${assignment.targetEngineerId}`}</div>
-                            <div className="mt-1 text-xs text-muted-foreground">{renderDeviceNames(assignment.deviceNames, assignment.deviceIds)}</div>
+                <DetailDrawerBody>
+                  <DetailDrawerSection title="执行节奏" tinted>
+                    <DetailDrawerGrid cols={2}>
+                      <DetailDrawerField label="巡检工程师" value={`${assignments.length || (detailTarget.targetEngineerName ? 1 : 0)} 人`} tabular />
+                      <DetailDrawerField label="设备数量" value={`${deviceNames.length || detailTarget.deviceIds?.length || 0} 台`} tabular />
+                      <DetailDrawerField label="下次生成" value={formatDate(detailTarget.nextRunAnchor)} tabular />
+                      <DetailDrawerField label="结束日期" value={formatDate(detailTarget.endDate)} tabular />
+                      {detailTarget.customerId ? (
+                        <DetailDrawerField
+                          label="关联客户"
+                          fullWidth
+                          value={
+                            <button
+                              type="button"
+                              className="text-left font-medium text-primary hover:underline"
+                              title="点击查看客户详情"
+                              onClick={() => navigate(`/customers?customerId=${detailTarget.customerId}`)}
+                            >
+                              {detailTarget.customerName}
+                            </button>
+                          }
+                        />
+                      ) : (
+                        <DetailDrawerField label="关联客户" value={detailTarget.customerName} fullWidth />
+                      )}
+                    </DetailDrawerGrid>
+                  </DetailDrawerSection>
+
+                  <DetailDrawerSection title="巡检分工与设备">
+                    {assignments.length ? (
+                      <div className="divide-y divide-border/60 rounded-lg border border-border/70">
+                        {assignments.map((assignment) => (
+                          <div key={String(assignment.targetEngineerId)} className="px-3 py-2.5">
+                            <div className="text-sm font-medium text-foreground">{assignment.targetEngineerName || `工程师 #${assignment.targetEngineerId}`}</div>
+                            <div className="mt-1 text-xs leading-5 text-muted-foreground">{renderDeviceNames(assignment.deviceNames, assignment.deviceIds)}</div>
                           </div>
-                        )) : deviceNames.length ? deviceNames.map((name, index) => {
+                        ))}
+                      </div>
+                    ) : deviceNames.length ? (
+                      <div className="divide-y divide-border/60 rounded-lg border border-border/70">
+                        {deviceNames.map((name, index) => {
                           const deviceId = detailTarget.deviceIds?.length === deviceNames.length ? detailTarget.deviceIds[index] : null;
                           return deviceId ? (
                             <button
                               key={`${name}-${index}`}
                               type="button"
-                              className="block w-full rounded-md bg-slate-50 px-3 py-2 text-left text-sm font-medium text-primary hover:underline"
+                              className="block min-h-[40px] w-full px-3 py-2 text-left text-sm font-medium text-primary transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-primary/5 hover:underline"
                               title="点击查看设备详情"
                               onClick={() => navigate(`/devices?deviceId=${deviceId}`)}
                             >
                               {name}
                             </button>
                           ) : (
-                            <div key={`${name}-${index}`} className="rounded-md bg-slate-50 px-3 py-2 text-sm font-medium">{name}</div>
+                            <div key={`${name}-${index}`} className="px-3 py-2 text-sm font-medium text-foreground">{name}</div>
                           );
-                        }) : (
-                          <div className="text-sm text-muted-foreground">暂无巡检分工</div>
-                        )}
+                        })}
                       </div>
-                    </div>
-                    <div className="rounded-lg border p-4">
-                      <div className="text-sm font-medium">计划信息</div>
-                      <div className="mt-3 grid gap-3 text-sm">
-                        <div>
-                          <div className="text-xs text-muted-foreground">客户</div>
-                          {detailTarget.customerId ? (
-                            <button
-                              type="button"
-                              className="mt-1 text-left text-primary hover:underline"
-                              title="点击查看客户详情"
-                              onClick={() => navigate(`/customers?customerId=${detailTarget.customerId}`)}
-                            >
-                              {detailTarget.customerName || "-"}
-                            </button>
-                          ) : (
-                            <div className="mt-1">{detailTarget.customerName || "-"}</div>
-                          )}
-                        </div>
-                        <div>
-                          <div className="text-xs text-muted-foreground">结束日期</div>
-                          <div className="mt-1">{formatDate(detailTarget.endDate)}</div>
-                        </div>
-                        <div>
-                          <div className="text-xs text-muted-foreground">备注</div>
-                          <div className="mt-1 whitespace-pre-wrap rounded-md bg-slate-50 px-3 py-2">{detailTarget.remark || "-"}</div>
-                        </div>
+                    ) : (
+                      <div className="text-sm text-muted-foreground">暂无巡检分工</div>
+                    )}
+                  </DetailDrawerSection>
+
+                  {detailTarget.remark ? (
+                    <DetailDrawerSection title="备注">
+                      <div className="whitespace-pre-wrap border-l-2 border-primary/35 pl-3 text-sm leading-6 text-foreground">
+                        {detailTarget.remark}
                       </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+                    </DetailDrawerSection>
+                  ) : null}
+                </DetailDrawerBody>
+
+                <DetailDrawerFooter>
+                  <Button variant="outline" onClick={closeScheduleDetail}>
+                    关闭
+                  </Button>
+                  {canManageSchedules ? (
+                    <Button onClick={() => {
+                      const target = detailTarget;
+                      closeScheduleDetail();
+                      openEdit(target);
+                    }}>
+                      <Pencil className="mr-1.5 h-4 w-4" />
+                      编辑
+                    </Button>
+                  ) : null}
+                </DetailDrawerFooter>
+              </>
             );
           })() : null}
-          <DialogFooter className="flex-row justify-end border-t bg-background px-6 py-4">
-            <Button variant="outline" onClick={closeScheduleDetail}>
-              关闭
-            </Button>
-            {detailTarget && canManageSchedules ? (
-              <Button onClick={() => {
-                const target = detailTarget;
-                closeScheduleDetail();
-                openEdit(target);
-              }}>
-                <Pencil className="w-4 h-4 mr-2" />
-                编辑
-              </Button>
-            ) : null}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        </DetailDrawerContent>
+      </DetailDrawer>
 
       <Dialog
         open={dialogOpen}
@@ -1199,7 +1205,7 @@ export function InspectionSchedules() {
           }
         }}
       >
-        <DialogContent ref={dialogContentRef} className="sm:max-w-[640px] max-h-[85vh] overflow-visible">
+        <DialogContent variant="form" ref={dialogContentRef} className="md:max-w-[640px] max-h-[85vh] overflow-visible">
           <DialogHeader>
             <DialogTitle>{editingId ? "编辑巡检计划" : "新增巡检计划"}</DialogTitle>
             <DialogDescription>

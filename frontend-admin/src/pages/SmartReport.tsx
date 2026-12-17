@@ -699,7 +699,7 @@ export function SmartReport() {
 
       {/* 收藏模板 */}
       <Dialog open={saveOpen} onOpenChange={setSaveOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent variant="form" className="md:max-w-md">
           <DialogHeader>
             <DialogTitle>收藏为我的报表</DialogTitle>
             <DialogDescription>保存当前的统计口径，以后一键重跑，还可以订阅定时邮件推送。</DialogDescription>
@@ -726,7 +726,7 @@ export function SmartReport() {
 
       {/* 订阅推送 */}
       <Dialog open={subTarget !== null} onOpenChange={(open) => { if (!open) setSubTarget(null) }}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent variant="form" className="md:max-w-md">
           <DialogHeader>
             <DialogTitle>订阅推送{subTarget ? `：${subTarget.name}` : ''}</DialogTitle>
             <DialogDescription>到点自动跑最新数据，邮件发送 Excel 报表（每天 / 每周一 / 每月 1 日上午推送）。</DialogDescription>

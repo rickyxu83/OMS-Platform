@@ -505,7 +505,7 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!submitting) onOpenChange(next); }}>
-      <DialogContent className="flex w-full max-w-full flex-col overflow-hidden rounded-t-2xl rounded-b-none border-x-0 border-b-0 p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] max-h-[90vh] supports-[height:100dvh]:max-h-[90dvh] max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:translate-x-0 max-sm:translate-y-0 sm:max-w-[720px] sm:rounded-lg sm:border sm:p-6">
+      <DialogContent variant="form" className="flex flex-col overflow-hidden md:max-w-[720px]">
         <DialogHeader className="border-b pb-3 text-left sm:pb-4">
           <DialogTitle>{editingRequest ? "修改申请" : "新建申请"}</DialogTitle>
           <DialogDescription>

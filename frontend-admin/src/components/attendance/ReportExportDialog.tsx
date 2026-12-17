@@ -78,7 +78,7 @@ export function ReportExportDialog({ open, onOpenChange, initialMonth, employees
   }
   return (
       <Dialog open={open} onOpenChange={(open) => { if (!reportExporting) onOpenChange(open); }}>
-        <DialogContent className="sm:max-w-[620px]">
+        <DialogContent variant="form" className="md:max-w-[620px]">
           <DialogHeader>
             <DialogTitle>导出假勤报表</DialogTitle>
             <DialogDescription>生成包含请假统计、加班统计和假期余额的 Excel 文件，仅统计已通过申请。</DialogDescription>

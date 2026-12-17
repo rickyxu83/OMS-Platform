@@ -140,7 +140,7 @@ export function EmployeeManageDialog({ employee, onClose, onSaved }: EmployeeDia
 
   return (
       <Dialog open={Boolean(employee)} onOpenChange={(open) => { if (!open) onClose(); }}>
-        <DialogContent className="max-h-[90vh] supports-[height:100dvh]:max-h-[90dvh] overflow-y-auto sm:max-w-[520px]">
+        <DialogContent variant="form" className="overflow-y-auto md:max-w-[520px]">
           <DialogHeader>
             <DialogTitle>员工管理</DialogTitle>
             <DialogDescription>
@@ -420,7 +420,7 @@ export function BatchBalanceDialog({ open, selectedEmployees, onClose, onSaved }
 
   return (
       <Dialog open={open} onOpenChange={(open) => { if (!open) onClose(); }}>
-        <DialogContent className="sm:max-w-[440px]">
+        <DialogContent variant="form" className="md:max-w-[440px]">
           <DialogHeader>
             <DialogTitle>批量初始化余额</DialogTitle>
             <DialogDescription>把选中的 {selectedEmployees.length} 人的余额统一设定为目标值，差额自动计入调整流水</DialogDescription>
