@@ -42,7 +42,7 @@ export interface TechIntelAffectedCustomer {
   customerName: string;
   deviceCount: number;
   models: string[];
-  matchType?: "model" | "vendor" | "order";
+  matchType?: "model" | "vendor" | "vendor_ref" | "order";
 }
 
 export interface TechIntelCatalogModel {
@@ -74,6 +74,7 @@ export interface TechIntelItem {
   sourceName: string;
   matchedCatalogModels: TechIntelCatalogModel[];
   affectedCustomers: TechIntelAffectedCustomer[];
+  relatedVendorCustomers?: TechIntelAffectedCustomer[];
   affectedCustomerCount: number;
   matchScope: "customer_model" | "customer_vendor" | "catalog" | "order_software";
   matchedKeywords: string[];
@@ -149,9 +150,9 @@ function severityBadgeText(item: TechIntelItem) {
 }
 
 function matchTypeLabel(matchType?: string) {
-  if (matchType === "model") return "在用型号命中";
-  if (matchType === "order") return "历史工单涉及";
-  return "同厂商在用";
+  if (matchType === "model") return "在用型号精确命中";
+  if (matchType === "order") return "历史工单涉及该软件";
+  return "同厂商其他产品";
 }
 
 interface TechIntelMarqueeProps {
@@ -576,11 +577,34 @@ export function TechIntelDetailDrawer({ item, onClose }: TechIntelDetailDrawerPr
                   <div className="flex items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground">
                     <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
                     <span>
-                      当前客户在用设备台账暂未直接命中该产品线（已命中我方型号库或软件监控订阅，建议现场巡检时顺带核查版本）。
+                      当前客户在用设备及软件基线未精确命中本公告受影响产品（不列入受影响客户）。
                     </span>
                   </div>
                 </DetailDrawerSection>
               )}
+
+              {/* 同厂商其他产品弱参考：与「受影响客户」完全区分层级与文案 */}
+              {item.relatedVendorCustomers && item.relatedVendorCustomers.length > 0 ? (
+                <DetailDrawerSection
+                  title={`同厂商其他产品在用参考（${item.relatedVendorCustomers.length} 家，非本漏洞受影响产品）`}
+                >
+                  <p className="mb-2 text-xs text-muted-foreground">
+                    以下客户在用 {item.vendor} 其他产品线设备，与本公告产品不同，不计入受影响客户，仅作巡检核对参考：
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {item.relatedVendorCustomers.map((customer) => (
+                      <span
+                        key={`ref-${customer.customerId}`}
+                        className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/40 px-2 py-1 text-xs text-muted-foreground"
+                        title={customer.models.join("、")}
+                      >
+                        <span className="font-medium text-foreground/80">{customer.customerName}</span>
+                        <span>（{customer.models.slice(0, 2).join(" / ")}{customer.models.length > 2 ? " 等" : ""}）</span>
+                      </span>
+                    ))}
+                  </div>
+                </DetailDrawerSection>
+              ) : null}
 
               {/* 受影响型号 / 版本范围 */}
               {(item.affectedModels.length > 0 || item.matchedCatalogModels.length > 0) ? (
