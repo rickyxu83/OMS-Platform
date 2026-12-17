@@ -1094,7 +1094,7 @@
   }
 }
 
-/* 顶部渐变方块徽标（随当前风格主色联动） */
+/* 顶部白底徽标（紫字原图，保留圆角阴影） */
 .oms-brand-emblem {
   display: inline-grid;
   place-items: center;
@@ -1102,7 +1102,7 @@
   height: 36px;
   flex-shrink: 0;
   border-radius: 10px;
-  background: linear-gradient(135deg, var(--oms-brand-from, #7c3aed) 0%, var(--oms-brand-to, #4c1d95) 100%);
+  background: #ffffff;
   box-shadow:
     0 4px 12px var(--oms-brand-shadow, rgba(91, 33, 182, 0.26)),
     inset 0 1px 0 rgba(255, 255, 255, 0.26);
@@ -1113,7 +1113,6 @@
   width: 24px;
   height: 24px;
   object-fit: contain;
-  filter: brightness(0) invert(1);
 }
 
 /* 用户头像右下角绿色在线小圆点 */
