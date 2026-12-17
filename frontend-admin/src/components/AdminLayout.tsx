@@ -858,7 +858,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
           )}
 
           {/* Navigation */}
-          <nav className={`flex-1 overflow-y-auto overscroll-contain py-3.5 ${isCollapsedRail ? "px-2" : "px-2.5 max-lg:px-2 max-lg:py-2"}`}>
+          <nav className={`flex-1 overflow-y-auto overscroll-contain py-3.5 ${isCollapsedRail ? "px-2" : "px-2.5 max-lg:px-2 max-lg:py-2"}`} style={{ scrollbarGutter: 'stable' }}>
             {navGroups.map((group) => {
               const visibleItems = group.items.filter(item => hasAccess(item.requiredPermissions));
               if (visibleItems.length === 0) return null;
@@ -1077,18 +1077,18 @@ export function AdminLayout({ children }: AdminLayoutProps) {
           </div>
 
           {/* 移动端底部（<1024px 专用：210px 窄抽屉上下双行布局，44px 触控目标 + 紧凑色板 + 安全区） */}
-          <div className="shrink-0 space-y-1.5 border-t border-sidebar-border/80 px-2 pt-2 pb-[max(0.7rem,env(safe-area-inset-bottom,0px))] lg:hidden">
-            {/* 语言 + 页面风格 上下两行全宽 44px 按钮（210px 窄宽舒展不拥挤） */}
-            <div className="space-y-1.5">
+          <div className="shrink-0 space-y-1.5 border-t border-sidebar-border/80 px-2 pt-2 pb-[max(0.7rem,env(safe-area-inset-bottom,0px))] lg:hidden max-h-[600px]:space-y-1 max-h-[600px]:pt-1">
+            {/* 语言 + 页面风格 上下两行全宽 44px 按钮（210px 窄宽舒展不拥挤）；矮视口（横屏）下压缩成一行紧凑 */}
+            <div className="space-y-1.5 max-h-[600px]:flex max-h-[600px]:gap-1 max-h-[600px]:space-y-0">
               <button
                 type="button"
                 onClick={handleLangToggle}
-                className="oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 text-[12.5px] font-medium transition-colors active:scale-[0.98]"
+                className="oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 text-[12.5px] font-medium transition-colors active:scale-[0.98] max-h-[600px]:min-h-[36px] max-h-[600px]:flex-1 max-h-[600px]:px-2 max-h-[600px]:text-[12px]"
                 aria-label={`切换语言，当前${strings.common.langShort}`}
               >
-                <span className="flex min-w-0 items-center gap-2">
+                <span className="flex min-w-0 items-center gap-2 max-h-[600px]:gap-1">
                   <Languages className="h-4 w-4 shrink-0 opacity-80" />
-                  <span className="truncate">语言</span>
+                  <span className="truncate max-h-[600px]:hidden">语言</span>
                 </span>
                 <span className="shrink-0 text-[12px] opacity-80">{strings.common.langShort}</span>
               </button>
@@ -1098,12 +1098,12 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                 data-expanded={mobileStylePickerOpen ? "true" : "false"}
                 aria-expanded={mobileStylePickerOpen}
                 onClick={() => setMobileStylePickerOpen((open) => !open)}
-                className="oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 text-[12.5px] font-medium transition-colors active:scale-[0.98]"
+                className="oms-mobile-drawer-tile flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 text-[12.5px] font-medium transition-colors active:scale-[0.98] max-h-[600px]:min-h-[36px] max-h-[600px]:flex-1 max-h-[600px]:px-2 max-h-[600px]:text-[12px]"
                 aria-label={`切换页面风格，当前${currentPageEffectOption.label}`}
               >
-                <span className="flex min-w-0 items-center gap-2">
+                <span className="flex min-w-0 items-center gap-2 max-h-[600px]:gap-1">
                   <span className={`oms-swatch-dot oms-swatch-dot--${pageEffect}`} aria-hidden="true" />
-                  <span className="truncate">风格 · {currentPageEffectOption.shortLabel}</span>
+                  <span className="truncate max-h-[600px]:hidden">风格 · {currentPageEffectOption.shortLabel}</span>
                 </span>
                 <ChevronDown
                   className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-200 ${mobileStylePickerOpen ? "rotate-180" : ""}`}
@@ -1145,7 +1145,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                 <button
                   type="button"
                   title={`${currentDisplayName}${currentRoleLabel ? ` · ${currentRoleLabel}` : ""}`}
-                  className="oms-mobile-drawer-card flex min-h-[48px] w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left transition-colors active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                  className="oms-mobile-drawer-card flex min-h-[48px] w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left transition-colors active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 max-h-[600px]:min-h-[40px] max-h-[600px]:py-1"
                   aria-label="打开我的账号菜单"
                 >
                   <span className="relative shrink-0">
