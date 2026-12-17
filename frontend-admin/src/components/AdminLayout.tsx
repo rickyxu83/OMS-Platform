@@ -876,8 +876,8 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                       size="icon"
                       data-testid="sidebar-page-effect-trigger"
                       className="h-9 w-9 rounded-xl text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                      aria-label={`切换右侧页面效果，当前${currentPageEffectOption.label}`}
-                      title={`右侧页面效果：${currentPageEffectOption.label}`}
+                      aria-label={`切换页面风格，当前${currentPageEffectOption.label}`}
+                      title={`页面风格：${currentPageEffectOption.label}`}
                     >
                       <Sparkles className="h-4 w-4" />
                     </Button>
@@ -885,9 +885,9 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                   <DropdownMenuContent side="right" align="end" sideOffset={8} className="w-60">
                     <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">页面风格</DropdownMenuLabel>
                     <DropdownMenuSeparator />
-                    {PAGE_EFFECT_OPTIONS.map(({ key, label, hint }) => (
+                    {PAGE_EFFECT_OPTIONS.map(({ key, label, hint }, idx) => (
                       <div key={key}>
-                        {key === "baseline" ? <DropdownMenuSeparator /> : null}
+                        {idx === 1 ? <DropdownMenuSeparator /> : null}
                         <DropdownMenuItem
                           data-testid={`page-effect-option-${key}`}
                           onSelect={() => setPageEffect(key)}
@@ -983,8 +983,8 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                         size="sm"
                         data-testid="sidebar-page-effect-trigger"
                         className="h-7 gap-1 px-1.5 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                        aria-label={`切换右侧页面效果，当前${currentPageEffectOption.label}`}
-                        title={`右侧页面效果：${currentPageEffectOption.label}`}
+                        aria-label={`切换页面风格，当前${currentPageEffectOption.label}`}
+                        title={`页面风格：${currentPageEffectOption.label}`}
                       >
                         <Sparkles className="h-3.5 w-3.5 shrink-0" />
                         <span className="text-[11px] font-medium">{currentPageEffectOption.shortLabel}</span>
@@ -993,9 +993,9 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                     <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-60">
                       <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">页面风格</DropdownMenuLabel>
                       <DropdownMenuSeparator />
-                      {PAGE_EFFECT_OPTIONS.map(({ key, label, hint }) => (
+                      {PAGE_EFFECT_OPTIONS.map(({ key, label, hint }, idx) => (
                         <div key={key}>
-                          {key === "baseline" ? <DropdownMenuSeparator /> : null}
+                          {idx === 1 ? <DropdownMenuSeparator /> : null}
                           <DropdownMenuItem
                             data-testid={`page-effect-option-${key}`}
                             onSelect={() => setPageEffect(key)}

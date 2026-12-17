@@ -25,7 +25,7 @@ export const LEGACY_BG_EFFECT_STORAGE_KEY = "oms-platform-admin-bg-effect";
 export const LEGACY_SIDEBAR_THEME_STORAGE_KEY = "oms_ui_theme";
 
 export const FIXED_SIDEBAR_THEME = "floating" as const;
-export const DEFAULT_PAGE_EFFECT: PageEffect = "frosted-glass";
+export const DEFAULT_PAGE_EFFECT: PageEffect = "baseline";
 
 export const PAGE_EFFECT_OPTIONS: ReadonlyArray<{
   key: PageEffect;
@@ -33,12 +33,12 @@ export const PAGE_EFFECT_OPTIONS: ReadonlyArray<{
   shortLabel: string;
   hint: string;
 }> = [
+  { key: "baseline", label: "原版纯白（默认）", shortLabel: "默认", hint: "纯白底色与浅灰表头，经典清爽风格" },
   { key: "frosted-glass", label: "1. 莫兰迪雾紫", shortLabel: "莫兰迪", hint: "柔彩淡紫画布 + 淡紫瓷卡片 + 雾紫表头" },
   { key: "warm-pearl", label: "2. 暖珍珠", shortLabel: "暖珠", hint: "温润亚麻暖灰 + 象牙纸感卡片 + 燕麦暖表头" },
   { key: "nordic-slate", label: "3. 北欧雾蓝", shortLabel: "雾蓝", hint: "冷静冰蓝细网格 + 瓷蓝卡片 + 冰灰蓝表头" },
   { key: "sage-tea", label: "4. 禅意青瓷", shortLabel: "青瓷", hint: "护眼低疲劳青瓷绿 + 青瓷白卡片 + 淡青表头" },
   { key: "royal-obsidian", label: "5. 曜紫撞色", shortLabel: "曜紫", hint: "深邃曜紫悬浮岛屿 + 浅丁香工作区 + 紫晶表头" },
-  { key: "baseline", label: "基线（原版纯白）", shortLabel: "基线", hint: "纯白底色与浅灰表头，原版对照" },
 ];
 
 export function normalizeAppearanceMode(value: unknown): AppearanceMode {
