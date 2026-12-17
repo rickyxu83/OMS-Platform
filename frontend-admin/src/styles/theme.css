@@ -621,8 +621,8 @@
 
 /* 非基线方案：侧栏磨砂、卡片/面板玻璃高光与层次阴影、互动卡片悬停上浮与指针聚光、表格行左侧紫条、输入框柔紫焦点环、状态胶囊圆点 */
 :root[data-page-effect]:not([data-page-effect="baseline"]) .oms-effect-sidebar {
-  backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   transition: background-color 0.35s ease;
 }
 
@@ -630,8 +630,8 @@
 :root[data-page-effect]:not([data-page-effect="baseline"]) [data-effect-card="interactive"],
 :root[data-page-effect]:not([data-page-effect="baseline"]) .oms-effect-panel {
   background-color: var(--card);
-  backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
   border-color: var(--card-border);
   border-radius: 14px;
   box-shadow: var(--card-shadow);
