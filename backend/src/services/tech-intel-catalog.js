@@ -7,15 +7,15 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'NetApp',
     category: 'hardware',
     nvdQuery: 'NetApp',
-    aliases: ['netapp', 'ontap', 'fas2750', 'fas', 'aff', 'storagegrid', 'e-series', 'santricity', 'active iq', 'solidfire', 'snapcenter'],
-    productTokens: ['ontap', 'storagegrid', 'santricity', 'active iq', 'snapcenter', 'fas', 'aff', 'e28', 'e-series', 'solidfire', 'netapp'],
+    aliases: ['netapp', 'ontap', 'fas2750', 'netapp fas', 'netapp aff', 'storagegrid', 'e-series', 'santricity', 'active iq', 'solidfire', 'snapcenter'],
+    productTokens: ['ontap', 'storagegrid', 'santricity', 'active iq', 'snapcenter', 'netapp fas', 'netapp aff', 'e28', 'e-series', 'solidfire', 'netapp'],
   },
   {
     keyword: 'dell',
     displayName: 'Dell / Dell EMC',
     category: 'hardware',
     nvdQuery: 'Dell',
-    aliases: ['dell', 'dell emc', 'emc', 'poweredge', 'powervault', 'powerstore', 'powerscale', 'idrac', 'vnx', 'unity', 'data domain', 'ddos', 'vxrail', 'isilon', 'openmanage', 'avamar', 'networker'],
+    aliases: ['dell', 'dell emc', 'poweredge', 'powervault', 'powerstore', 'powerscale', 'idrac', 'dell vnx', 'emc vnx', 'dell unity', 'data domain', 'vxrail', 'isilon', 'openmanage', 'avamar', 'networker'],
     productTokens: ['poweredge', 'powervault', 'powerstore', 'powerscale', 'idrac', 'vnx', 'unity', 'data domain', 'ddos', 'vxrail', 'isilon', 'openmanage', 'avamar', 'networker', 'me4', 'me5', 'dd2500'],
   },
   {
@@ -23,7 +23,7 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'HPE',
     category: 'hardware',
     nvdQuery: 'Hewlett Packard Enterprise',
-    aliases: ['hpe', 'hewlett packard enterprise', 'proliant', 'ilo', 'nimble', 'alletra', 'primera', '3par', 'synergy', 'oneview', 'msa', 'storeonce', 'simplivity'],
+    aliases: ['hpe', 'hewlett packard enterprise', 'proliant', 'hpe ilo', 'nimble', 'alletra', 'primera', '3par', 'hpe synergy', 'oneview', 'hpe msa', 'storeonce', 'simplivity'],
     productTokens: ['proliant', 'ilo', 'nimble', 'alletra', 'primera', '3par', 'synergy', 'oneview', 'msa', 'storeonce', 'simplivity', 'dl380', 'dl360', 'dl580'],
   },
   {
@@ -31,7 +31,7 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'Brocade',
     category: 'hardware',
     nvdQuery: 'Brocade',
-    aliases: ['brocade', 'fabric os', 'sannav', 'brocade san', 'fos'],
+    aliases: ['brocade', 'fabric os', 'sannav', 'brocade san'],
     productTokens: ['brocade', 'fabric os', 'sannav'],
   },
   {
@@ -39,7 +39,7 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: '华为 / Huawei',
     category: 'hardware',
     nvdQuery: 'Huawei',
-    aliases: ['huawei', '华为', 'oceanstor', 'fusionserver', 'cloudengine', 'euleros', 'ibmc', 'usg', 'secospace', 'eSight'],
+    aliases: ['huawei', '华为', 'oceanstor', 'fusionserver', 'cloudengine', 'euleros', 'ibmc', 'huawei usg', 'secospace', 'esight'],
     productTokens: ['oceanstor', 'fusionserver', 'cloudengine', 'ibmc', 'usg', 'secospace', 'huawei'],
   },
   {
@@ -47,7 +47,7 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'IBM',
     category: 'hardware',
     nvdQuery: 'IBM',
-    aliases: ['ibm', 'storwize', 'flashsystem', 'spectrum virtualize', 'spectrum scale', 'aix', 'powervm', 'hmc', 'qradar', 'san volume controller'],
+    aliases: ['ibm', 'storwize', 'flashsystem', 'spectrum virtualize', 'spectrum scale', 'ibm aix', 'powervm', 'ibm hmc', 'qradar', 'san volume controller'],
     productTokens: ['storwize', 'flashsystem', 'spectrum virtualize', 'spectrum scale', 'aix', 'powervm', 'hmc', 'qradar', 'v3700', 'v5000', 'v7000', '2005-b'],
   },
   {
@@ -55,15 +55,15 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'Fortinet',
     category: 'hardware',
     nvdQuery: 'Fortinet',
-    aliases: ['fortinet', 'fortios', 'fortigate', 'forti gate', 'fortimanager', 'fortianalyzer', 'fortiswitch', 'fortiproxy', 'fortiweb'],
-    productTokens: ['fortios', 'fortigate', 'fortimanager', 'fortianalyzer', 'fortiswitch', 'fortiproxy', 'fortiweb', 'fg-100', '71g'],
+    aliases: ['fortinet', 'fortios', 'fortigate', 'forti gate', 'fortimanager', 'fortianalyzer', 'fortiswitch', 'fortiproxy', 'fortiweb', 'fortimail'],
+    productTokens: ['fortios', 'fortigate', 'fortimanager', 'fortianalyzer', 'fortiswitch', 'fortiproxy', 'fortiweb', 'fortimail', 'fg-100', '71g'],
   },
   {
     keyword: 'cisco',
     displayName: 'Cisco',
     category: 'hardware',
     nvdQuery: 'Cisco',
-    aliases: ['cisco', 'ios xe', 'ios xr', 'nx-os', 'catalyst', 'ucs', 'firepower', 'cisco asa', 'ftd', 'meraki', 'nexus', 'ise'],
+    aliases: ['cisco', 'cisco ios', 'ios xe', 'ios xr', 'nx-os', 'cisco catalyst', 'cisco ucs', 'cisco firepower', 'cisco asa', 'cisco ftd', 'meraki', 'cisco nexus', 'cisco ise'],
     productTokens: ['ios xe', 'ios xr', 'nx-os', 'catalyst', 'ucs', 'firepower', 'cisco asa', 'ftd', 'meraki', 'nexus', 'cisco ise', 'imc'],
   },
   {
@@ -71,7 +71,7 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'Palo Alto Networks',
     category: 'hardware',
     nvdQuery: 'Palo Alto',
-    aliases: ['palo alto', 'pan-os', 'globalprotect', 'panorama', 'cortex xdr'],
+    aliases: ['palo alto', 'pan-os', 'globalprotect', 'palo alto panorama', 'cortex xdr'],
     productTokens: ['palo alto', 'pan-os', 'globalprotect', 'panorama', 'pa-450', 'pa-460'],
   },
   {
@@ -79,7 +79,7 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'H3C',
     category: 'hardware',
     nvdQuery: 'H3C',
-    aliases: ['h3c', '新华三', 'comware', 'uniserver', 'hdm'],
+    aliases: ['h3c', '新华三', 'h3c comware', 'uniserver'],
     productTokens: ['h3c', 'comware', 'uniserver', 's3100'],
   },
   {
@@ -111,7 +111,7 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'QNAP',
     category: 'hardware',
     nvdQuery: 'QNAP',
-    aliases: ['qnap', '威联通', 'qts', 'quts hero'],
+    aliases: ['qnap', '威联通', 'qnap qts', 'quts hero'],
     productTokens: ['qnap', 'qts', 'quts'],
   },
   {
@@ -119,7 +119,7 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'F5',
     category: 'hardware',
     nvdQuery: 'F5 BIG-IP',
-    aliases: ['f5', 'big-ip', 'big-iq', 'tmos'],
+    aliases: ['f5 networks', 'big-ip', 'big-iq', 'f5 tmos'],
     productTokens: ['big-ip', 'big-iq', 'tmos', 'f5 networks'],
   },
   {
@@ -143,7 +143,7 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'Hitachi Vantara (HDS)',
     category: 'hardware',
     nvdQuery: 'Hitachi Vantara',
-    aliases: ['hitachi vantara', 'hds', 'hitachi vsp', 'vsp'],
+    aliases: ['hitachi vantara', 'hitachi vsp'],
     productTokens: ['hitachi vantara', 'hitachi vsp'],
   },
 
@@ -153,7 +153,7 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'VMware',
     category: 'virtualization',
     nvdQuery: 'VMware',
-    aliases: ['vmware', 'esxi', 'vcenter', 'vsphere', 'vsan', 'nsx', 'vmware tools', 'vmware aria', 'vmware workstation', 'cloud foundation', 'vcf'],
+    aliases: ['vmware', 'esxi', 'vcenter', 'vsphere', 'vmware vsan', 'vmware nsx', 'vmware tools', 'vmware aria', 'vmware workstation', 'vmware cloud foundation'],
     productTokens: ['vmware', 'esxi', 'vcenter', 'vsphere', 'vsan', 'nsx', 'aria', 'cloud foundation'],
   },
   {
@@ -229,7 +229,7 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'Veeam',
     category: 'backup',
     nvdQuery: 'Veeam',
-    aliases: ['veeam', 'veeam backup', 'veeam one', 'vbr'],
+    aliases: ['veeam', 'veeam backup', 'veeam one'],
     productTokens: ['veeam'],
   },
   {
@@ -237,7 +237,7 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'Veritas / NetBackup',
     category: 'backup',
     nvdQuery: 'Veritas NetBackup',
-    aliases: ['veritas', 'netbackup', 'backup exec', 'nbu'],
+    aliases: ['veritas', 'netbackup', 'backup exec'],
     productTokens: ['veritas', 'netbackup', 'backup exec'],
   },
   {
@@ -720,13 +720,21 @@ function parseNvdCve(vulnWrapper) {
  *   - orderKeywordCustomers: Map<keyword, Array<{ customerId, customerName }>>
  */
 function matchIntelAgainstInventory(item, inventory) {
-  const haystack = [
-    item.vendorHint || '',
+  // 优先匹配结构化厂商/产品/标题/CPE，避免长英文摘要中的偶然提及造成误归属（如 Google Brotli 误标 Cisco）
+  const hasStructuredTarget = Boolean(
+    item.source === 'cisa_kev'
+      || (Array.isArray(item.affectedModels) && item.affectedModels.length > 0),
+  )
+  const primaryMatchText = [
+    item.source === 'nvd' ? '' : (item.vendorHint || ''),
     item.productHint || '',
     item.title || '',
-    item.summary || '',
     ...(Array.isArray(item.affectedModels) ? item.affectedModels : []),
   ].join(' ').toLowerCase()
+  const haystack = hasStructuredTarget
+    ? primaryMatchText
+    : `${primaryMatchText} ${item.summary || ''}`.toLowerCase()
+  const fullContextForModel = `${primaryMatchText} ${item.summary || ''}`.toLowerCase()
 
   const subscriptions = inventory?.subscriptions || []
   const catalogModels = inventory?.catalogModels || []
@@ -783,7 +791,7 @@ function matchIntelAgainstInventory(item, inventory) {
   for (const cm of catalogModels) {
     if (!matchedKeywordSet.has(cm.brandKey)) continue
     const familyTokens = extractDeviceFamilyTokens(cm.model)
-    const exactHit = familyTokens.some((tok) => containsToken(haystack, tok))
+    const exactHit = familyTokens.some((tok) => containsToken(fullContextForModel, tok))
     if (exactHit && !seenCatalog.has(cm.model)) {
       seenCatalog.add(cm.model)
       matchedCatalog.push({ brand: cm.brand, model: cm.model, category: cm.category, exact: true })
@@ -797,7 +805,7 @@ function matchIntelAgainstInventory(item, inventory) {
   for (const dev of customerDevices) {
     const hasVendor = (dev.vendorKeys || []).some((vk) => matchedKeywordSet.has(vk))
     if (!hasVendor) continue
-    const familyHit = (dev.familyTokens || []).some((tok) => containsToken(haystack, tok))
+    const familyHit = (dev.familyTokens || []).some((tok) => containsToken(fullContextForModel, tok))
     const targetMap = familyHit ? exactCustomerMap : vendorCustomerMap
     let rec = targetMap.get(dev.customerId)
     if (!rec) {

@@ -124,13 +124,23 @@ const inventory = {
   ]),
 }
 
-// 7a. 无关消费级产品漏洞 → 必须被过滤不推送
+// 7a. 无关消费级产品/第三方库漏洞 → 必须被过滤不推送（防短词误命中 Cisco/VMware）
 const irrelevant = matchIntelAgainstInventory({
   title: 'CVE-2026-00001: Tenda AC15 Router Stack Overflow',
   summary: 'Buffer overflow in Tenda home router firmware.',
   affectedModels: ['tenda ac15'],
 }, inventory)
 assert.strictEqual(irrelevant.matched, false, '非订阅消费级设备不应推送')
+
+const brotliFalsePos = matchIntelAgainstInventory({
+  source: 'cisa_kev',
+  vendorHint: 'Google',
+  productHint: 'Brotli',
+  title: 'CVE-2026-111497 · Google Brotli Unchecked Return Value Vulnerability',
+  summary: 'Affects products integrating brotli such as cisco catalyst or vmware tools.',
+  affectedModels: ['Google Brotli'],
+}, inventory)
+assert.strictEqual(brotliFalsePos.matched, false, 'CISA KEV Google Brotli 不应因正文误命中 Cisco/VMware')
 
 // 7b. Fortinet FortiOS 严重漏洞 → 精确命中京隆科技 FG-100E
 const fgMatch = matchIntelAgainstInventory(nvdParsed, inventory)
