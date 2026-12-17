@@ -23,7 +23,16 @@ import {
   X,
 } from "lucide-react";
 import QRCode from "qrcode";
-import { startRegistration } from "@simplewebauthn/browser";
+import { startRegistration, WebAuthnAbortService } from "@simplewebauthn/browser";
+import {
+  OPTIONS_REQUEST_TIMEOUT_MS,
+  PasskeyTimeoutError,
+  REGISTRATION_TIMEOUT_MS,
+  VERIFY_REQUEST_TIMEOUT_MS,
+  isSilentPasskeyFallbackError,
+  runWithAbortTimeout,
+  runWithCeremonyTimeout,
+} from "@/lib/passkey-ceremony";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -344,16 +353,40 @@ export function MySettingsDialog({
     } catch { /* 静默 */ }
   }
 
+  // 设置弹窗关闭或组件卸载时中止挂起的通行密钥登记仪式，避免 Safari 残留挂起状态
+  useEffect(() => {
+    if (!open) {
+      WebAuthnAbortService.cancelCeremony();
+    }
+    return () => {
+      WebAuthnAbortService.cancelCeremony();
+    };
+  }, [open]);
+
   async function registerThisDevice() {
     setPasskeyBusy(true);
+    // 先清理可能残留的旧仪式，避免 Safari 并发冲突
+    WebAuthnAbortService.cancelCeremony();
     try {
-      const options = await api.post("/auth/webauthn/register/options", {});
-      const response = await startRegistration({ optionsJSON: options.publicKey });
-      await api.post("/auth/webauthn/register/verify", { challengeToken: options.challengeToken, response });
+      const options = await runWithAbortTimeout(
+        (signal) => api.post("/auth/webauthn/register/options", {}, { signal }),
+        OPTIONS_REQUEST_TIMEOUT_MS,
+      );
+      const response = await runWithCeremonyTimeout(
+        startRegistration({ optionsJSON: options.publicKey }),
+        REGISTRATION_TIMEOUT_MS,
+        () => WebAuthnAbortService.cancelCeremony(),
+      );
+      await runWithAbortTimeout(
+        (signal) => api.post("/auth/webauthn/register/verify", { challengeToken: options.challengeToken, response }, { signal }),
+        VERIFY_REQUEST_TIMEOUT_MS,
+      );
       toast.success("通行密钥已登记，下次登录可直接刷脸/按指纹");
       await reloadPasskeys();
     } catch (error: any) {
-      if (error?.name === "NotAllowedError" || error?.name === "AbortError") {
+      if (error instanceof PasskeyTimeoutError) {
+        toast.error("通行密钥验证超时，请重试");
+      } else if (isSilentPasskeyFallbackError(error)) {
         toast.error("已取消登记");
       } else {
         toast.error(error instanceof Error ? error.message : "登记失败");
