@@ -738,17 +738,24 @@ export function AdminLayout({ children }: AdminLayoutProps) {
               animation: none;
             }
           }
-          /* 矮视口（横屏 height<600px）：底部三区压缩成一行紧凑，菜单区保底高度可滚动 */
+          /* 矮视口（横屏 height<600px）：底部三区合并成一行（语言/风格小按钮 + 用户卡片），菜单区保底高度可滚动 */
           @media (max-height: 600px) {
             .oms-mobile-footer {
+              display: flex !important;
+              flex-wrap: wrap !important;
+              align-items: center !important;
+              gap: 4px !important;
               padding-top: 4px !important;
             }
+            .oms-mobile-footer > * {
+              margin-top: 0 !important;
+            }
             .oms-mobile-footer-row {
-              display: flex !important;
-              gap: 4px !important;
+              display: contents !important;
             }
             .oms-mobile-footer-row > button {
-              flex: 1 1 0 !important;
+              flex: 0 0 auto !important;
+              width: auto !important;
               min-height: 36px !important;
               padding-left: 8px !important;
               padding-right: 8px !important;
@@ -758,11 +765,14 @@ export function AdminLayout({ children }: AdminLayoutProps) {
               display: none !important;
             }
             .oms-mobile-footer .oms-mobile-drawer-card {
+              flex: 1 1 0 !important;
+              min-width: 0 !important;
               min-height: 40px !important;
               padding-top: 4px !important;
               padding-bottom: 4px !important;
             }
             .oms-mobile-footer .oms-mobile-drawer-panel {
+              flex: 1 0 100% !important;
               max-height: 40vh;
               overflow-y: auto;
             }
