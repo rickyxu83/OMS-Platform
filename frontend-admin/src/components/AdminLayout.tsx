@@ -702,7 +702,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
           sidebarOpen ? "translate-x-0" : "-translate-x-full max-lg:pointer-events-none lg:translate-x-0"
         } ${
           desktopCollapsed ? "lg:w-[72px]" : "lg:w-[236px]"
-        } oms-sidebar fixed inset-y-0 left-0 z-40 w-[84vw] max-w-[320px] flex-shrink-0 overflow-hidden max-lg:rounded-r-[22px] max-lg:pt-[env(safe-area-inset-top,0px)] lg:relative lg:z-[2] lg:max-w-none lg:shadow-none`}
+        } oms-sidebar fixed inset-y-0 left-0 z-40 w-[72vw] max-w-[260px] flex-shrink-0 overflow-hidden max-lg:rounded-r-[20px] max-lg:pt-[env(safe-area-inset-top,0px)] lg:relative lg:z-[2] lg:max-w-none lg:shadow-none`}
       >
         <style>{`
           @keyframes admin-test-banner-sweep {
@@ -740,8 +740,8 @@ export function AdminLayout({ children }: AdminLayoutProps) {
           {/* Logo / 测试服横幅 + 一键窄栏折叠 */}
           {IS_TEST_SERVER ? (
             <div
-              className={`admin-test-banner relative flex h-16 shrink-0 items-center overflow-hidden border-b-2 border-amber-700 bg-amber-300 text-amber-950 ${
-                isCollapsedRail ? "justify-center px-2" : "justify-between gap-2 px-3"
+              className={`admin-test-banner relative flex h-16 max-lg:h-14 shrink-0 items-center overflow-hidden border-b-2 border-amber-700 bg-amber-300 text-amber-950 ${
+                isCollapsedRail ? "justify-center px-2" : "justify-between gap-2 px-3 max-lg:gap-1.5 max-lg:pl-3 max-lg:pr-1.5"
               }`}
             >
               {isCollapsedRail ? (
@@ -796,8 +796,8 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             </div>
           ) : (
             <div
-              className={`flex h-16 shrink-0 items-center border-b border-sidebar-border/60 ${
-                isCollapsedRail ? "justify-center px-2" : "justify-between gap-2 px-3.5"
+              className={`flex h-16 max-lg:h-14 shrink-0 items-center border-b border-sidebar-border/60 ${
+                isCollapsedRail ? "justify-center px-2" : "justify-between gap-2 px-3.5 max-lg:gap-1.5 max-lg:pl-3 max-lg:pr-1.5"
               }`}
             >
               {isCollapsedRail ? (
@@ -855,21 +855,21 @@ export function AdminLayout({ children }: AdminLayoutProps) {
           )}
 
           {/* Navigation */}
-          <nav className={`flex-1 overflow-y-auto overscroll-contain py-3.5 ${isCollapsedRail ? "px-2" : "px-2.5 max-lg:px-3 max-lg:py-4"}`}>
+          <nav className={`flex-1 overflow-y-auto overscroll-contain py-3.5 ${isCollapsedRail ? "px-2" : "px-2.5 max-lg:px-2.5 max-lg:py-2.5"}`}>
             {navGroups.map((group) => {
               const visibleItems = group.items.filter(item => hasAccess(item.requiredPermissions));
               if (visibleItems.length === 0) return null;
 
               return (
-                <div key={group.group} className={isCollapsedRail ? "mb-3.5" : "mb-5 max-lg:mb-4"}>
+                <div key={group.group} className={isCollapsedRail ? "mb-3.5" : "mb-5 max-lg:mb-3"}>
                   {isCollapsedRail ? (
                     <div className="mx-auto mb-2 h-px w-6 bg-sidebar-border/80" aria-hidden="true" />
                   ) : (
-                    <div className="oms-nav-group mb-1.5 px-3 text-[11px] font-semibold tracking-wide max-lg:px-3.5 max-lg:text-[11.5px] max-lg:tracking-wider">
+                    <div className="oms-nav-group mb-1.5 px-3 text-[11px] font-semibold tracking-wide max-lg:mb-1 max-lg:px-2.5 max-lg:text-[11px]">
                       {group.group}
                     </div>
                   )}
-                  <div className="space-y-1 max-lg:space-y-1.5">
+                  <div className="space-y-1 max-lg:space-y-0.5">
                     {visibleItems.map((item) => {
                       const Icon = item.icon;
                       const isActive = currentPage === item.path;
@@ -890,16 +890,16 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                           title={item.label}
                           aria-label={item.label}
                           onClick={() => navigateTo(item.path)}
-                          className={`oms-nav-item group flex w-full items-center rounded-xl text-left max-lg:min-h-[44px] max-lg:rounded-[14px] max-lg:active:scale-[0.985] ${
+                          className={`oms-nav-item group flex w-full items-center rounded-xl text-left max-lg:min-h-[44px] max-lg:rounded-xl max-lg:active:scale-[0.985] ${
                             isCollapsedRail
                               ? "justify-center px-0 py-2.5"
-                              : "justify-between gap-2 px-3 py-2 max-lg:px-3.5 max-lg:py-2.5"
+                              : "justify-between gap-2 px-3 py-2 max-lg:gap-1.5 max-lg:px-2.5 max-lg:py-2"
                           }`}
                         >
-                          <div className={`flex min-w-0 items-center ${isCollapsedRail ? "relative justify-center" : "gap-2.5 max-lg:gap-3"}`}>
-                            <Icon className={`h-[17px] w-[17px] shrink-0 max-lg:h-[19px] max-lg:w-[19px] transition-opacity ${isActive ? "opacity-100" : "opacity-75 group-hover:opacity-100"}`} />
+                          <div className={`flex min-w-0 items-center ${isCollapsedRail ? "relative justify-center" : "gap-2.5 max-lg:gap-2.5"}`}>
+                            <Icon className={`h-[17px] w-[17px] shrink-0 transition-opacity ${isActive ? "opacity-100" : "opacity-75 group-hover:opacity-100"}`} />
                             {!isCollapsedRail ? (
-                              <span className="truncate text-[13.5px] leading-snug max-lg:text-[15px]">{text}</span>
+                              <span className="truncate text-[13.5px] leading-snug max-lg:text-[14px]">{text}</span>
                             ) : null}
                             {isCollapsedRail && badgeCount > 0 ? (
                               <NavCountBadge count={badgeCount} tone={badgeTone} compact />
@@ -1073,17 +1073,17 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             ) : null}
           </div>
 
-          {/* 移动端底部（<1024px 专用：44px 大触控目标 + 内联 6 套风格切换器 + 安全区适配） */}
-          <div className="shrink-0 space-y-2.5 border-t border-sidebar-border/80 px-3 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom,0px))] lg:hidden">
+          {/* 移动端底部（<1024px 专用：260px 窄抽屉适配，44px 触控目标 + 内联色板 + 安全区） */}
+          <div className="shrink-0 space-y-2 border-t border-sidebar-border/80 px-2.5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] lg:hidden">
             {/* 语言 + 页面风格 44px 快捷操作双钮 */}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
                 onClick={handleLangToggle}
-                className="oms-mobile-drawer-tile flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-[13px] font-medium transition-colors active:scale-[0.98]"
+                className="oms-mobile-drawer-tile flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 text-[12.5px] font-medium transition-colors active:scale-[0.98]"
                 aria-label={`切换语言，当前${strings.common.langShort}`}
               >
-                <Languages className="h-4 w-4 shrink-0 opacity-80" />
+                <Languages className="h-3.5 w-3.5 shrink-0 opacity-80" />
                 <span className="truncate">{strings.common.langShort}</span>
               </button>
               <button
@@ -1092,7 +1092,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                 data-expanded={mobileStylePickerOpen ? "true" : "false"}
                 aria-expanded={mobileStylePickerOpen}
                 onClick={() => setMobileStylePickerOpen((open) => !open)}
-                className="oms-mobile-drawer-tile flex min-h-[44px] items-center justify-between gap-1.5 rounded-xl px-3 text-[13px] font-medium transition-colors active:scale-[0.98]"
+                className="oms-mobile-drawer-tile flex min-h-[44px] min-w-0 items-center justify-between gap-1 rounded-xl px-2.5 text-[12.5px] font-medium transition-colors active:scale-[0.98]"
                 aria-label={`切换页面风格，当前${currentPageEffectOption.label}`}
               >
                 <span className="flex min-w-0 items-center gap-1.5">
@@ -1105,11 +1105,11 @@ export function AdminLayout({ children }: AdminLayoutProps) {
               </button>
             </div>
 
-            {/* 内联 6 套页面风格色板选择器（不浮出窄屏裁剪，点击即时预览整个界面变色） */}
+            {/* 内联 6 套页面风格色板选择器（260px 窄宽自适应不挤变形） */}
             {mobileStylePickerOpen ? (
               <div
                 data-testid="mobile-page-effect-grid"
-                className="oms-mobile-drawer-panel grid grid-cols-2 gap-1.5 rounded-2xl p-2"
+                className="oms-mobile-drawer-panel grid grid-cols-2 gap-1.5 rounded-xl p-1.5"
               >
                 {PAGE_EFFECT_OPTIONS.map(({ key, shortLabel }) => {
                   const selected = pageEffect === key;
@@ -1120,44 +1120,44 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                       data-testid={`mobile-page-effect-option-${key}`}
                       data-selected={selected ? "true" : "false"}
                       onClick={() => setPageEffect(key)}
-                      className="oms-mobile-swatch-btn flex min-h-[44px] items-center justify-between gap-1.5 rounded-xl px-2.5 text-left text-[12.5px] font-medium transition-colors active:scale-[0.98]"
+                      className="oms-mobile-swatch-btn flex min-h-[44px] min-w-0 items-center justify-between gap-1 rounded-lg px-2 text-left text-[12px] font-medium transition-colors active:scale-[0.98]"
                     >
-                      <span className="flex min-w-0 items-center gap-2">
+                      <span className="flex min-w-0 items-center gap-1.5">
                         <span className={`oms-swatch-dot oms-swatch-dot--${key}`} aria-hidden="true" />
-                        <span className="truncate">{key === "baseline" ? "原版纯白" : shortLabel}</span>
+                        <span className="truncate">{key === "baseline" ? "纯白" : shortLabel}</span>
                       </span>
-                      {selected ? <Check className="h-3.5 w-3.5 shrink-0" /> : null}
+                      {selected ? <Check className="h-3 w-3 shrink-0" /> : null}
                     </button>
                   );
                 })}
               </div>
             ) : null}
 
-            {/* 移动端用户卡片（≥52px 触控高度，随风格染色） */}
+            {/* 移动端用户卡片（≥48px 触控高度，随风格染色不挤变形） */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
                   title={`${currentDisplayName}${currentRoleLabel ? ` · ${currentRoleLabel}` : ""}`}
-                  className="oms-mobile-drawer-card flex min-h-[52px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-left transition-colors active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                  className="oms-mobile-drawer-card flex min-h-[48px] w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left transition-colors active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                   aria-label="打开我的账号菜单"
                 >
                   <span className="relative shrink-0">
-                    <UserAvatar user={currentUser} className="h-9 w-9 shrink-0" textClassName="text-xs" />
+                    <UserAvatar user={currentUser} className="h-8 w-8 shrink-0" textClassName="text-xs" />
                     <span className="oms-online-dot" aria-hidden="true" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div title={currentDisplayName} className="truncate text-[14px] font-semibold leading-tight text-sidebar-foreground">
+                    <div title={currentDisplayName} className="truncate text-[13.5px] font-semibold leading-tight text-sidebar-foreground">
                       {currentDisplayName}
                     </div>
-                    <div title={currentRoleLabel} className="mt-0.5 truncate text-[11.5px] leading-snug text-muted-foreground">
+                    <div title={currentRoleLabel} className="mt-0.5 truncate text-[11px] leading-snug text-muted-foreground">
                       {currentRoleLabel || strings.common.systemName}
                     </div>
                   </div>
-                  <ChevronUp className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <ChevronUp className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="center" sideOffset={8} className="w-64">
+              <DropdownMenuContent side="top" align="center" sideOffset={8} className="w-56">
                 <DropdownMenuLabel>
                   <div className="min-w-0">
                     <div title={currentDisplayName} className="truncate">{currentDisplayName}</div>
