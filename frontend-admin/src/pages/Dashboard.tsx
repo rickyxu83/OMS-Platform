@@ -778,6 +778,8 @@ export function Dashboard() {
   const isEngineerFeedDefault = isEngineerIntelRole(userRole);
   const canSwitchIntelFeed = ["admin", "operations_director", "engineering_supervisor"].includes(userRole);
   const canRefreshTechIntel = ["admin", "operations_director", "engineering_supervisor"].includes(userRole);
+  // 监控范围订阅审核（确认启用/屏蔽/恢复）按徐 2026-12-18 裁决放开给工程师；此前工程师看不到按钮的根因就是此白名单
+  const canManageTechIntelSubscriptions = ["admin", "operations_director", "engineering_supervisor", "engineer"].includes(userRole);
   const canUseWorkSummary = userRole !== "assistant";
   const useOwnScope = hasPermission("order.engineer.own") && !hasPermission("order.view");
   const canSelectReportSalesperson = canUseWorkSummary && userRole !== "sales" && !useOwnScope;
@@ -1926,7 +1928,7 @@ export function Dashboard() {
         subscriptions={subscriptions}
         sourceHealth={sourceHealth}
         loading={subscriptionsLoading}
-        canManage={canRefreshTechIntel}
+        canManage={canManageTechIntelSubscriptions}
         onReview={handleReviewSubscription}
         onAdd={handleAddSubscription}
       />
