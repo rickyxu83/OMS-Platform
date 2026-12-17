@@ -633,7 +633,7 @@ export function Users() {
       </Card>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-[520px]">
+        <DialogContent variant="form" className="md:max-w-[520px]">
           <DialogHeader>
             <DialogTitle>{editingUserId ? "编辑成员" : "新增成员"}</DialogTitle>
             <DialogDescription>{editingUserId ? "修改成员资料、角色、状态；填写密码则同步重置初始密码" : "使用邮箱作为账号；成员首次登录后必须修改初始密码"}</DialogDescription>
@@ -730,7 +730,7 @@ export function Users() {
       </Dialog>
 
       <Dialog open={permDialogOpen} onOpenChange={setPermDialogOpen}>
-        <DialogContent className="sm:max-w-[960px] max-h-[80vh] overflow-y-auto">
+        <DialogContent variant="form" className="md:max-w-[920px] max-h-[82vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>角色权限配置</DialogTitle>
             <DialogDescription>

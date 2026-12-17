@@ -7,6 +7,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  DetailDrawer,
+  DetailDrawerBody,
+  DetailDrawerContent,
+  DetailDrawerDescription,
+  DetailDrawerFooter,
+  DetailDrawerHeader,
+  DetailDrawerSection,
+  DetailDrawerTitle,
+} from "@/components/ui/detail-drawer";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -2070,48 +2080,46 @@ export function Attendance() {
 
       <BatchBalanceDialog open={batchBalanceOpen} selectedEmployees={selectedEmployeesList} onClose={() => setBatchBalanceOpen(false)} onSaved={async () => { setSelectedEmployeeIds(new Set()); await load(); }} />
 
-      <Dialog open={Boolean(dutyDetail)} onOpenChange={(open) => { if (!open) setDutyDetail(null); }}>
-        <DialogContent className="sm:max-w-[640px]">
-          <DialogHeader>
-            <DialogTitle>值班津贴明细{dutyDetail ? `：${dutyDetail.month}` : ""}</DialogTitle>
-            <DialogDescription>该月 7×24 值班与法定节假日值班记录，供终审核对值班人员与天数。</DialogDescription>
-          </DialogHeader>
-          <div className="max-h-[50vh] space-y-2 overflow-y-auto">
-            {dutyDetailLoading ? (
-              <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />加载中…</div>
-            ) : dutyDetail && dutyDetail.records.length ? (
-              (() => {
-                // 按工程师汇总：一人一行（对应纸质加班申请单「一人一张、按週填写」的习惯），
-                // 分列「7×24 值班（平日加班）」与「法定节假日（国定假日）」
-                const byEmployee = new Map<string, { name: string; weekendDates: string[]; holidays: Array<{ name: string; units: number; start: string; end: string }>; total: number }>();
-                for (const record of dutyDetail.records) {
-                  const name = record.employee_name || "-";
-                  if (!byEmployee.has(name)) byEmployee.set(name, { name, weekendDates: [], holidays: [], total: 0 });
-                  const group = byEmployee.get(name)!;
-                  group.total += Number(record.units);
-                  if (record.duty_type === "legal_holiday_on_call") {
-                    group.holidays.push({
-                      name: record.reason || "法定节假日",
-                      units: Number(record.units),
-                      start: String(record.duty_date).slice(5, 10),
-                      end: record.duty_end_date ? String(record.duty_end_date).slice(5, 10) : "",
-                    });
-                  } else {
-                    group.weekendDates.push(String(record.duty_date).slice(5, 10));
+      <DetailDrawer open={Boolean(dutyDetail)} onOpenChange={(open) => { if (!open) setDutyDetail(null); }}>
+        <DetailDrawerContent size="md">
+          <DetailDrawerHeader>
+            <DetailDrawerTitle>值班津贴明细{dutyDetail ? `：${dutyDetail.month}` : ""}</DetailDrawerTitle>
+            <DetailDrawerDescription>该月 7×24 值班与法定节假日值班记录，供终审核对值班人员与天数。</DetailDrawerDescription>
+          </DetailDrawerHeader>
+          <DetailDrawerBody>
+            <DetailDrawerSection>
+              {dutyDetailLoading ? (
+                <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />加载中…</div>
+              ) : dutyDetail && dutyDetail.records.length ? (
+                (() => {
+                  const byEmployee = new Map<string, { name: string; weekendDates: string[]; holidays: Array<{ name: string; units: number; start: string; end: string }>; total: number }>();
+                  for (const record of dutyDetail.records) {
+                    const name = record.employee_name || "-";
+                    if (!byEmployee.has(name)) byEmployee.set(name, { name, weekendDates: [], holidays: [], total: 0 });
+                    const group = byEmployee.get(name)!;
+                    group.total += Number(record.units);
+                    if (record.duty_type === "legal_holiday_on_call") {
+                      group.holidays.push({
+                        name: record.reason || "法定节假日",
+                        units: Number(record.units),
+                        start: String(record.duty_date).slice(5, 10),
+                        end: record.duty_end_date ? String(record.duty_end_date).slice(5, 10) : "",
+                      });
+                    } else {
+                      group.weekendDates.push(String(record.duty_date).slice(5, 10));
+                    }
                   }
-                }
-                const groups = [...byEmployee.values()];
-                return (
-                  <>
-                    <div className="space-y-2 sm:hidden">
+                  const groups = [...byEmployee.values()];
+                  return (
+                    <div className="divide-y divide-border/60 rounded-lg border border-border/70">
                       {groups.map((group) => (
-                        <div key={group.name} className="rounded-lg border bg-muted/15 p-3 text-xs">
+                        <div key={group.name} className="px-3.5 py-3 text-xs">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-sm font-semibold text-foreground">{group.name}</span>
                             <span className="font-semibold tabular-nums text-foreground">{group.total} <span className="font-normal text-muted-foreground">人次</span></span>
                           </div>
                           {group.weekendDates.length ? (
-                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
                               <Badge variant="cyan">7×24 · {group.weekendDates.length} 次</Badge>
                               <span className="tabular-nums text-muted-foreground">{group.weekendDates.join("、")}</span>
                             </div>
@@ -2129,54 +2137,14 @@ export function Attendance() {
                         </div>
                       ))}
                     </div>
-                    <div className="hidden sm:block">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>工程师</TableHead>
-                            <TableHead>7×24 值班（平日加班）</TableHead>
-                            <TableHead>法定节假日（国定假日）</TableHead>
-                            <TableHead className="text-right">合计人次</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {groups.map((group) => (
-                            <TableRow key={group.name}>
-                              <TableCell className="font-medium">{group.name}</TableCell>
-                              <TableCell>
-                                {group.weekendDates.length ? (
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <Badge variant="cyan">{group.weekendDates.length} 次</Badge>
-                                    <span className="text-xs text-muted-foreground tabular-nums">{group.weekendDates.join("、")}</span>
-                                  </div>
-                                ) : <span className="text-xs text-muted-foreground">-</span>}
-                              </TableCell>
-                              <TableCell>
-                                {group.holidays.length ? (
-                                  <div className="space-y-1">
-                                    {group.holidays.map((holiday, index) => (
-                                      <div key={index} className="flex flex-wrap items-center gap-1.5">
-                                        <Badge variant="rose">{holiday.name}</Badge>
-                                        <span className="text-xs text-muted-foreground tabular-nums">{holiday.start}{holiday.end && holiday.end !== holiday.start ? `~${holiday.end}` : ""} × {holiday.units} 天</span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                ) : <span className="text-xs text-muted-foreground">-</span>}
-                              </TableCell>
-                              <TableCell className="text-right"><span className="font-semibold tabular-nums">{group.total}</span><span className="ml-1 text-xs text-muted-foreground">人次</span></TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </div>
-                  </>
-                );
-              })()
-            ) : (
-              <div className="py-10 text-center text-sm text-muted-foreground">该月暂无值班记录</div>
-            )}
-          </div>
-          <DialogFooter className="border-t pt-4">
+                  );
+                })()
+              ) : (
+                <div className="py-10 text-center text-sm text-muted-foreground">该月暂无值班记录</div>
+              )}
+            </DetailDrawerSection>
+          </DetailDrawerBody>
+          <DetailDrawerFooter>
             <Button variant="outline" onClick={() => rejectDutyBatch(dutyDetail?.month || "")} disabled={dutyBatchSaving}>
               <X className="mr-1 size-4" />退回
             </Button>
@@ -2186,9 +2154,9 @@ export function Attendance() {
             >
               <Check className="mr-1 size-4" />终审通过
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </DetailDrawerFooter>
+        </DetailDrawerContent>
+      </DetailDrawer>
 
       <EmployeeManageDialog employee={manageEmployee} onClose={() => setManageEmployee(null)} onSaved={load} />
 

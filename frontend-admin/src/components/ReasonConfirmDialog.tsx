@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, HelpCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 
 export interface ReasonConfirmDialogProps {
   open: boolean;
@@ -57,20 +58,41 @@ export function ReasonConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next && !loading) onCancel(); }}>
-      <DialogContent className="sm:max-w-[440px]">
+      <DialogContent variant="confirm">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description ? <DialogDescription asChild><div>{description}</div></DialogDescription> : null}
+          <div className="flex items-start gap-3">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
+                destructive
+                  ? "bg-destructive/10 text-destructive"
+                  : "bg-primary/10 text-primary",
+              )}
+            >
+              {destructive ? <AlertTriangle className="h-4 w-4" /> : <HelpCircle className="h-4 w-4" />}
+            </span>
+            <div className="min-w-0 flex-1 space-y-1">
+              <DialogTitle className="leading-snug">{title}</DialogTitle>
+              {description ? (
+                <DialogDescription asChild>
+                  <div className="leading-relaxed">{description}</div>
+                </DialogDescription>
+              ) : null}
+            </div>
+          </div>
         </DialogHeader>
+
         {warning ? (
-          <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs leading-5 text-red-800">
+          <div className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2.5 text-xs leading-5 text-destructive dark:text-red-300">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <div>{warning}</div>
           </div>
         ) : null}
+
         {reasonRequired ? (
-          <div className="space-y-2">
-            <Label>{reasonLabel}</Label>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium text-muted-foreground">{reasonLabel}</Label>
             <Textarea
               autoFocus
               rows={3}
@@ -81,12 +103,14 @@ export function ReasonConfirmDialog({
             />
           </div>
         ) : null}
-        <DialogFooter>
+
+        <DialogFooter className="border-t border-border/70 pt-3">
           <Button variant="outline" onClick={onCancel} disabled={loading}>取消</Button>
           <Button
             variant={destructive ? "destructive" : "default"}
             disabled={!canConfirm}
-            onClick={() => void onConfirm(trimmed)}          >
+            onClick={() => void onConfirm(trimmed)}
+          >
             {loading ? <span className="btn-loader mr-1.5" aria-hidden="true" /> : null}
             {confirmLabel}
           </Button>

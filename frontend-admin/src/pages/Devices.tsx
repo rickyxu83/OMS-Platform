@@ -27,6 +27,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DetailDrawer,
+  DetailDrawerBody,
+  DetailDrawerContent,
+  DetailDrawerDescription,
+  DetailDrawerField,
+  DetailDrawerFooter,
+  DetailDrawerGrid,
+  DetailDrawerHeader,
+  DetailDrawerSection,
+  DetailDrawerTitle,
+} from "@/components/ui/detail-drawer";
 import { ErrorToast } from "@/components/ErrorToast";
 import { HelpTooltip } from "@/components/HelpTooltip";
 import { PageContainer, PageHeader } from "@/components/PageHeader";
@@ -2419,12 +2431,8 @@ export function Devices() {
         </div>
       </div>
 
-      <Dialog open={Boolean(detailTarget)} onOpenChange={(open) => { if (!open) closeDetail(); }}>
-        <DialogContent className="max-h-[92vh] max-w-[calc(100vw-1rem)] overflow-hidden p-0 sm:max-w-[760px]">
-          <DialogHeader className="px-6 pt-6 pr-12">
-            <DialogTitle>设备详情</DialogTitle>
-            <DialogDescription>设备基础信息、客户归属、维保状态与部件历史</DialogDescription>
-          </DialogHeader>
+      <DetailDrawer open={Boolean(detailTarget)} onOpenChange={(open) => { if (!open) closeDetail(); }}>
+        <DetailDrawerContent size="lg">
           {detailTarget ? (() => {
             const maintenanceType = canonicalMaintenanceType(detailTarget.maintenanceType);
             const typeLabel = MAINTENANCE_TYPE_LABELS[maintenanceType] || maintenanceType || "-";
@@ -2446,13 +2454,18 @@ export function Devices() {
               .filter((group) => group.attachments.length > 0);
             const attachmentTotal = attachmentGroups.reduce((sum, group) => sum + group.attachments.length, 0);
             const hasAnyAttachments = relatedServiceOrders.some((order) => (order.attachments || []).length > 0);
+            const maintenancePeriod =
+              detailTarget.maintenanceStart || detailTarget.maintenanceEnd
+                ? `${formatDate(detailTarget.maintenanceStart)} 至 ${formatDate(detailTarget.maintenanceEnd)}`
+                : "";
+
             const renderAttachmentGroup = (group: { order: DeviceRelatedServiceOrder; attachments: DeviceRelatedAttachment[] }, expanded: boolean) => {
               const { order, attachments } = group;
               const isInstallation = String(order.relationType || "").includes("installation_source");
               const header = (
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="font-medium text-slate-900">{order.orderNo || `工单 #${order.id}`}</span>
+                    <span className="font-mono text-sm font-medium text-foreground">{order.orderNo || `工单 #${order.id}`}</span>
                     <span className="ml-2 text-xs text-muted-foreground">
                       {serviceTypeLabel(order.serviceType)}{order.serviceAt || order.createdAt ? ` · ${formatDate(order.serviceAt || order.createdAt)}` : ""}
                     </span>
@@ -2464,12 +2477,12 @@ export function Devices() {
                 </div>
               );
               const list = (
-                <div className="mt-2 space-y-1">
+                <div className="mt-2 divide-y divide-border/50">
                   {attachments.map((file) => (
                     <button
                       key={file.id}
                       type="button"
-                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-primary/5"
+                      className="flex min-h-[40px] w-full items-center gap-2 py-1.5 text-left text-sm transition-colors hover:text-primary"
                       onClick={(event) => {
                         event.stopPropagation();
                         void openAttachment(file);
@@ -2483,176 +2496,162 @@ export function Devices() {
                 </div>
               );
               if (expanded) {
-                return <div key={`attachment-${order.id}`} className="rounded-md border bg-slate-50/60 p-3">{header}{list}</div>;
+                return <div key={`attachment-${order.id}`} className="rounded-lg border border-border/70 bg-muted/20 p-3">{header}{list}</div>;
               }
               return (
-                <details key={`attachment-${order.id}`} className="rounded-md border bg-slate-50/60 p-3">
+                <details key={`attachment-${order.id}`} className="rounded-lg border border-border/70 bg-muted/20 p-3">
                   <summary className="cursor-pointer list-none">{header}</summary>
                   {list}
                 </details>
               );
             };
+
             return (
-              <div className="max-h-[calc(92vh-9rem)] overflow-y-auto px-6 pb-2">
-                <div className="space-y-5 py-2">
+              <>
+                <DetailDrawerHeader>
+                  <DetailDrawerTitle className="break-words">
+                    {detailTarget.model || detailTarget.name || "设备详情"}
+                  </DetailDrawerTitle>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                    {indicatorSpan(detailStatusConf.icon, detailStatusConf.color, statusLabel)}
+                    {indicatorSpan(detailTypeConf.icon, detailTypeConf.color, typeLabel)}
+                  </div>
+                  <DetailDrawerDescription className="truncate">
+                    {detailTarget.customerName || "设备基础信息、维保状态与部件历史"}
+                  </DetailDrawerDescription>
+                </DetailDrawerHeader>
+
+                <DetailDrawerBody>
                   {detailLoading ? (
-                    <div className="space-y-2">
-                      <Skeleton className="h-5 w-1/2" />
-                      <Skeleton className="h-4 w-2/3" />
-                      <Skeleton className="h-4 w-1/3" />
-                      <Skeleton className="h-4 w-3/4" />
+                    <div className="space-y-2 px-4 py-3 md:px-6">
                       <Skeleton className="h-4 w-1/2" />
+                      <Skeleton className="h-4 w-2/3" />
                     </div>
                   ) : null}
 
-                  <div className="rounded-lg border bg-slate-50/60 p-5">
-                    <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                      <div className="min-w-0">
-                        <div className="text-lg font-semibold leading-7 text-slate-900">
-                          {detailTarget.model || "-"}
-                        </div>
-                        <div className="mt-1 text-sm text-muted-foreground">{detailTarget.customerName || "-"}</div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                        {indicatorSpan(detailStatusConf.icon, detailStatusConf.color, statusLabel)}
-                        {indicatorSpan(detailTypeConf.icon, detailTypeConf.color, typeLabel)}
-                      </div>
-                    </div>
-                    <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-                      <div className="rounded-md bg-white/80 p-3 ring-1 ring-border/70">
-                        <div className="text-xs text-muted-foreground">型号</div>
-                        <div title={detailTarget.model || "-"} className="mt-1 truncate text-sm font-semibold text-slate-900">{detailTarget.model || "-"}</div>
-                      </div>
-                      <div className="rounded-md bg-white/80 p-3 ring-1 ring-border/70">
-                        <div className="text-xs text-muted-foreground">SN</div>
-                        {detailTarget.serialNo ? (
-                          <button
-                            type="button"
-                            className="mt-1 block max-w-full truncate text-left text-sm font-semibold text-slate-900 transition-colors hover:text-primary hover:underline"
-                            title="点击复制序列号"
-                            onClick={() => void copySerialNo(detailTarget.serialNo)}
-                          >
-                            {detailTarget.serialNo}
-                          </button>
-                        ) : (
-                          <div className="mt-1 text-sm font-semibold text-slate-900">-</div>
-                        )}
-                      </div>
-                      <div className="rounded-md bg-white/80 p-3 ring-1 ring-border/70">
-                        <div className="text-xs text-muted-foreground">MR单</div>
-                        <div title={detailTarget.mrNo || "-"} className="mt-1 truncate text-sm font-semibold text-slate-900">{detailTarget.mrNo || "-"}</div>
-                      </div>
-                      <div className="rounded-md bg-white/80 p-3 ring-1 ring-border/70">
-                        <div className="text-xs text-muted-foreground">维保方</div>
-                        {detailTarget.maintenancePartyId ? (
-                          <button
-                            type="button"
-                            className="mt-1 block max-w-full truncate text-sm font-semibold text-primary hover:underline"
-                            title="点击查看维保方详情"
-                            onClick={() => navigate(`/maintenance-parties?partyId=${detailTarget.maintenancePartyId}`)}
-                          >
-                            {detailTarget.maintenancePartyName || "-"}
-                          </button>
-                        ) : (
-                          <div title={detailTarget.maintenancePartyName || "-"} className="mt-1 truncate text-sm font-semibold text-slate-900">{detailTarget.maintenancePartyName || "-"}</div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <div className="rounded-lg border p-4">
-                      <div className="text-sm font-medium">资产信息</div>
-                      <div className="mt-3 grid gap-3 text-sm">
-                        <div>
-                          <div className="text-xs text-muted-foreground">客户</div>
-                          {detailTarget.customerId ? (
+                  {/* 核心资产概览 */}
+                  <DetailDrawerSection title="核心资产" tinted>
+                    <DetailDrawerGrid cols={2}>
+                      <DetailDrawerField label="型号" value={detailTarget.model} />
+                      <DetailDrawerField
+                        label="序列号 / SN"
+                        value={
+                          detailTarget.serialNo ? (
                             <button
                               type="button"
-                              className="mt-1 text-left text-primary hover:underline"
+                              className="max-w-full truncate text-left font-mono font-medium text-foreground transition-colors hover:text-primary hover:underline"
+                              title="点击复制序列号"
+                              onClick={() => void copySerialNo(detailTarget.serialNo)}
+                            >
+                              {detailTarget.serialNo}
+                            </button>
+                          ) : null
+                        }
+                      />
+                      <DetailDrawerField
+                        label="所属客户"
+                        fullWidth={!detailTarget.mrNo}
+                        value={
+                          detailTarget.customerId ? (
+                            <button
+                              type="button"
+                              className="text-left font-medium text-primary hover:underline"
                               title="点击查看客户详情"
                               onClick={() => navigate(`/customers?customerId=${detailTarget.customerId}`)}
                             >
-                              {detailTarget.customerName || "-"}
+                              {detailTarget.customerName}
                             </button>
-                          ) : (
-                            <div className="mt-1">{detailTarget.customerName || "-"}</div>
-                          )}
-                        </div>
-                        <div>
-                          <div className="text-xs text-muted-foreground">主机名</div>
-                          <div className="mt-1">{detailTarget.name || "-"}</div>
-                        </div>
-                        <div>
-                          <div className="text-xs text-muted-foreground">安装位置</div>
-                          <div className="mt-1">{detailTarget.location || "-"}</div>
-                        </div>
-                        <div>
-                          <div className="text-xs text-muted-foreground">创建时间</div>
-                          <div className="mt-1">{formatDate(detailTarget.createdAt)}</div>
-                        </div>
-                        <div>
-                          <div className="text-xs text-muted-foreground">创建人</div>
-                          <div className="mt-1">{detailTarget.createdByName || "-"}</div>
-                        </div>
-                        <div>
-                          <div className="text-xs text-muted-foreground">最近更新</div>
-                          <div className="mt-1">{formatDate(detailTarget.updatedAt)}</div>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="rounded-lg border p-4">
-                      <div className="text-sm font-medium">维保信息</div>
-                      <div className="mt-3 grid gap-3 text-sm">
-                        <div>
-                          <div className="text-xs text-muted-foreground">维保类型</div>
-                          <div className="mt-1">{indicatorSpan(detailTypeConf.icon, detailTypeConf.color, typeLabel)}</div>
-                        </div>
-                        <div>
-                          <div className="text-xs text-muted-foreground">维保方</div>
-                          {detailTarget.maintenancePartyId ? (
+                          ) : detailTarget.customerName
+                        }
+                      />
+                      <DetailDrawerField label="MR 单号" value={detailTarget.mrNo} tabular />
+                      <DetailDrawerField label="主机名" value={detailTarget.name} />
+                      <DetailDrawerField label="安装位置" value={detailTarget.location} />
+                    </DetailDrawerGrid>
+                  </DetailDrawerSection>
+
+                  {/* 维保信息 */}
+                  <DetailDrawerSection title="维保信息">
+                    <DetailDrawerGrid cols={2}>
+                      <DetailDrawerField label="维保类型" value={indicatorSpan(detailTypeConf.icon, detailTypeConf.color, typeLabel)} />
+                      <DetailDrawerField
+                        label="维保方"
+                        value={
+                          detailTarget.maintenancePartyId ? (
                             <button
                               type="button"
-                              className="mt-1 text-left text-primary hover:underline"
+                              className="text-left font-medium text-primary hover:underline"
                               title="点击查看维保方详情"
                               onClick={() => navigate(`/maintenance-parties?partyId=${detailTarget.maintenancePartyId}`)}
                             >
-                              {detailTarget.maintenancePartyName || "-"}
+                              {detailTarget.maintenancePartyName}
                             </button>
-                          ) : (
-                            <div className="mt-1">{detailTarget.maintenancePartyName || "-"}</div>
-                          )}
-                        </div>
-                        <div>
-                          <div className="text-xs text-muted-foreground">维保周期</div>
-                          <div className="mt-1">
-                            {formatDate(detailTarget.maintenanceStart)} 至 {formatDate(detailTarget.maintenanceEnd)}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                          ) : detailTarget.maintenancePartyName
+                        }
+                      />
+                      <DetailDrawerField label="维保周期" value={maintenancePeriod} tabular fullWidth />
+                    </DetailDrawerGrid>
+                  </DetailDrawerSection>
 
-                  <div className="rounded-lg border p-4">
-                    <div className="text-sm font-medium">备注</div>
-                    <div className="mt-3 whitespace-pre-wrap rounded-md bg-slate-50 px-3 py-2 text-sm leading-6">
-                      {detailTarget.remark || "-"}
-                    </div>
-                  </div>
-
-                  <div className="rounded-lg border p-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <div className="text-sm font-medium">相关附件</div>
-                        <div className="mt-1 text-xs text-muted-foreground">来自关联工单的文件，按时间倒序，最新一组默认展开，安装来源工单带标记</div>
+                  {/* 备注 */}
+                  {detailTarget.remark ? (
+                    <DetailDrawerSection title="备注">
+                      <div className="whitespace-pre-wrap border-l-2 border-primary/35 pl-3 text-sm leading-6 text-foreground">
+                        {detailTarget.remark}
                       </div>
-                      <Badge variant="secondary">{attachmentTotal} 个</Badge>
-                    </div>
+                    </DetailDrawerSection>
+                  ) : null}
+
+                  {/* 疑似重复设备（仅在加载或存在时高亮展示） */}
+                  {(similarDevicesLoading || similarDevices.length > 0) ? (
+                    <DetailDrawerSection
+                      title="疑似重复设备"
+                      extra={similarDevices.length ? <Badge variant="warning">{similarDevices.length} 台</Badge> : undefined}
+                      className="bg-amber-500/5"
+                    >
+                      {similarDevicesLoading ? (
+                        <div className="space-y-2">
+                          <Skeleton className="h-10 w-full" />
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          {similarDevices.map((item) => (
+                            <div key={String(item.id)} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-background px-3 py-2 text-sm">
+                              <div className="min-w-0">
+                                <span className="font-medium text-foreground">设备 #{item.id}</span>
+                                <span className="ml-2 text-xs text-muted-foreground tabular-nums">
+                                  {item.model || "-"} · {item.serialNo || "-"}
+                                  {item.createdByName ? ` · ${item.createdByName}` : ""}
+                                </span>
+                              </div>
+                              {canManageDevices ? (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="border-destructive/40 text-destructive hover:bg-destructive/10"
+                                  onClick={() => openMergeConfirm(item)}
+                                >
+                                  <Merge className="mr-1 h-3.5 w-3.5" />
+                                  合并到本设备
+                                </Button>
+                              ) : null}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </DetailDrawerSection>
+                  ) : null}
+
+                  {/* 相关附件 */}
+                  <DetailDrawerSection
+                    title="相关附件"
+                    extra={<Badge variant="secondary">{attachmentTotal} 个</Badge>}
+                  >
                     {hasAnyAttachments ? (
-                      <div className="mt-3 space-y-3">
+                      <div className="space-y-3">
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                           <Select value={attachmentFormat} onValueChange={setAttachmentFormat}>
-                            <SelectTrigger className="h-8 w-full sm:w-[140px]">
+                            <SelectTrigger className="h-9 w-full sm:w-[130px]">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -2663,7 +2662,7 @@ export function Devices() {
                             </SelectContent>
                           </Select>
                           <Input
-                            className="h-8 sm:max-w-[220px]"
+                            className="h-9 sm:max-w-[220px]"
                             placeholder="搜索文件名 / 工单号"
                             value={attachmentKeyword}
                             onChange={(event) => setAttachmentKeyword(event.target.value)}
@@ -2671,34 +2670,27 @@ export function Devices() {
                         </div>
                         {attachmentGroups.map((group, index) => renderAttachmentGroup(group, index === 0))}
                         {!attachmentGroups.length ? (
-                          <div className="rounded-md bg-slate-50 px-3 py-2 text-sm text-muted-foreground">没有匹配的附件</div>
+                          <div className="text-sm text-muted-foreground">没有匹配的附件</div>
                         ) : null}
                       </div>
                     ) : (
-                      <div className="mt-3 rounded-md bg-slate-50 px-3 py-2 text-sm text-muted-foreground">
-                        暂无相关附件
-                      </div>
+                      <div className="text-sm text-muted-foreground">暂无相关附件</div>
                     )}
-                  </div>
+                  </DetailDrawerSection>
 
-                  <details className="rounded-lg border p-4">
-                    <summary className="cursor-pointer list-none">
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
-                          <div className="text-sm font-medium">关联工单</div>
-                          <div className="mt-1 text-xs text-muted-foreground">引用这台设备的服务单、安装来源和部件记录</div>
-                        </div>
-                        <Badge variant="secondary">{relatedServiceOrders.length} 张</Badge>
-                      </div>
-                    </summary>
+                  {/* 关联工单 */}
+                  <DetailDrawerSection
+                    title="关联工单"
+                    extra={<Badge variant="secondary">{relatedServiceOrders.length} 张</Badge>}
+                  >
                     {relatedServiceOrders.length ? (
-                      <div className="mt-3 grid gap-3">
+                      <div className="divide-y divide-border/60 rounded-lg border border-border/70">
                         {relatedServiceOrders.map((order) => (
                           <div
                             key={`${order.id}-${order.relationType || "order"}`}
                             role="button"
                             tabIndex={0}
-                            className="cursor-pointer rounded-md border bg-slate-50/60 p-3 transition-colors hover:bg-primary/5 hover:ring-1 hover:ring-primary/40"
+                            className="cursor-pointer px-3 py-2.5 transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-primary/5"
                             title="点击查看工单详情"
                             onClick={() => navigate(relatedOrderHref(order.id))}
                             onKeyDown={(event) => {
@@ -2708,143 +2700,99 @@ export function Devices() {
                               }
                             }}
                           >
-                            <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <Badge variant={order.status === "cancelled" ? "destructive" : "secondary"}>
-                                    {orderStatusLabel(order.status)}
-                                  </Badge>
-                                  <Badge variant="outline">{orderRelationLabel(order.relationType)}</Badge>
-                                  <span className="font-medium text-primary">{order.orderNo || `工单 #${order.id}`}</span>
-                                </div>
-                                <div className="mt-2 text-sm leading-6 text-muted-foreground">
-                                  {serviceTypeLabel(order.serviceType)}
-                                  {order.serviceAt || order.createdAt ? ` · ${formatDate(order.serviceAt || order.createdAt)}` : ""}
-                                  {order.engineerName ? ` · ${order.engineerName}` : ""}
-                                </div>
-                                {order.issueDescription ? (
-                                  <div className="mt-2 rounded bg-white/80 px-3 py-2 text-sm leading-6 text-slate-700">
-                                    {compactText(order.issueDescription)}
-                                  </div>
-                                ) : null}
-                              </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-sm font-medium text-primary">{order.orderNo || `工单 #${order.id}`}</span>
+                              <Badge variant={order.status === "cancelled" ? "destructive" : "secondary"}>
+                                {orderStatusLabel(order.status)}
+                              </Badge>
+                              <Badge variant="outline">{orderRelationLabel(order.relationType)}</Badge>
                             </div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="mt-3 rounded-md bg-slate-50 px-3 py-2 text-sm text-muted-foreground">
-                        暂无关联工单
-                      </div>
-                    )}
-                  </details>
-
-                  <div className="rounded-lg border p-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <div className="text-sm font-medium">疑似重复设备</div>
-                        <div className="mt-1 text-xs text-muted-foreground">同客户下 SN 或型号相似的设备（基于归一化与编辑距离）</div>
-                      </div>
-                      {similarDevices.length ? <Badge variant="warning">{similarDevices.length} 台</Badge> : <Badge variant="outline">无</Badge>}
-                    </div>
-                    {similarDevicesLoading ? (
-                      <div className="mt-3 space-y-2">
-                        <Skeleton className="h-12 w-full" />
-                        <Skeleton className="h-12 w-full" />
-                      </div>
-                    ) : similarDevices.length ? (
-                      <div className="mt-3 grid gap-2">
-                        {similarDevices.map((item) => (
-                          <div key={String(item.id)} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50/50 px-3 py-2 text-sm">
-                            <span className="font-medium">设备 #{item.id}</span>
-                            <span className="text-muted-foreground">
-                              {item.model || "-"} · {item.serialNo || "-"}
-                              {item.createdByName ? ` · ${item.createdByName}` : ""}
-                            </span>
-                            {canManageDevices ? (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
-                                onClick={() => openMergeConfirm(item)}
-                              >
-                                <Merge className="w-3.5 h-3.5 mr-1" />
-                                合并到本设备
-                              </Button>
+                            <div className="mt-1 text-xs text-muted-foreground">
+                              {serviceTypeLabel(order.serviceType)}
+                              {order.serviceAt || order.createdAt ? ` · ${formatDate(order.serviceAt || order.createdAt)}` : ""}
+                              {order.engineerName ? ` · ${order.engineerName}` : ""}
+                            </div>
+                            {order.issueDescription ? (
+                              <div className="mt-1.5 line-clamp-2 text-xs leading-5 text-foreground/85">
+                                {compactText(order.issueDescription)}
+                              </div>
                             ) : null}
                           </div>
                         ))}
                       </div>
-                    ) : null}
-                  </div>
+                    ) : (
+                      <div className="text-sm text-muted-foreground">暂无关联工单</div>
+                    )}
+                  </DetailDrawerSection>
 
-                  <div className="rounded-lg border p-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <div className="text-sm font-medium">硬件部件安装与备件更换记录</div>
-                        <div className="mt-1 text-xs text-muted-foreground">来自服务记录中关联到这台设备的硬件部件安装、备件更换记录</div>
-                      </div>
-                      <Badge variant="secondary">{partHistory.length} 条</Badge>
-                    </div>
+                  {/* 硬件部件安装与备件更换记录 */}
+                  <DetailDrawerSection
+                    title="部件与备件记录"
+                    extra={<Badge variant="secondary">{partHistory.length} 条</Badge>}
+                  >
                     {partHistory.length ? (
-                      <div className="mt-3 grid gap-3">
+                      <div className="divide-y divide-border/60 rounded-lg border border-border/70">
                         {partHistory.map((item) => (
-                          <div key={item.id} className="rounded-md border bg-slate-50/60 p-3">
-                            <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <Badge variant={item.actionType === "replacement" ? "warning" : item.actionType === "installation" ? "success" : "secondary"}>
-                                    {partActionLabel(item.actionType)}
-                                  </Badge>
-                                  <span className="font-medium text-slate-900">{item.partName || "未命名部件"}</span>
-                                </div>
-                                <div className="mt-2 text-sm leading-6 text-muted-foreground">
-                                  {formatDate(item.serviceAt || item.createdAt)}
-                                  {item.orderNo ? ` · ${item.orderNo}` : ""}
-                                  {item.engineerName ? ` · ${item.engineerName}` : ""}
-                                </div>
-                                <div className="text-sm leading-6 text-muted-foreground">
-                                  {serviceTypeLabel(item.serviceType)}
-                                  {item.partNo ? ` · PN ${item.partNo}` : ""}
-                                  {item.quantity ? ` · 数量 ${partQuantityText(item)}` : ""}
-                                </div>
-                                {item.remark || item.issueDescription || item.workContent ? (
-                                  <div className="mt-2 rounded bg-white/80 px-3 py-2 text-sm leading-6 text-slate-700">
-                                    {compactText(item.remark || item.issueDescription || item.workContent)}
-                                  </div>
-                                ) : null}
-                              </div>
+                          <div key={item.id} className="px-3 py-2.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge variant={item.actionType === "replacement" ? "warning" : item.actionType === "installation" ? "success" : "secondary"}>
+                                {partActionLabel(item.actionType)}
+                              </Badge>
+                              <span className="text-sm font-medium text-foreground">{item.partName || "未命名部件"}</span>
                             </div>
+                            <div className="mt-1 text-xs text-muted-foreground tabular-nums">
+                              {formatDate(item.serviceAt || item.createdAt)}
+                              {item.orderNo ? ` · ${item.orderNo}` : ""}
+                              {item.engineerName ? ` · ${item.engineerName}` : ""}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {serviceTypeLabel(item.serviceType)}
+                              {item.partNo ? ` · PN ${item.partNo}` : ""}
+                              {item.quantity ? ` · 数量 ${partQuantityText(item)}` : ""}
+                            </div>
+                            {item.remark || item.issueDescription || item.workContent ? (
+                              <div className="mt-1.5 text-xs leading-5 text-foreground/85">
+                                {compactText(item.remark || item.issueDescription || item.workContent)}
+                              </div>
+                            ) : null}
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <div className="mt-3 rounded-md bg-slate-50 px-3 py-2 text-sm text-muted-foreground">
-                        暂无硬件部件安装或备件更换记录
-                      </div>
+                      <div className="text-sm text-muted-foreground">暂无硬件部件安装或备件更换记录</div>
                     )}
-                  </div>
-                </div>
-              </div>
+                  </DetailDrawerSection>
+
+                  {/* 建档信息 */}
+                  <DetailDrawerSection title="建档记录" tinted>
+                    <DetailDrawerGrid cols={3}>
+                      <DetailDrawerField label="创建人" value={detailTarget.createdByName} />
+                      <DetailDrawerField label="创建时间" value={formatDate(detailTarget.createdAt)} tabular />
+                      <DetailDrawerField label="最近更新" value={formatDate(detailTarget.updatedAt)} tabular />
+                    </DetailDrawerGrid>
+                  </DetailDrawerSection>
+                </DetailDrawerBody>
+
+                <DetailDrawerFooter>
+                  <Button variant="outline" onClick={closeDetail}>
+                    关闭
+                  </Button>
+                  {canEditDevices ? (
+                    <Button onClick={() => {
+                      const target = detailTarget;
+                      closeDetail();
+                      openEdit(target);
+                    }}>
+                      <Pencil className="mr-1.5 h-4 w-4" />
+                      编辑
+                    </Button>
+                  ) : null}
+                </DetailDrawerFooter>
+              </>
             );
           })() : null}
-          <DialogFooter className="flex-row justify-end border-t bg-background px-6 py-4">
-            <Button variant="outline" onClick={closeDetail}>
-              关闭
-            </Button>
-            {detailTarget && canEditDevices ? (
-              <Button onClick={() => {
-                const target = detailTarget;
-                closeDetail();
-                openEdit(target);
-              }}>
-                <Pencil className="w-4 h-4 mr-2" />
-                编辑
-              </Button>
-            ) : null}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        </DetailDrawerContent>
+      </DetailDrawer>
 
       <Dialog
         open={dialogOpen}
@@ -2859,7 +2807,8 @@ export function Devices() {
         }}
       >
         <DialogContent
-          className={`max-h-[85vh] overflow-y-auto ${!editingId && createMode === "bulk" ? "sm:max-w-[980px]" : "sm:max-w-[640px]"}`}
+          variant="form"
+          className={`max-h-[85vh] overflow-y-auto ${!editingId && createMode === "bulk" ? "md:max-w-[920px]" : "md:max-w-[640px]"}`}
           onOpenAutoFocus={(event) => event.preventDefault()}
         >
           <DialogHeader>

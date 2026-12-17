@@ -2044,7 +2044,7 @@ const allowedPricingModes = constants.pricingModes.filter((mode) => activeCompan
       </Dialog>
 
       <Dialog open={reassignOpen} onOpenChange={setReassignOpen}>
-        <DialogContent>
+        <DialogContent variant="form">
           <DialogHeader><DialogTitle>变更业务负责人</DialogTitle><DialogDescription>变更后，所有未完成的签核任务将关闭，申请单将转交新的业务负责人。新业务负责人须在“我的设置”中确认对应助理，再由助理重新核对并提交签核；历史签核记录不受影响。</DialogDescription></DialogHeader>
           <Select value={reassignSalesId} onValueChange={setReassignSalesId}>
             <SelectTrigger><SelectValue placeholder="选择新的业务负责人" /></SelectTrigger>
@@ -2055,7 +2055,7 @@ const allowedPricingModes = constants.pricingModes.filter((mode) => activeCompan
       </Dialog>
 
       <Dialog open={Boolean(decision)} onOpenChange={(open) => { if (!open) setDecision(null) }}>
-        <DialogContent>
+        <DialogContent variant="confirm">
           <DialogHeader>
             <DialogTitle>{decision === 'approve' ? '确认电子签核' : decision === 'reject' ? '驳回 MR 申请' : decision === 'withdraw' ? '撤回 MR 申请' : decision === 'voidApprove' ? '同意作废申请' : decision === 'voidReject' ? '驳回作废申请' : '申请作废 MR 申请'}</DialogTitle>
             <DialogDescription>

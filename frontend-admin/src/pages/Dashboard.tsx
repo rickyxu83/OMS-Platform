@@ -1,9 +1,22 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, BarChart3, ChevronDown, Sparkles, TrendingDown, TrendingUp, Users, Wrench, MapPin, Search, Send, Clock3, Hourglass, PenLine, Upload, CircleCheck, CircleSlash, CircleCheckBig, CircleX, Archive, Pencil, Radio, Building2, HardDrive, ClipboardCheck, BookOpen, MoreHorizontal, type LucideIcon } from "lucide-react";
+import { ArrowRight, BarChart3, ChevronDown, Sparkles, TrendingDown, TrendingUp, Users, Wrench, MapPin, Navigation, Phone, Search, Send, Clock3, Hourglass, PenLine, Upload, CircleCheck, CircleSlash, CircleCheckBig, CircleX, Archive, Pencil, Radio, Building2, HardDrive, ClipboardCheck, BookOpen, MoreHorizontal, type LucideIcon } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  DetailDrawer,
+  DetailDrawerBody,
+  DetailDrawerContent,
+  DetailDrawerDescription,
+  DetailDrawerField,
+  DetailDrawerFooter,
+  DetailDrawerGrid,
+  DetailDrawerHeader,
+  DetailDrawerSection,
+  DetailDrawerTitle,
+} from "@/components/ui/detail-drawer";
+import { buildAmapSearchUrl, buildTelHref, isEmptyDetailValue } from "@/lib/detail-links";
 import { Input } from "@/components/ui/input";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -1460,111 +1473,188 @@ export function Dashboard() {
         );
       })()}
 
-      <Dialog open={Boolean(previewOrder)} onOpenChange={(open) => { if (!open) closeOrderPreview(); }}>
-        <DialogContent
-          className="flex h-[min(90vh,720px)] supports-[height:100dvh]:h-[min(90dvh,720px)] max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-0 sm:h-[min(92vh,720px)] sm:max-w-[760px]"
-          onOpenAutoFocus={(event) => event.preventDefault()}
-        >
-          <DialogHeader className="px-4 pt-4 pr-11 text-left sm:px-6 sm:pt-6 sm:pr-12">
-            <DialogTitle className="text-base sm:text-lg">{previewOrder ? displayOrderId(previewOrder) : t.recent.previewTitle}</DialogTitle>
-            <DialogDescription className="line-clamp-2 text-xs sm:text-sm">
-              {previewOrder ? `${textValue(previewOrder.customerName)} · ${previewSummary(previewOrder)}` : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-2 sm:px-6">
-            {previewLoading ? (
-              <div className="mb-4 space-y-2">
-                <Skeleton className="h-4 w-1/3" />
-                <Skeleton className="h-4 w-2/3" />
-                <Skeleton className="h-4 w-1/2" />
-                <Skeleton className="h-4 w-3/4" />
-              </div>
-            ) : null}
-            {previewError ? (
-              <div className="mb-4 rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
-                {previewError}
-              </div>
-            ) : null}
-            {previewOrder ? (() => {
-              const status = getWorkflowStatus(previewOrder);
-              const statusLabel = previewOrder.displayStatus || normalizeStatus(status, t.status);
-              const typeLabel = t.type[previewOrder.serviceType as keyof typeof t.type] || previewOrder.serviceType || "-";
-              const serviceTime = reportServiceTime(previewOrder);
-              const workContent = reportWorkContent(previewOrder);
-              const displayWorkContent = previewOrder.serviceMode === "office"
-                ? workContent
-                : samePreviewText(previewOrder.issueDescription, workContent) ? "" : workContent;
-              const resultText = resultLabel(previewOrder.report?.result, t.detail);
-              const signatureText = previewOrder.serviceMode === "onsite"
-                ? previewOrder.report?.customerSignatureFileId
-                  ? t.detail.signatureHistory
-                  : previewOrder.report?.customerSignature
-                    ? t.detail.signatureOnsite
-                    : ""
-                : previewOrder.serviceMode === "remote" ? t.detail.signatureRemoteNone : "";
-              const partText = partsSummary(previewOrder, t.detail);
-              const fileText = filesSummary(previewOrder, t.detail);
-              return (
-                <div className="space-y-4 py-2 sm:space-y-5">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <DetailDrawer open={Boolean(previewOrder)} onOpenChange={(open) => { if (!open) closeOrderPreview(); }}>
+        <DetailDrawerContent size="md">
+          {previewOrder ? (() => {
+            const status = getWorkflowStatus(previewOrder);
+            const statusLabel = previewOrder.displayStatus || normalizeStatus(status, t.status);
+            const typeLabel = t.type[previewOrder.serviceType as keyof typeof t.type] || previewOrder.serviceType || "-";
+            const serviceTime = reportServiceTime(previewOrder);
+            const workContent = reportWorkContent(previewOrder);
+            const displayWorkContent = previewOrder.serviceMode === "office"
+              ? workContent
+              : samePreviewText(previewOrder.issueDescription, workContent) ? "" : workContent;
+            const resultText = resultLabel(previewOrder.report?.result, t.detail);
+            const signatureText = previewOrder.serviceMode === "onsite"
+              ? previewOrder.report?.customerSignatureFileId
+                ? t.detail.signatureHistory
+                : previewOrder.report?.customerSignature
+                  ? t.detail.signatureOnsite
+                  : ""
+              : previewOrder.serviceMode === "remote" ? t.detail.signatureRemoteNone : "";
+            const partText = partsSummary(previewOrder, t.detail);
+            const fileText = filesSummary(previewOrder, t.detail);
+            const phoneHref = buildTelHref(previewOrder.contactPhone);
+            const mapHref = buildAmapSearchUrl(previewOrder.customerAddress, previewOrder.customerName);
+            const hasResult = Boolean(resultText || previewOrder.report?.resultDescription || previewOrder.report?.customerConfirmName || previewOrder.report?.customerName || signatureText);
+            const hasDeviceMeta = Boolean(previewOrder.deviceModel || previewOrder.devicePn || previewOrder.deviceSerialNo || previewOrder.deviceRemark);
+            return (
+              <>
+                <DetailDrawerHeader>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <DetailDrawerTitle className="font-mono tracking-tight">
+                      {displayOrderId(previewOrder)}
+                    </DetailDrawerTitle>
                     {statusIndicatorOf(status, statusLabel)}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     {typeIndicatorOf(previewOrder.serviceType, typeLabel)}
                   </div>
+                  <DetailDrawerDescription className="line-clamp-2">
+                    {[textValue(previewOrder.customerName), previewSummary(previewOrder)].filter((v) => !isEmptyDetailValue(v)).join(" · ")}
+                  </DetailDrawerDescription>
+                </DetailDrawerHeader>
 
-                  <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 md:grid-cols-3 md:gap-4">
-                    <PreviewField className="col-span-2 md:col-span-1" label={t.detail.customerName} value={previewOrder.customerName} />
-                    <PreviewField label={t.detail.contactName} value={previewOrder.contactName || t.detail.unnamedContact} />
-                    <PreviewField label={t.detail.contactPhone} value={previewOrder.contactPhone} />
-                    <PreviewField className="col-span-2 md:col-span-1" label={t.detail.customerAddress} value={previewOrder.customerAddress} />
-                    <PreviewField label={t.detail.deviceName} value={previewOrder.deviceName || t.detail.unnamedDevice} />
-                    <PreviewField label={t.detail.engineer} value={engineerText(previewOrder, t.detail.unnamedEngineer)} />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 md:grid-cols-3 md:gap-4">
-                    <PreviewField className="col-span-2 md:col-span-1" label={t.detail.serviceTime} value={serviceTime} />
-                    <PreviewField label={t.detail.createdAt} value={formatDateTime(previewOrder.createdAt)} />
-                    <PreviewField label={t.detail.submittedAt} value={formatDateTime(previewOrder.submittedAt)} />
-                    <PreviewField label={t.detail.updatedAt} value={formatDateTime(previewOrder.updatedAt)} />
-                    <PreviewField label={t.detail.salesperson} value={previewOrder.timesheetSalesperson} />
-                  </div>
-
-                  <PreviewBlock label={issuePreviewLabel(previewOrder, t.detail)} value={previewOrder.issueDescription} markdown />
-                  {displayWorkContent ? <PreviewBlock label={workContentPreviewLabel(previewOrder, t.detail)} value={displayWorkContent} markdown /> : null}
-                  {(resultText || previewOrder.report?.resultDescription || previewOrder.report?.customerConfirmName || signatureText) ? (
-                    <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 md:grid-cols-3 md:gap-4">
-                      {resultText ? <PreviewField label={t.detail.result} value={resultText} /> : null}
-                      {previewOrder.report?.resultDescription ? <PreviewField label={t.detail.resultDescription} value={previewOrder.report.resultDescription} /> : null}
-                      {previewOrder.report?.customerConfirmName || previewOrder.report?.customerName ? (
-                        <PreviewField label={t.detail.customerConfirm} value={previewOrder.report?.customerConfirmName || previewOrder.report?.customerName} />
+                <DetailDrawerBody>
+                  {(previewLoading || previewError) ? (
+                    <div className="space-y-2 px-4 py-3 md:px-6">
+                      {previewLoading ? (
+                        <div className="space-y-2">
+                          <Skeleton className="h-4 w-1/3" />
+                          <Skeleton className="h-4 w-2/3" />
+                        </div>
                       ) : null}
-                      {signatureText ? <PreviewField label={t.detail.signature} value={signatureText} /> : null}
+                      {previewError ? (
+                        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                          {previewError}
+                        </div>
+                      ) : null}
                     </div>
                   ) : null}
-                  {(previewOrder.deviceModel || previewOrder.devicePn || previewOrder.deviceSerialNo || previewOrder.deviceRemark) ? (
-                    <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 md:grid-cols-3 md:gap-4">
-                      <PreviewField label={t.detail.deviceModel} value={previewOrder.deviceModel} />
-                      <PreviewField label={t.detail.devicePn} value={previewOrder.devicePn} />
-                      <PreviewField label={t.detail.deviceSerialNo} value={previewOrder.deviceSerialNo} />
-                      <PreviewField label={t.detail.deviceRemark} value={previewOrder.deviceRemark} />
-                    </div>
+
+                  <DetailDrawerSection title="基本信息" tinted>
+                    <DetailDrawerGrid cols={2}>
+                      <DetailDrawerField label={t.detail.customerName} value={previewOrder.customerName} fullWidth={!previewOrder.contactName && !previewOrder.contactPhone} />
+                      <DetailDrawerField label={t.detail.engineer} value={engineerText(previewOrder, "")} />
+                      <DetailDrawerField label={t.detail.contactName} value={previewOrder.contactName} />
+                      {!isEmptyDetailValue(previewOrder.contactPhone) ? (
+                        <DetailDrawerField
+                          label={t.detail.contactPhone}
+                          value={
+                            phoneHref ? (
+                              <a href={phoneHref} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+                                <Phone className="h-3.5 w-3.5 shrink-0" />
+                                <span className="tabular-nums">{previewOrder.contactPhone}</span>
+                              </a>
+                            ) : previewOrder.contactPhone
+                          }
+                        />
+                      ) : null}
+                      <DetailDrawerField label={t.detail.deviceName} value={previewOrder.deviceName} />
+                      <DetailDrawerField label={t.detail.salesperson} value={previewOrder.timesheetSalesperson} />
+                      {!isEmptyDetailValue(previewOrder.customerAddress) ? (
+                        <DetailDrawerField
+                          label={t.detail.customerAddress}
+                          fullWidth
+                          value={
+                            mapHref ? (
+                              <a href={mapHref} target="_blank" rel="noopener noreferrer" className="group inline-flex items-start gap-1.5 text-foreground hover:text-primary">
+                                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                                <span className="underline-offset-4 group-hover:underline">{previewOrder.customerAddress}</span>
+                                <Navigation className="mt-0.5 h-3 w-3 shrink-0 text-muted-foreground group-hover:text-primary" />
+                              </a>
+                            ) : previewOrder.customerAddress
+                          }
+                        />
+                      ) : null}
+                    </DetailDrawerGrid>
+                  </DetailDrawerSection>
+
+                  {(!isEmptyDetailValue(previewOrder.issueDescription) || displayWorkContent) ? (
+                    <DetailDrawerSection title="服务与处理内容">
+                      <div className="space-y-4">
+                        {!isEmptyDetailValue(previewOrder.issueDescription) ? (
+                          <div>
+                            <div className="mb-1.5 text-xs font-medium text-muted-foreground">{issuePreviewLabel(previewOrder, t.detail)}</div>
+                            <div className="border-l-2 border-primary/35 pl-3 text-sm leading-6 text-foreground">
+                              <MarkdownContent content={String(previewOrder.issueDescription || "")} />
+                            </div>
+                          </div>
+                        ) : null}
+                        {displayWorkContent ? (
+                          <div>
+                            <div className="mb-1.5 text-xs font-medium text-muted-foreground">{workContentPreviewLabel(previewOrder, t.detail)}</div>
+                            <div className="border-l-2 border-border pl-3 text-sm leading-6 text-foreground">
+                              <MarkdownContent content={displayWorkContent} />
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
+                    </DetailDrawerSection>
                   ) : null}
-                  {partText ? <PreviewBlock label={t.detail.partsBlock} value={partText} markdown /> : null}
-                  {fileText ? <PreviewBlock label={t.detail.attachmentsBlock} value={fileText} markdown /> : null}
-                </div>
-              );
-            })() : null}
-          </div>
-          <DialogFooter className="flex-row justify-end gap-2 border-t bg-background px-4 py-3 sm:px-6 sm:py-4">
-            <Button variant="outline" onClick={closeOrderPreview}>
-              {t.recent.close}
-            </Button>
-            <Button onClick={openFullOrder} disabled={!previewOrder?.id}>
-              <ArrowRight className="mr-2 h-4 w-4" />
-              {t.recent.openFull}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+
+                  {hasResult ? (
+                    <DetailDrawerSection title="处理结果与确认" tinted>
+                      <DetailDrawerGrid cols={2}>
+                        <DetailDrawerField label={t.detail.result} value={resultText} />
+                        <DetailDrawerField label={t.detail.signature} value={signatureText} />
+                        <DetailDrawerField label={t.detail.customerConfirm} value={previewOrder.report?.customerConfirmName || previewOrder.report?.customerName} />
+                        <DetailDrawerField label={t.detail.resultDescription} value={previewOrder.report?.resultDescription} fullWidth />
+                      </DetailDrawerGrid>
+                    </DetailDrawerSection>
+                  ) : null}
+
+                  {(hasDeviceMeta || partText || fileText) ? (
+                    <DetailDrawerSection title="设备与附件">
+                      <div className="space-y-3">
+                        {hasDeviceMeta ? (
+                          <DetailDrawerGrid cols={3}>
+                            <DetailDrawerField label={t.detail.deviceModel} value={previewOrder.deviceModel} />
+                            <DetailDrawerField label={t.detail.devicePn} value={previewOrder.devicePn} tabular />
+                            <DetailDrawerField label={t.detail.deviceSerialNo} value={previewOrder.deviceSerialNo} tabular />
+                            <DetailDrawerField label={t.detail.deviceRemark} value={previewOrder.deviceRemark} fullWidth />
+                          </DetailDrawerGrid>
+                        ) : null}
+                        {partText ? (
+                          <div>
+                            <div className="mb-1 text-xs font-medium text-muted-foreground">{t.detail.partsBlock}</div>
+                            <div className="border-l-2 border-border pl-3 text-sm leading-6"><MarkdownContent content={partText} /></div>
+                          </div>
+                        ) : null}
+                        {fileText ? (
+                          <div>
+                            <div className="mb-1 text-xs font-medium text-muted-foreground">{t.detail.attachmentsBlock}</div>
+                            <div className="border-l-2 border-border pl-3 text-sm leading-6"><MarkdownContent content={fileText} /></div>
+                          </div>
+                        ) : null}
+                      </div>
+                    </DetailDrawerSection>
+                  ) : null}
+
+                  <DetailDrawerSection title="时间记录" tinted>
+                    <DetailDrawerGrid cols={2}>
+                      <DetailDrawerField label={t.detail.serviceTime} value={serviceTime} tabular fullWidth />
+                      <DetailDrawerField label={t.detail.createdAt} value={formatDateTime(previewOrder.createdAt)} tabular />
+                      <DetailDrawerField label={t.detail.submittedAt} value={formatDateTime(previewOrder.submittedAt)} tabular />
+                      <DetailDrawerField label={t.detail.updatedAt} value={formatDateTime(previewOrder.updatedAt)} tabular />
+                    </DetailDrawerGrid>
+                  </DetailDrawerSection>
+                </DetailDrawerBody>
+
+                <DetailDrawerFooter>
+                  <Button variant="outline" onClick={closeOrderPreview}>
+                    {t.recent.close}
+                  </Button>
+                  <Button onClick={openFullOrder} disabled={!previewOrder?.id}>
+                    <ArrowRight className="mr-1.5 h-4 w-4" />
+                    {t.recent.openFull}
+                  </Button>
+                </DetailDrawerFooter>
+              </>
+            );
+          })() : null}
+        </DetailDrawerContent>
+      </DetailDrawer>
 
       <Dialog open={reportDialogOpen} onOpenChange={setReportDialogOpen}>
         <DialogContent className="sm:max-w-[720px]">

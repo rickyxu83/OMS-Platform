@@ -361,7 +361,7 @@ export function SettingsLeaveTypes({ canManage, onChanged }: { canManage: boolea
       </CardContent>
 
       <Dialog open={dialogOpen} onOpenChange={(next) => { if (!saving) setDialogOpen(next); }}>
-        <DialogContent className="max-h-[92vh] supports-[height:100dvh]:max-h-[92dvh] overflow-y-auto sm:max-w-[560px]">
+        <DialogContent variant="form" className="overflow-y-auto md:max-w-[560px]">
           <DialogHeader>
             <DialogTitle>{editing ? `编辑假别「${editing.label}」` : "新增假别"}</DialogTitle>
           </DialogHeader>

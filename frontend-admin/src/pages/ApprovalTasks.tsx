@@ -653,7 +653,7 @@ export function ApprovalTasks() {
       </div>
 
       <Dialog open={Boolean(rejectTask)} onOpenChange={(open) => { if (!open) { setRejectTask(null); setRejectReason(''); setRejectTarget('sales') } }}>
-        <DialogContent className="sm:max-w-[480px]">
+        <DialogContent variant="confirm" className="sm:max-w-[460px]">
           <DialogHeader>
             <DialogTitle>驳回 MR 申请</DialogTitle>
             <DialogDescription>

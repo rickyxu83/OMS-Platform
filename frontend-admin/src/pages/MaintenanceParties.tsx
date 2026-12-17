@@ -25,6 +25,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DetailDrawer,
+  DetailDrawerBody,
+  DetailDrawerContent,
+  DetailDrawerDescription,
+  DetailDrawerField,
+  DetailDrawerFooter,
+  DetailDrawerGrid,
+  DetailDrawerHeader,
+  DetailDrawerSection,
+  DetailDrawerTitle,
+} from "@/components/ui/detail-drawer";
 import { ErrorToast } from "@/components/ErrorToast";
 import { PageContainer, PageHeader } from "@/components/PageHeader";
 import { ReasonConfirmDialog } from "@/components/ReasonConfirmDialog";
@@ -1057,88 +1069,97 @@ export function MaintenanceParties() {
         </div>
       </div>
 
-      <Dialog open={Boolean(detailTarget)} onOpenChange={(open) => { if (!open) closePartyDetail(); }}>
-        <DialogContent className="max-h-[92vh] max-w-[calc(100vw-1rem)] overflow-hidden p-0 sm:max-w-[680px]">
-          <DialogHeader className="px-6 pt-6 pr-12">
-            <DialogTitle>{t.dialog.detailTitle}</DialogTitle>
-            <DialogDescription>{t.dialog.detailDescription}</DialogDescription>
-          </DialogHeader>
+      <DetailDrawer open={Boolean(detailTarget)} onOpenChange={(open) => { if (!open) closePartyDetail(); }}>
+        <DetailDrawerContent size="md">
           {detailTarget ? (() => {
             const typeLabel = t.types[detailTarget.partyType as keyof typeof t.types] || detailTarget.partyType || t.misc.unknown;
             const contacts = contactsForParty(detailTarget);
+            const conf = TYPE_INDICATOR[canonicalPartyType(detailTarget.partyType)] || TYPE_INDICATOR.our_maintenance;
+            const inWarrantyCount = (detailTarget.devices || []).filter((d) => d.inWarranty).length;
+            const outWarrantyCount = (detailTarget.devices || []).filter((d) => !d.inWarranty).length;
             return (
-              <div className="max-h-[calc(92vh-9rem)] overflow-y-auto px-6 pb-2">
-                <div className="space-y-5 py-2">
-                  <div className="rounded-lg border bg-slate-50/60 p-5">
-                    <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                      <div className="min-w-0">
-                        <div className="text-lg font-semibold leading-7 text-slate-900">{detailTarget.name || t.misc.unknown}</div>
-                        <div className="mt-1 text-sm text-muted-foreground">
-                          {isOriginalManufacturer(detailTarget.partyType) ? t.filters.vendor : t.filters.partner}
-                        </div>
-                      </div>
-                      {(() => {
-                        const conf = TYPE_INDICATOR[canonicalPartyType(detailTarget.partyType)] || TYPE_INDICATOR.our_maintenance;
-                        return indicatorSpan(conf.icon, conf.color, typeLabel);
-                      })()}
-                    </div>
-                    <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3">
-                      <div className="rounded-md bg-white/80 p-3 ring-1 ring-border/70">
-                        <div className="text-xs text-muted-foreground">{t.dialog.phone}</div>
-                        <div title={contacts[0]?.phone || detailTarget.phone} className="mt-1 truncate text-sm font-semibold text-slate-900">{renderPhoneLink(contacts[0]?.phone || detailTarget.phone)}</div>
-                      </div>
-                      <div className="rounded-md bg-white/80 p-3 ring-1 ring-border/70">
-                        <div className="text-xs text-muted-foreground">{t.dialog.createdAt}</div>
-                        <div className="mt-1 text-sm font-semibold text-slate-900">{formatDate(detailTarget.createdAt)}</div>
-                      </div>
-                      <div className="rounded-md bg-white/80 p-3 ring-1 ring-border/70">
-                        <div className="text-xs text-muted-foreground">{t.dialog.updatedAt}</div>
-                        <div className="mt-1 text-sm font-semibold text-slate-900">{formatDate(detailTarget.updatedAt)}</div>
-                      </div>
-                    </div>
+              <>
+                <DetailDrawerHeader>
+                  <DetailDrawerTitle className="break-words">
+                    {detailTarget.name || t.misc.unknown}
+                  </DetailDrawerTitle>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    {indicatorSpan(conf.icon, conf.color, typeLabel)}
+                    <span className="text-border">·</span>
+                    <span>{isOriginalManufacturer(detailTarget.partyType) ? t.filters.vendor : t.filters.partner}</span>
                   </div>
+                  <DetailDrawerDescription className="sr-only">
+                    {t.dialog.detailDescription}
+                  </DetailDrawerDescription>
+                </DetailDrawerHeader>
 
-                  <div className="rounded-lg border p-4">
-                    <div className="text-sm font-medium">{t.dialog.contacts}</div>
-                    <div className="mt-3 space-y-2">
-                      {contacts.length ? contacts.map((contact, index) => (
-                        <div key={`${contact.name}-${index}`} className="rounded-md bg-slate-50 px-3 py-2 text-sm leading-6">
-                          <div className="font-medium text-slate-900">{contact.name || t.misc.unknown}</div>
-                          <div className="text-muted-foreground">{renderPhoneLink(contact.phone)}</div>
-                        </div>
-                      )) : (
-                        <div className="rounded-md bg-slate-50 px-3 py-2 text-sm leading-6 text-muted-foreground">{t.misc.unknown}</div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="rounded-lg border p-4">
-                    <div className="flex items-center justify-between">
-                      <div className="text-sm font-medium">{t.dialog.partyDevices}</div>
-                      {detailTarget.devices && detailTarget.devices.length ? (
-                        <span className="text-xs text-muted-foreground">
-                          {detailTarget.devices.filter((d) => d.inWarranty).length} 在保 · {detailTarget.devices.filter((d) => !d.inWarranty).length} 脱保
-                        </span>
+                <DetailDrawerBody>
+                  <DetailDrawerSection title="基本联系" tinted>
+                    <DetailDrawerGrid cols={2}>
+                      <DetailDrawerField
+                        label={t.dialog.phone}
+                        value={(contacts[0]?.phone || detailTarget.phone) ? renderPhoneLink(contacts[0]?.phone || detailTarget.phone) : null}
+                      />
+                      <DetailDrawerField label={t.dialog.createdAt} value={formatDate(detailTarget.createdAt)} tabular />
+                      <DetailDrawerField label={t.dialog.updatedAt} value={formatDate(detailTarget.updatedAt)} tabular />
+                      {detailTarget.officialWebsite ? (
+                        <DetailDrawerField
+                          label={t.dialog.officialWebsite}
+                          fullWidth
+                          value={
+                            <a
+                              className="break-all text-primary hover:underline"
+                              href={officialWebsiteHref(detailTarget.officialWebsite)}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {detailTarget.officialWebsite}
+                            </a>
+                          }
+                        />
                       ) : null}
-                    </div>
+                    </DetailDrawerGrid>
+                  </DetailDrawerSection>
+
+                  {contacts.length > 0 ? (
+                    <DetailDrawerSection title={t.dialog.contacts}>
+                      <div className="divide-y divide-border/60 rounded-lg border border-border/70">
+                        {contacts.map((contact, index) => (
+                          <div key={`${contact.name}-${index}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                            <span className="font-medium text-foreground">{contact.name || t.misc.unknown}</span>
+                            <span className="text-muted-foreground">{renderPhoneLink(contact.phone)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </DetailDrawerSection>
+                  ) : null}
+
+                  <DetailDrawerSection
+                    title={t.dialog.partyDevices}
+                    extra={
+                      detailTarget.devices && detailTarget.devices.length ? (
+                        <span>{inWarrantyCount} 在保 · {outWarrantyCount} 脱保</span>
+                      ) : undefined
+                    }
+                  >
                     {detailTarget.devices && detailTarget.devices.length ? (
-                      <div className="mt-3 space-y-1.5">
+                      <div className="divide-y divide-border/60 rounded-lg border border-border/70">
                         {detailTarget.devices.map((device) => {
                           const inWarranty = Boolean(device.inWarranty);
                           return (
                             <div
                               key={String(device.id)}
-                              className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm leading-6 ${inWarranty ? "bg-slate-50" : "bg-slate-100 text-slate-400"}`}
+                              className={`flex items-center gap-2 px-3 py-2 text-sm ${inWarranty ? "" : "opacity-65"}`}
                               title={`${device.customerName || ""} ${device.name || device.model || ""} · ${device.serialNo || ""}`}
                             >
-                              <span className={`inline-flex h-1.5 w-1.5 shrink-0 rounded-full ${inWarranty ? "bg-emerald-500" : "bg-slate-400"}`} />
-                              <span className={`min-w-0 flex-1 truncate ${inWarranty ? "text-slate-900" : ""}`} title={`${device.customerName}.${device.model || device.name || t.misc.unknown}${device.serialNo ? ` (${device.serialNo})` : ""}`}>
+                              <span className={`inline-flex h-1.5 w-1.5 shrink-0 rounded-full ${inWarranty ? "bg-emerald-500" : "bg-muted-foreground/50"}`} />
+                              <span className="min-w-0 flex-1 truncate text-foreground">
                                 {device.customerName || t.misc.unknown}.{device.model || device.name || t.misc.unknown}
                               </span>
-                              <span className="shrink-0 text-xs">
+                              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                                 {device.maintenanceEnd ? `${t.dialog.warrantyEnd} ${formatDate(device.maintenanceEnd)}` : t.dialog.warrantyNotSet}
                               </span>
-                              <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${inWarranty ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-500"}`}>
+                              <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${inWarranty ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-muted text-muted-foreground"}`}>
                                 {inWarranty ? t.dialog.inWarranty : t.dialog.outOfWarranty}
                               </span>
                             </div>
@@ -1146,59 +1167,42 @@ export function MaintenanceParties() {
                         })}
                       </div>
                     ) : (
-                      <div className="mt-3 rounded-md bg-slate-50 px-3 py-2 text-sm leading-6 text-muted-foreground">
-                        {t.dialog.deviceNone}
-                      </div>
+                      <div className="text-sm text-muted-foreground">{t.dialog.deviceNone}</div>
                     )}
-                  </div>
+                  </DetailDrawerSection>
 
-                  <div className="grid gap-4 md:grid-cols-2">
-                    {detailTarget.officialWebsite ? (
-                      <div className="rounded-lg border p-4">
-                        <div className="text-sm font-medium">{t.dialog.officialWebsite}</div>
-                        <div className="mt-3 whitespace-pre-wrap rounded-md bg-slate-50 px-3 py-2 text-sm leading-6">
-                          <a
-                            className="text-primary hover:underline break-all"
-                            href={officialWebsiteHref(detailTarget.officialWebsite)}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            {detailTarget.officialWebsite}
-                          </a>
-                        </div>
+                  {detailTarget.remark ? (
+                    <DetailDrawerSection title={t.dialog.remark}>
+                      <div className="whitespace-pre-wrap border-l-2 border-primary/35 pl-3 text-sm leading-6 text-foreground">
+                        {detailTarget.remark}
                       </div>
-                    ) : null}
-                    <div className="rounded-lg border p-4">
-                      <div className="text-sm font-medium">{t.dialog.remark}</div>
-                      <div className="mt-3 whitespace-pre-wrap rounded-md bg-slate-50 px-3 py-2 text-sm leading-6">
-                        {detailTarget.remark || t.misc.unknown}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+                    </DetailDrawerSection>
+                  ) : null}
+                </DetailDrawerBody>
+
+                <DetailDrawerFooter>
+                  <Button variant="outline" onClick={closePartyDetail}>
+                    {t.actions.close}
+                  </Button>
+                  {canEditParties ? (
+                    <Button onClick={() => {
+                      const target = detailTarget;
+                      closePartyDetail();
+                      openEdit(target);
+                    }}>
+                      <Pencil className="mr-1.5 h-4 w-4" />
+                      {t.actions.edit}
+                    </Button>
+                  ) : null}
+                </DetailDrawerFooter>
+              </>
             );
           })() : null}
-          <DialogFooter className="flex-row justify-end border-t bg-background px-6 py-4">
-            <Button variant="outline" onClick={closePartyDetail}>
-              {t.actions.close}
-            </Button>
-            {detailTarget && canEditParties ? (
-              <Button onClick={() => {
-                const target = detailTarget;
-                closePartyDetail();
-                openEdit(target);
-              }}>
-                <Pencil className="w-4 h-4 mr-2" />
-                {t.actions.edit}
-              </Button>
-            ) : null}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        </DetailDrawerContent>
+      </DetailDrawer>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-[560px]">
+        <DialogContent variant="form" className="md:max-w-[560px]">
           <DialogHeader>
             <DialogTitle>{editingId ? t.dialog.editTitle : t.dialog.createTitle}</DialogTitle>
             <DialogDescription>{t.dialog.description}</DialogDescription>
