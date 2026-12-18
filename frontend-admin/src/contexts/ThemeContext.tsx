@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
+import { api } from "@/services/api";
 import {
   APPEARANCE_STORAGE_KEY,
   DEFAULT_PAGE_EFFECT,
@@ -9,6 +10,7 @@ import {
   cleanupLegacyThemeStorage,
   readStoredAppearance,
   readStoredPageEffect,
+  PAGE_EFFECT_OPTIONS,
   type AppearanceMode,
   type PageEffect,
   type ResolvedAppearance,
@@ -23,6 +25,8 @@ interface ThemeContextValue {
   setAppearance: (next: AppearanceMode) => void;
   pageEffect: PageEffect;
   setPageEffect: (next: PageEffect) => void;
+  /** 登录后从账号同步页面风格（2026-12-18 徐需求：主题跟随账号跨设备，不再只存 localStorage） */
+  syncPageEffectFromAccount: () => Promise<void>;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -77,6 +81,37 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     } catch {
       // 隐私模式下忽略存储异常
     }
+    // 同步到账号（已登录时），跨设备生效；失败静默不阻塞本地切换（下次登录再同步）
+    void api.put("/users/me", { pageEffect: next }).catch(() => {});
+  }, []);
+
+  const syncingRef = useRef(false);
+  const syncPageEffectFromAccount = useCallback(async () => {
+    if (syncingRef.current) return;
+    syncingRef.current = true;
+    try {
+      const data: any = await api.get("/users/me");
+      const remote = data?.user?.pageEffect as PageEffect | null | undefined;
+      if (remote && PAGE_EFFECT_OPTIONS.some((option) => option.key === remote)) {
+        // 账号有偏好：账号为准覆盖本机（跨设备一致，最后设置的设备生效）
+        setPageEffectState(remote);
+        try {
+          window.localStorage.setItem(PAGE_EFFECT_STORAGE_KEY, remote);
+        } catch {
+          // 忽略存储异常
+        }
+      } else {
+        // 账号无偏好：本机已有非默认设置则上传一次（老用户 localStorage 设置迁移上账号）
+        const local = readStoredPageEffect(window.localStorage);
+        if (local && local !== DEFAULT_PAGE_EFFECT) {
+          await api.put("/users/me", { pageEffect: local }).catch(() => {});
+        }
+      }
+    } catch {
+      // 未登录/网络失败：保持本机 localStorage 行为
+    } finally {
+      syncingRef.current = false;
+    }
   }, []);
 
   const value = useMemo(
@@ -86,8 +121,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setAppearance,
       pageEffect,
       setPageEffect,
+      syncPageEffectFromAccount,
     }),
-    [appearance, resolvedAppearance, setAppearance, pageEffect, setPageEffect],
+    [appearance, resolvedAppearance, setAppearance, pageEffect, setPageEffect, syncPageEffectFromAccount],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

@@ -14,7 +14,7 @@ const { ensureUserLoginColumns } = require('./schema')
 const engineerRoles = new Set(['engineer', 'engineering_supervisor'])
 const salespersonRoles = new Set(['sales', 'sales_supervisor'])
 const publicColumns = 'id, username, real_name, phone, email, login_alias, role, assistant_user_id, status, avatar_path, must_change_password, engineer_signature, last_login_at, created_at, updated_at'
-const privateColumns = publicColumns
+const privateColumns = `${publicColumns}, page_effect`
 const allowedRoles = new Set(ALL_ROLES)
 const allowedStatuses = new Set(['active', 'disabled'])
 const uploadRoot = path.isAbsolute(env.uploadDir) ? env.uploadDir : path.resolve(env.rootDir, env.uploadDir)
@@ -166,6 +166,7 @@ function userPayload(row) {
     avatarUrl: avatarUrl(row.avatar_path),
     hasAvatar,
     lastLoginAt: row.last_login_at,
+    pageEffect: row.page_effect || null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -402,7 +403,7 @@ async function me(req, res) {
 
 async function updateMe(req, res) {
   await ensureUserLoginColumns()
-  const { currentPassword = '', newPassword = '', engineerSignature = null, loginAlias } = req.body || {}
+  const { currentPassword = '', newPassword = '', engineerSignature = null, loginAlias, pageEffect } = req.body || {}
   const rows = await query('SELECT id, password_hash, role, email, login_alias, must_change_password FROM users WHERE id = :id LIMIT 1', { id: req.user.id })
   const user = rows[0]
   if (!user) {
@@ -444,6 +445,17 @@ async function updateMe(req, res) {
     })
     updates.push('login_alias = :loginAlias')
     params.loginAlias = normalizedAlias || null
+  }
+
+  if (pageEffect !== undefined) {
+    // 页面风格偏好白名单（与前端 lib/theme PAGE_EFFECT_OPTIONS 六套一致）
+    const allowedPageEffects = new Set(['baseline', 'frosted-glass', 'warm-pearl', 'nordic-slate', 'sage-tea', 'royal-obsidian'])
+    const normalized = pageEffect === null ? null : String(pageEffect)
+    if (normalized !== null && !allowedPageEffects.has(normalized)) {
+      throw badRequest('pageEffect 不合法')
+    }
+    updates.push('page_effect = :pageEffect')
+    params.pageEffect = normalized
   }
 
   if (!updates.length) {
