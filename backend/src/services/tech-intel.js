@@ -1242,7 +1242,7 @@ async function listSubscriptions() {
   }))
 }
 
-// 源健康监控（2026-12-17 佬拍板）：每源最近成功抓取与条数，连续失败或长期零新增显式告警
+// 源健康监控（2026-12-17 佬拍板；2026-12-18 徐修订判红口径）：每源最近成功抓取与条数，连续失败显式告警；零条无报错不再告警（绿灯）
 async function listSourceHealth() {
   await ensureTables()
   const rows = await query(
@@ -1262,8 +1262,8 @@ async function listSourceHealth() {
     errorCount: Number(row.errorCount || 0),
     totalFetched: Number(row.totalFetched || 0),
     runCount: Number(row.runCount || 0),
-    // 健康灯：连续 3 次失败或 7 天内零新增 → 红；有失败但有成功 → 黄；全部成功且有产出 → 绿
-    status: Number(row.errorCount || 0) >= 3 || Number(row.totalFetched || 0) === 0 ? 'red'
+    // 健康灯（2026-12-18 徐裁决：只有报错才红，零条无报错必须绿）：连续 3 次失败 → 红；有失败但有成功 → 黄；无失败 → 绿（含 7 天零条无报错）
+    status: Number(row.errorCount || 0) >= 3 ? 'red'
       : Number(row.errorCount || 0) > 0 ? 'yellow'
       : 'green',
   }))

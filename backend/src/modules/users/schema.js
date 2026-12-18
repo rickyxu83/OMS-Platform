@@ -71,7 +71,7 @@ async function ensureUserLoginColumns() {
      FROM information_schema.columns
      WHERE table_schema = DATABASE()
        AND table_name = 'users'
-       AND column_name IN ('email', 'login_alias', 'last_login_at', 'locked_until', 'assistant_user_id')`,
+       AND column_name IN ('email', 'login_alias', 'last_login_at', 'locked_until', 'assistant_user_id', 'page_effect')`,
   )
   const columns = new Set(rows.map((row) => row.columnName))
 
@@ -90,6 +90,11 @@ async function ensureUserLoginColumns() {
   if (!columns.has('last_login_at')) {
     const afterColumn = columns.has('locked_until') ? 'locked_until' : 'status'
     await query(`ALTER TABLE users ADD COLUMN last_login_at DATETIME NULL AFTER ${afterColumn}`)
+  }
+
+  // 页面风格偏好（2026-12-18 徐需求：主题跟随账号跨设备同步，不再只存 localStorage）
+  if (!columns.has('page_effect')) {
+    await query('ALTER TABLE users ADD COLUMN page_effect VARCHAR(32) NULL')
   }
 
   const indexRows = await query(
