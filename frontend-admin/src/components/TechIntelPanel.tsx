@@ -846,6 +846,7 @@ export function TechIntelSubscriptionsDrawer({
   const [submitting, setSubmitting] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [formErr, setFormErr] = useState("");
+  const [sourceHealthOpen, setSourceHealthOpen] = useState(false);
 
   const activeCount = useMemo(
     () => subscriptions.filter((s) => s.enabled && s.reviewStatus !== "blocked").length,
@@ -1075,21 +1076,46 @@ export function TechIntelSubscriptionsDrawer({
               })
           )}
         </DetailDrawerBody>
-        {/* 源健康监控（2026-12-17 佬拍板；2026-12-18 徐修订：只有报错才红/黄，零条无报错绿灯） */}
+        {/* 源健康监控：默认折叠成一行不挤压监控列表（徐 2026-12-18 布局裁决），展开后限高内部滚动；只有报错才红/黄，零条无报错绿灯 */}
         {sourceHealth.length ? (
-          <div className="border-t border-border/60 px-4 py-3">
-            <div className="text-xs font-semibold text-muted-foreground mb-2">数据源健康状态</div>
-            <div className="space-y-1.5">
-              {sourceHealth.map((source) => (
-                <div key={source.sourceKey} className="flex items-center gap-2 text-xs">
-                  <span className={`inline-block h-2 w-2 rounded-full ${source.status === 'green' ? 'bg-emerald-500' : source.status === 'yellow' ? 'bg-amber-500' : 'bg-rose-500'}`} />
-                  <span className="flex-1 truncate">{source.sourceName}</span>
-                  <span className="text-muted-foreground">
-                    {source.totalFetched} 条 · {source.errorCount > 0 ? `${source.errorCount} 次失败` : '正常'} · {source.lastRunAt ? new Date(source.lastRunAt).toLocaleString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-'}
-                  </span>
-                </div>
-              ))}
-            </div>
+          <div className="shrink-0 border-t border-border/60">
+            <button
+              type="button"
+              data-testid="source-health-toggle"
+              aria-expanded={sourceHealthOpen}
+              onClick={() => setSourceHealthOpen((open) => !open)}
+              className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted/30"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="truncate">数据源健康状态（{sourceHealth.length}）</span>
+                <span className="flex shrink-0 items-center gap-1.5 font-normal">
+                  {[
+                    { status: "red", count: sourceHealth.filter((s) => s.status === "red").length, dot: "bg-rose-500" },
+                    { status: "yellow", count: sourceHealth.filter((s) => s.status === "yellow").length, dot: "bg-amber-500" },
+                    { status: "green", count: sourceHealth.filter((s) => s.status === "green").length, dot: "bg-emerald-500" },
+                  ].filter((item) => item.count > 0).map((item) => (
+                    <span key={item.status} className="inline-flex items-center gap-1">
+                      <span className={`inline-block h-2 w-2 rounded-full ${item.dot}`} />
+                      {item.count}
+                    </span>
+                  ))}
+                </span>
+              </span>
+              <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${sourceHealthOpen ? "rotate-180" : ""}`} />
+            </button>
+            {sourceHealthOpen ? (
+              <div className="max-h-44 space-y-1.5 overflow-y-auto overscroll-contain px-4 pb-3">
+                {sourceHealth.map((source) => (
+                  <div key={source.sourceKey} className="flex items-center gap-2 text-xs">
+                    <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${source.status === 'green' ? 'bg-emerald-500' : source.status === 'yellow' ? 'bg-amber-500' : 'bg-rose-500'}`} />
+                    <span className="flex-1 truncate">{source.sourceName}</span>
+                    <span className="text-muted-foreground">
+                      {source.totalFetched} 条 · {source.errorCount > 0 ? `${source.errorCount} 次失败` : '正常'} · {source.lastRunAt ? new Date(source.lastRunAt).toLocaleString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </div>
         ) : null}
         <DetailDrawerFooter>
