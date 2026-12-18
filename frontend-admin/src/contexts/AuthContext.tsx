@@ -1,5 +1,6 @@
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react'
+import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
 import { api, saveSession, saveUser, clearSession, getCurrentUser } from '@/services/api'
+import { useTheme } from '@/contexts/ThemeContext'
 import type { WorkspaceOption } from '@/config/app'
 
 const ADMIN_ACCESS_ROLES = [
@@ -59,6 +60,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(getCurrentUser() as User | null)
   const [loading, setLoading] = useState(true)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const { syncPageEffectFromAccount } = useTheme()
+  const themeSyncedUserRef = useRef<number | null>(null)
+
+  // 登录/会话恢复后从账号同步页面风格（跨设备一致；2026-12-18 徐需求）
+  useEffect(() => {
+    const userId = user?.id ? Number(user.id) : null
+    if (!userId) {
+      themeSyncedUserRef.current = null
+      return
+    }
+    if (themeSyncedUserRef.current === userId) return
+    themeSyncedUserRef.current = userId
+    void syncPageEffectFromAccount()
+  }, [user?.id, syncPageEffectFromAccount])
 
   useEffect(() => {
     const verify = async () => {
