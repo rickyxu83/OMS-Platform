@@ -1075,7 +1075,7 @@ export function TechIntelSubscriptionsDrawer({
               })
           )}
         </DetailDrawerBody>
-        {/* 源健康监控（2026-12-17 佬拍板）：每源最近成功抓取与条数，连续失败或长期零新增显式告警 */}
+        {/* 源健康监控（2026-12-17 佬拍板；2026-12-18 徐修订：只有报错才红/黄，零条无报错绿灯） */}
         {sourceHealth.length ? (
           <div className="border-t border-border/60 px-4 py-3">
             <div className="text-xs font-semibold text-muted-foreground mb-2">数据源健康状态</div>
