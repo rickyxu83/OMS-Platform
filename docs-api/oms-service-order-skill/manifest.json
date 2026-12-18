@@ -1,11 +1,11 @@
 {
-  "version": "1.2.7",
+  "version": "1.2.8",
   "minCompatibleVersion": "1.2.0",
-  "generatedAt": "2026-12-15T15:30:47.163Z",
+  "generatedAt": "2026-12-18T07:04:57.484Z",
   "files": [
     {
       "path": "SKILL.md",
-      "sha256": "cd2e200d04249676b83580daee35df0cd402f043e7a766fee58bc58a6ece9451"
+      "sha256": "b5a7a8f6f8b579469b23fd98ebc306025a6e24efddcc1be5acd66143cab8c001"
     },
     {
       "path": "scripts/lib/skill-update.cjs",
