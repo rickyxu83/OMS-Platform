@@ -1,6 +1,6 @@
 ---
 name: oms-service-order
-version: 1.2.7
+version: 1.2.8
 description: 通过自然口述或上下文排错记录，帮工程师在 OMS（运维智管）自动整理并保存工单草稿（支持全模式现场/远程/内勤、全模块巡检/技术处理/安装/备件更换/方案资料、语音同音字客户识别、四段时间推算、反推简短工单标题、自动带出常用联系人与可复用客户签名，并返回网页一键审单直达链接）。适用于 Muse 及任意支持 Skill / HTTP 调用的 AI Agent。
 ---
 
@@ -549,6 +549,8 @@ node scripts/oms-draft.mjs delete-draft "<draftKey>"
 
 **编辑设备** `PUT /api/v1/devices/:id`（2026-12-10 佬拍板，令牌 `devices:update`）：改型号/序列号/名称/备注等网页端可改字段，沿用型号规范化逻辑（命中 catalog 归一化、未命中后台任务）。只能改令牌所属用户权限范围内的设备；**删除设备仍不给令牌**。
 
+> **⚠️ PUT 是全字段校验语义（2026-12-18 实测坑）**：即使只改维保字段，payload 也**必须带全 `customerId` + `model` + `serialNo` 三个必填字段**（值不变也照带），否则报 `设备型号不能为空` / `客户、设备型号和 S/N 序列号不能为空`。标准做法：先 `find-device` 查到设备现有值，再在完整字段上叠加要改的字段提交。
+
 **查重/查询** `GET /api/v1/devices?keyword=<SN>`（按序列号/型号/客户名模糊查）。
 
 **目录查询** `GET /api/v1/device-model-catalog/suggestions?keyword=<品牌 型号>`（对 devices:create 令牌放行，查种子库精确/近似候选）。
@@ -561,7 +563,9 @@ node scripts/oms-draft.mjs delete-draft "<draftKey>"
 | `SN <序列号> 已存在，当前属于设备 #<id>（<客户名>），关联工单：<工单号列表>` | L1 全局精确去重命中（序列号重复） |
 | `检测到 N 台疑似重复设备，请核对后确认` | L2 同客户疑似重复（SN 宽松相似 + 型号相似），`force=1` 可跳过软拦截 |
 | `客户不存在或无权使用` | customerId 无效或无权限 |
-| `API 令牌缺少所需权限范围：devices:create` / `devices:update` | 令牌无对应设备 scope |
+| `API 令牌缺少所需权限范围：devices:create` / `devices:update` | 令牌无对应设备 scope（见 10.5 的 403 处理） |
+| `设备型号不能为空` | PUT 只传了维保等可选字段、没带全必填三字段 → 必须带全 customerId+model+serialNo（见 10.1 警告与 10.5 示例） |
+| `维护类型不合法` | maintenanceType 传了枚举外的值 → 只能用 10.5 枚举表四值 |
 
 ### 10.3 型号 catalog 匹配（jian 2026-12-10 定）
 
@@ -584,6 +588,30 @@ OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-device.mjs find-device --ser
 # 按品牌/型号文本查目录（精确命中直接用，近似返回最接近候选）
 OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-device.mjs find-model Fortinet FG-81F
 ```
+
+### 10.5 更新维保（2026-12-18 补充，工程师 AI 实测两坑后的标准口径）
+
+**标准 payload：原厂保固到某日**（先 `find-device` 查现有 customerId/model/serialNo，原值照带再叠加维保字段）：
+
+```bash
+# 例：设备 #42 更新为「原厂维保，保固到 2027-12-31」
+OMS_BASE_URL=... OMS_API_TOKEN=... node scripts/oms-device.mjs update-device 42 <<<'{"customerId":1,"model":"Fortinet FortiGate 81F","serialNo":"FG81F-TEST-001","maintenanceType":"original_manufacturer","maintenanceEnd":"2027-12-31"}'
+```
+
+- **坑①**：只传 `{"maintenanceType":...,"maintenanceEnd":...}` 会报 `设备型号不能为空`——PUT 必须带全 `customerId`+`model`+`serialNo`（见 10.1 警告）。
+- **坑②**：`maintenanceType` 只能取下表四值，传错（如 `original` / `manufacturer` / 中文）报 `维护类型不合法`。
+- `maintenanceStart` / `maintenanceEnd` 日期格式 `YYYY-MM-DD`；开始日期可省（只改截止日就单带 `maintenanceEnd`）。
+
+**maintenanceType 枚举表**：
+
+| 值 | 含义 | 常用搭配 |
+|---|---|---|
+| `pending_confirmation` | 待确认（默认，未核实维保状态） | — |
+| `none` | 无维保 | — |
+| `original_manufacturer` | 原厂维保（原厂保固） | `maintenanceEnd` 保固截止日 |
+| `our_maintenance` | 我方维保 | `maintenancePartyId` 维保方 + `maintenanceStart`/`maintenanceEnd` |
+
+**403 缺 `devices:update` 怎么办**：报 `API 令牌缺少所需权限范围：devices:update` 说明令牌是只读档——**重新跑 `node scripts/oms-draft.mjs setup`** 走设备授权，在批准页选 **「编辑」或「完全」档**（这两档才含 `devices:update`；只读档不含），批准落盘新令牌后重试即可，不用手改配置文件。
 
 ---
 
