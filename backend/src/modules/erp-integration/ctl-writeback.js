@@ -106,8 +106,10 @@ async function generateCtlForMr(mrId, operator, extra = {}) {
     DES: String(extra.des || '').trim(),
     AMT: mr.total_excluding_tax || 0,
     ORI_CUS_ORD: mr.customer_po || '',
-    PUR_PAYTERM: mr.payment_terms || '',
-    PAYTERM_DESC: mr.payment_other || '',
+    // PUR_PAYTERM 是 3 位代码列，OMS payment_terms 枚举（如 monthly_90）不能直接写（ORA-01401 超长）；
+    // 代码留空，OMS 收款条件原文放 PAYTERM_DESC（300 字自由文本）
+    PUR_PAYTERM: '',
+    PAYTERM_DESC: [mr.payment_terms, mr.payment_other].filter(Boolean).join('；').slice(0, 290) || '',
     CONTRACT_NBR: mr.contract_no || '',
     CUS_CURRENCY: 'RMB',
     CUR_RATE: 1,
