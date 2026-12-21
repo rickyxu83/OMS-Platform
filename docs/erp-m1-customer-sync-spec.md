@@ -25,11 +25,16 @@
 - 不做 MR 关联采购单状态、出货 SN 回流设备、经营报表联动（P2/P3，镜像层已为其打底）
 - 不做任何 ERP 账务回写（P4 另立项评审）
 
-## 3. 技术连接约束（调研已确认）
+## 3. 技术连接约束（2026-12-21 联调实测修订定稿）
 
-- Oracle9i 只能 **JDBC（ojdbc8 + JDK17）**；VARCHAR 按 **GBK 解码字节**；每次建连后必须 **SET ROLE**（连接池重连也要重新执行，否则突然报表或视图不存在）。
-- 凭据走环境变量：`ERP_JDBC_URL` / `ERP_DB_USER` / `ERP_DB_PASSWORD` / `ERP_DB_ROLE`；未配齐且开关打开时采集器拒绝启动（env 门禁）。
-- 测试抽样必须覆盖生僻字、繁体字、全角括号的客户名与品名（GBK 验证）。
+- Oracle9i 走 **JDBC（ojdbc8 + JDK17）**，实测连接参数：
+  - `ERP_JDBC_URL=jdbc:oracle:thin:@172.18.8.28:1521:ORCL`（SID=**ORCL**，不是 NBDB）
+  - 业务角色 **DEFROLE**（不是 COMUSR）：每次建连后 `SET ROLE DEFROLE`（重连也要重新执行）
+  - JVM 必须加 **`-Duser.timezone=GMT+08:00`**（否则 ORA-01882 timezone region not found）
+  - 业务表需加 schema 前缀 **`STARK.`**（如 `STARK.CUS_CUS_MAS`；无同义词）
+- **字符集实测修订**：JDBC 层 **`rs.getString()` 直接返回正确中文**（驱动按数据库字符集自动转 Unicode；`getBytes()+GBK` 反而乱码——GBK 字节解码是非 JDBC 直连工具的要求，JDBC 不需要）。抽样验证生僻字/繁体/全角括号正常。
+- 凭据走环境变量：`ERP_DB_USER` / `ERP_DB_PASSWORD` / `ERP_DB_ROLE`；未配齐且开关打开时采集器拒绝启动（env 门禁）。
+- MariaDB 连接串由采集器自动附加 `useAffectedRows=true`（否则 ON DUPLICATE 无变化也计 changed，统计失真）；uber-jar 需 shade `ServicesResourceTransformer` + 显式 `Class.forName` 注册双驱动。
 
 ### 架构
 
@@ -120,16 +125,29 @@ OMS 业务模块：customers（绑定）/ mr / report / ERP 速查页（桌面+�
 - 用例：全量镜像首跑（~890 家、GBK 生僻字/繁体/全角抽样）、row_hash 变更检测（改名能捕获）、重跑幂等零写入、91 家 L1/L2 对齐与人工清单、重名挂起不中断、按需引入、四个速查页（含手机端）、断 Oracle 后缓存可查+健康灯变红、开关关闭零写入零影响。
 - 性能：客户全量镜像 < 1 分钟；速查页查询 < 500ms。
 
-## 11. 待确认项（开发首日只读测试库核实，不阻塞 spec 过目）
+## 11. 联调已核实项（2026-12-21 只读测试库实测）
 
-1. `CUS_CUS_MAS` 实列清单（DESCRIBE + 采样 2 行）→ 镜像表实列。
-2. 库存/采购/出货的**真实表名、列、行数规模**（决定采购/出货全量窗口 N）。
-3. 在用/停用状态列口径；客户编号是否真正唯一稳定。
-4. 业务员字段形式（工号/姓名）→ 对照展示方式。
-5. 出货单是否含设备型号/SN（为 P2 设备回流预留判断，不在 M1 做）。
-6. 采购/出货历史数据量级与保留年限（决定镜像窗口与表大小）。
+**连接与首跑**：客户全量镜像 **876 行 ~0.9 秒**，幂等重跑 **changed=0**；库存镜像（JOIN 料号主档带品名）**21078 行首跑 25 秒**，中文品名正常、JSON_EXTRACT 可查。
 
-## 12. 与后续阶段衔接（镜像层已打底，不在 M1 做）
+**真实表定位**（schema 均 STARK）：
+
+| 业务 | 表 | 关键列 |
+|---|---|---|
+| 客户 | `CUS_CUS_MAS`（876 行在用） | `CUS_NBR` 编号、`CUS_FN` 全称、`CUS_SN` 简称、`CUS_ADD1/2` 地址、`CUS_CONN` 联系人、`CUS_TEL1/2` 电话、`CUS_TAXNO` 税号、`CUS_STATUS` 状态、`KEYIN_DATE`、`CREATE_DATE`、`MEMO` 备注（共 37 列） |
+| 库存 | `INV_ITM_DTL` + `INV_ITM_MAS`（料号主档） | 明细：`INV_ITEM_NBR` 料号、`INV_WHS_NBR` 仓库、`INV_QTY` 库存、`INV_ALLOCATE` 已分配；主档：`INV_ITEM_DESC` 品名、`INV_ITEM_SPEC` 规格、`INV_UNIT`、`INV_LAST_PRICE` 最近采购价、`INV_LAST_PUR`/`INV_LAST_SHP` 最近采购/出货日 |
+| 采购 | `PUR_ORD_MAS` + `PUR_ORD_DTL` | 采购订单主/明细 |
+| 出货 | `INV_NOT_MAS` + `INV_NOT_DTL`（出货/退货通知单） | 主表：`NOT_NBR` 单号、`CUS_NBR` 客户、`SEND_FN` 送货客户名、`SEND_ADDRESS` 送货地址、`NOT_CONN`/`NOT_TEL`、`RMA_NO`、`KEYIN_DATE` |
+
+**采集器配置**：`ERP_TABLES` 支持 `source`（整表）或 `sourceSql`（只读 SELECT，库存用于 JOIN 带品名）；`pk` 多列逗号分隔。
+
+## 12. 待确认项（剩余，不阻塞开发）
+
+1. 采购/出货明细行数与历史量级（决定镜像窗口与频率）——开发采购/出货镜像时实测。
+2. `CUS_STATUS` 状态值口径（"1"=在用？其余值含义）——对齐时按在用过滤。
+3. 业务员映射：客户表 `CUS_OWNER` 为法定代表人非业务员；业务员在 `EMPNO`/`KEYIN_EMPNO` 或销售表，M1 只做对照展示不做映射。
+4. 出货单是否含设备型号/SN（P2 设备回流预留，M1 不做）。
+
+## 13. 与后续阶段衔接（镜像层已打底，不在 M1 做）
 
 - P2：MR 关联 ERP 采购/出货状态；出货 SN 一键转入 devices。
 - P3：`erp_raw_*` 汇总数据集接入 OMS report 智能报表（客户产值 vs 运维投入、续保商机、高频故障件）。

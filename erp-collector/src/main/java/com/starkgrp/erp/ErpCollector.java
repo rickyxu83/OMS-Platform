@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * ERP M1 瘦 JDBC 采集器（spec v2，徐拍板 AGY 方案）。
  *
- * 职责单一：连 Oracle9i（ojdbc8/JDK17）→ GBK 解码 → 原样写 OMS MariaDB erp_raw_* 镜像表。
+ * 职责单一：连 Oracle9i（ojdbc8/JDK17）→ 驱动自动字符集转码（getString 即正确中文）→ 原样写 OMS MariaDB erp_raw_* 镜像表。
  * 零业务判断：对齐、绑定、查询、报表全部在 OMS Node 侧。
  *
  * 环境变量：
@@ -30,12 +30,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 安全红线：只允许只读 SELECT；禁止任何写 Oracle 的语句；禁止生产库地址由部署侧把关。
  */
 public final class ErpCollector {
-    private static final Charset GBK = Charset.forName("GBK");
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<String> ALLOWED_TARGETS = Set.of(
             "erp_raw_customers", "erp_raw_inventory", "erp_raw_purchase", "erp_raw_shipment");
 
-    record TableConf(String source, String target, List<String> pk, String nameColumn) {
+    record TableConf(String source, String sourceSql, String target, List<String> pk, String nameColumn) {
         String businessKey(Map<String, Object> row) {
             StringBuilder sb = new StringBuilder();
             for (String col : pk) {
@@ -44,9 +43,27 @@ public final class ErpCollector {
             }
             return sb.toString();
         }
+        /** sourceSql 优先（只读 SELECT，支持 JOIN 带出品名等）；否则 SELECT * FROM source */
+        String querySql() {
+            return sourceSql != null && !sourceSql.isBlank() ? sourceSql : "SELECT * FROM " + source;
+        }
     }
 
     public static void main(String[] args) throws Exception {
+        // 显式注册 JDBC 驱动（uber-jar 下 ServiceLoader 双保险）
+        Class.forName("oracle.jdbc.driver.OracleDriver");
+        Class.forName("org.mariadb.jdbc.Driver");
+        // 探测模式：只读打印实列与采样（联调用），不写 MySQL、不需要总开关
+        if (args.length > 0 && args[0].equals("--probe")) {
+            runProbe(args.length > 1 ? args[1] : null);
+            return;
+        }
+        // 只读查询模式（联调诊断）：java -jar app.jar --query "SELECT ..."；仅允许 SELECT/WITH
+        if (args.length > 0 && args[0].equals("--query")) {
+            runQuery(args.length > 1 ? args[1] : "");
+            return;
+        }
+        boolean once = args.length > 0 && args[0].equals("--once");
         if (!"true".equalsIgnoreCase(env("ERP_SYNC_ENABLED", "false"))) {
             System.out.println("[erp-collector] ERP_SYNC_ENABLED != true，同步未启用，退出。");
             return;
@@ -59,7 +76,7 @@ public final class ErpCollector {
         List<TableConf> tables = parseTables(tablesJson);
         System.out.printf("[erp-collector] 启动：%d 张表，间隔 %d 分钟%n", tables.size(), interval);
 
-        // 主循环：每轮全量拉取 + row_hash 变更检测；单表失败隔离不影响其他表
+        // 主循环：每轮全量拉取 + row_hash 变更检测；单表失败隔离不影响其他表；--once 跑一轮退出（联调验证）
         while (true) {
             long roundStart = System.currentTimeMillis();
             for (TableConf t : tables) {
@@ -71,6 +88,7 @@ public final class ErpCollector {
                             System.currentTimeMillis() - roundStart, e.getMessage());
                 }
             }
+            if (once) return;
             Thread.sleep(interval * 60_000L);
         }
     }
@@ -81,7 +99,7 @@ public final class ErpCollector {
         try (Connection oracle = openOracle(oracleUrl);
              Connection mysql = openMysql(mysqlUrl)) {
             ensureTargetTable(mysql, t);
-            String sql = "SELECT * FROM " + t.source(); // 源表名来自部署配置（非用户输入）
+            String sql = t.querySql(); // 源表/只读 SQL 来自部署配置（非用户输入）
             try (Statement st = oracle.createStatement();
                  ResultSet rs = st.executeQuery(sql)) {
                 ResultSetMetaData md = rs.getMetaData();
@@ -116,26 +134,84 @@ public final class ErpCollector {
         }
         recordRun(mysqlUrl, t.target(), fetched, changed, 0, System.currentTimeMillis() - start, null);
         System.out.printf("[erp-collector] %s → %s：读取 %d 行，变更 %d 行，耗时 %dms%n",
-                t.source(), t.target(), fetched, changed, System.currentTimeMillis() - start);
+                t.source() == null ? "custom-sql" : t.source(), t.target(), fetched, changed, System.currentTimeMillis() - start);
     }
 
     /** 每次建连后必须 SET ROLE（连接断开重连也要重新执行，否则报表或视图不存在） */
     private static Connection openOracle(String url) throws SQLException {
+        return openOracle(url, true);
+    }
+
+    private static Connection openOracle(String url, boolean requireRole) throws SQLException {
         Connection c = DriverManager.getConnection(url,
                 requireEnv("ERP_DB_USER"), requireEnv("ERP_DB_PASSWORD"));
-        String role = requireEnv("ERP_DB_ROLE");
-        String rolePw = System.getenv("ERP_DB_ROLE_PASSWORD");
-        try (Statement st = c.createStatement()) {
-            st.execute("SET ROLE " + role + (rolePw != null && !rolePw.isBlank()
-                    ? " IDENTIFIED BY " + rolePw : ""));
+        String role = System.getenv("ERP_DB_ROLE");
+        if (role != null && !role.isBlank()) {
+            String rolePw = System.getenv("ERP_DB_ROLE_PASSWORD");
+            try (Statement st = c.createStatement()) {
+                st.execute("SET ROLE " + role + (rolePw != null && !rolePw.isBlank()
+                        ? " IDENTIFIED BY " + rolePw : ""));
+            }
+        } else if (requireRole) {
+            throw new IllegalStateException("缺少环境变量 ERP_DB_ROLE");
         }
         c.setReadOnly(true);
         return c;
     }
 
+    /** 只读 SQL 诊断（联调用）：仅允许 SELECT/WITH 开头，打印结果集 */
+    private static void runQuery(String sql) throws Exception {
+        String normalized = sql.trim().toUpperCase();
+        if (!normalized.startsWith("SELECT") && !normalized.startsWith("WITH")) {
+            throw new IllegalArgumentException("--query 仅允许只读 SELECT/WITH");
+        }
+        try (Connection oracle = openOracle(requireEnv("ERP_JDBC_URL"), false);
+             Statement st = oracle.createStatement();
+             ResultSet rs = st.executeQuery(sql)) {
+            ResultSetMetaData md = rs.getMetaData();
+            int cols = md.getColumnCount();
+            while (rs.next()) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                for (int i = 1; i <= cols; i++) row.put(md.getColumnLabel(i), readValue(rs, md, i));
+                System.out.println(JSON.writeValueAsString(row));
+            }
+        }
+    }
+
+    /** 联调探测：打印表实列（列名:类型）与最多 2 行采样（GBK 解码验证），只读不写任何库 */
+    private static void runProbe(String singleTable) throws Exception {
+        String oracleUrl = requireEnv("ERP_JDBC_URL");
+        List<String> tables = singleTable != null
+                ? List.of(singleTable)
+                : parseTables(requireEnv("ERP_TABLES")).stream().map(TableConf::source).filter(Objects::nonNull).toList();
+        try (Connection oracle = openOracle(oracleUrl, false)) {
+            for (String table : tables) {
+                System.out.println("=== " + table + " ===");
+                try (Statement st = oracle.createStatement();
+                     ResultSet rs = st.executeQuery("SELECT * FROM " + table + " WHERE ROWNUM <= 2")) {
+                    ResultSetMetaData md = rs.getMetaData();
+                    int cols = md.getColumnCount();
+                    for (int i = 1; i <= cols; i++) {
+                        System.out.printf("  %s : %s(%d)%n", md.getColumnLabel(i),
+                                md.getColumnTypeName(i), md.getColumnDisplaySize(i));
+                    }
+                    while (rs.next()) {
+                        Map<String, Object> row = new LinkedHashMap<>();
+                        for (int i = 1; i <= cols; i++) row.put(md.getColumnLabel(i), readValue(rs, md, i));
+                        System.out.println("  SAMPLE " + JSON.writeValueAsString(row));
+                    }
+                } catch (SQLException e) {
+                    System.out.println("  ERROR: " + e.getMessage());
+                }
+            }
+        }
+    }
+
     private static Connection openMysql(String url) throws SQLException {
-        return DriverManager.getConnection(url,
-                requireEnv("MYSQL_USER"), requireEnv("MYSQL_PASSWORD"));
+        // useAffectedRows=true：ON DUPLICATE 无内容变化时返回 0（否则 FOUND_ROWS 下 update 恒返 2，changed 统计失真）
+        String full = url + (url.contains("?") ? "&" : "?") + "useAffectedRows=true";
+        return DriverManager.getConnection(full,
+                requireEnv("MYSQL_USER"), env("MYSQL_PASSWORD", ""));
     }
 
     /** 镜像表结构与 OMS backend erp-integration/schema.js 保持一致（两边均幂等 ensure） */
@@ -171,17 +247,21 @@ public final class ErpCollector {
     }
 
     private static String upsertSql(TableConf t) {
+        // 注意 SET 顺序：IF(row_hash=...) 必须排在 row_hash=VALUES(row_hash) 之前（否则永远判等成立）；
+        // last_synced_at=内容最后变更时间（数据截至）；采集器存活由 erp_sync_runs.run_at 表达。
         if ("erp_raw_customers".equals(t.target())) {
             return "INSERT INTO erp_raw_customers (cus_no, cus_name, raw_json, row_hash, last_synced_at)"
                     + " VALUES (?,?,?,?,NOW()) ON DUPLICATE KEY UPDATE"
                     + " cus_name=VALUES(cus_name),"
+                    + " last_synced_at=IF(row_hash=VALUES(row_hash),last_synced_at,NOW()),"
                     + " raw_json=IF(row_hash=VALUES(row_hash),raw_json,VALUES(raw_json)),"
-                    + " row_hash=VALUES(row_hash), last_synced_at=NOW()";
+                    + " row_hash=VALUES(row_hash)";
         }
         return "INSERT INTO " + t.target() + " (business_key, raw_json, row_hash, last_synced_at)"
                 + " VALUES (?,?,?,NOW()) ON DUPLICATE KEY UPDATE"
+                + " last_synced_at=IF(row_hash=VALUES(row_hash),last_synced_at,NOW()),"
                 + " raw_json=IF(row_hash=VALUES(row_hash),raw_json,VALUES(raw_json)),"
-                + " row_hash=VALUES(row_hash), last_synced_at=NOW()";
+                + " row_hash=VALUES(row_hash)";
     }
 
     private static void recordRun(String mysqlUrl, String table, int fetched, int changed,
@@ -202,14 +282,11 @@ public final class ErpCollector {
         }
     }
 
-    /** VARCHAR 按 GBK 解码字节（中文不乱码关键）；NUMBER→BigDecimal；DATE/TIMESTAMP→ISO 字符串 */
+    /** VARCHAR 直接 getString：ojdbc8 驱动按数据库字符集自动转 Unicode（实测 AL32UTF8 下 getBytes+GBK 反而乱码）；NUMBER→BigDecimal；DATE/TIMESTAMP→ISO 字符串 */
     private static Object readValue(ResultSet rs, ResultSetMetaData md, int i) throws SQLException {
         int type = md.getColumnType(i);
         return switch (type) {
-            case Types.VARCHAR, Types.CHAR, Types.LONGVARCHAR -> {
-                byte[] bytes = rs.getBytes(i);
-                yield bytes == null ? null : new String(bytes, GBK);
-            }
+            case Types.VARCHAR, Types.CHAR, Types.LONGVARCHAR -> rs.getString(i);
             case Types.NUMERIC, Types.DECIMAL -> {
                 BigDecimal v = rs.getBigDecimal(i);
                 yield v == null ? null : v;
@@ -227,14 +304,17 @@ public final class ErpCollector {
 
     private static List<TableConf> parseTables(String json) throws Exception {
         List<TableConf> out = new ArrayList<>();
-        for (Map<String, Object> m : JSON.readValue(json, List.class)) {
+        List<Map<String, Object>> entries = JSON.readValue(json, List.class);
+        for (Map<String, Object> m : entries) {
             String target = String.valueOf(m.get("target"));
             if (!ALLOWED_TARGETS.contains(target)) {
                 throw new IllegalArgumentException("target 不在允许镜像表清单：" + target);
             }
             List<String> pk = Arrays.stream(String.valueOf(m.get("pk")).split(","))
                     .map(String::trim).filter(s -> !s.isEmpty()).toList();
-            out.add(new TableConf(String.valueOf(m.get("source")), target, pk,
+            out.add(new TableConf(m.get("source") == null ? null : String.valueOf(m.get("source")),
+                    m.get("sourceSql") == null ? null : String.valueOf(m.get("sourceSql")),
+                    target, pk,
                     m.get("nameColumn") == null ? null : String.valueOf(m.get("nameColumn"))));
         }
         return out;

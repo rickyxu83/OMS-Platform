@@ -49,6 +49,8 @@
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                   <mainClass>com.starkgrp.erp.ErpCollector</mainClass>
                 </transformer>
+                <!-- 合并 META-INF/services（否则 Oracle/MariaDB 的 java.sql.Driver 互相覆盖，No suitable driver） -->
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
               </transformers>
             </configuration>
           </execution>
