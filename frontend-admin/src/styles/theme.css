@@ -1750,88 +1750,24 @@
 
 @keyframes oms-ui-plane-fly {
   0% {
-    transform: perspective(90px) translate3d(0px, 0px, 0) rotate(0deg) rotateY(0deg) scale(1);
+    transform: translate(0px, 0px);
     opacity: 1;
-    filter: drop-shadow(0 0 0 transparent);
   }
-  8% {
-    transform: perspective(90px) translate3d(1.6px, -4px, 0) rotate(-12deg) rotateY(-6deg) scale(1.1);
+  42% {
+    transform: translate(22px, -22px);
     opacity: 1;
-    filter:
-      drop-shadow(-1.5px 2px 0 color-mix(in oklab, currentColor 46%, transparent))
-      drop-shadow(-3.5px 4.5px 2px color-mix(in oklab, #38bdf8 22%, transparent));
   }
-  16% {
-    transform: perspective(90px) translate3d(2.4px, -7.8px, 0) rotate(-16deg) rotateY(4deg) scale(1.1);
-    opacity: 1;
-    filter:
-      drop-shadow(-2px 2.8px 0 color-mix(in oklab, currentColor 54%, transparent))
-      drop-shadow(-4.5px 5.5px 2.5px color-mix(in oklab, #38bdf8 28%, transparent));
-  }
-  24% {
-    transform: perspective(90px) translate3d(1.8px, -10.8px, 0) rotate(-28deg) rotateY(14deg) scale(0.98);
-    opacity: 0.96;
-    filter:
-      drop-shadow(-1.8px 2.8px 0 color-mix(in oklab, currentColor 48%, transparent))
-      drop-shadow(-4px 5.5px 2.5px color-mix(in oklab, #38bdf8 26%, transparent));
-  }
-  32% {
-    transform: perspective(90px) translate3d(-0.6px, -12.6px, 0) rotate(-42deg) rotateY(24deg) scale(0.8);
-    opacity: 0.78;
-    filter:
-      drop-shadow(0.5px 2.6px 1px color-mix(in oklab, currentColor 40%, transparent))
-      drop-shadow(1.5px 5.2px 2.5px color-mix(in oklab, #38bdf8 20%, transparent));
-  }
-  40% {
-    transform: perspective(90px) translate3d(-4px, -12.4px, 0) rotate(-56deg) rotateY(34deg) scale(0.58);
-    opacity: 0.4;
-    filter: drop-shadow(1.5px 2px 1.5px color-mix(in oklab, currentColor 24%, transparent));
-  }
-  47% {
-    transform: perspective(90px) translate3d(-7.4px, -10.6px, 0) rotate(-66deg) rotateY(42deg) scale(0.38);
+  44% {
+    transform: translate(-22px, 22px);
     opacity: 0;
-    filter: drop-shadow(0 0 0 transparent);
   }
-  49% {
-    transform: perspective(90px) translate3d(-11.5px, 6.8px, 0) rotate(-28deg) rotateY(-40deg) scale(0.38);
-    opacity: 0;
-    filter: drop-shadow(0 0 0 transparent);
-  }
-  57% {
-    transform: perspective(90px) translate3d(-9.4px, 5.2px, 0) rotate(-22deg) rotateY(-30deg) scale(0.58);
-    opacity: 0.48;
-    filter:
-      drop-shadow(-2px 1.6px 1px color-mix(in oklab, currentColor 34%, transparent))
-      drop-shadow(-4.5px 3px 2px color-mix(in oklab, #38bdf8 20%, transparent));
-  }
-  65% {
-    transform: perspective(90px) translate3d(-7px, 3.4px, 0) rotate(-16deg) rotateY(-20deg) scale(0.78);
-    opacity: 0.82;
-    filter:
-      drop-shadow(-2.4px 1.6px 0 color-mix(in oklab, currentColor 44%, transparent))
-      drop-shadow(-5px 3.2px 2.5px color-mix(in oklab, #38bdf8 24%, transparent));
-  }
-  74% {
-    transform: perspective(90px) translate3d(-4.4px, 1.6px, 0) rotate(-10deg) rotateY(-12deg) scale(0.94);
-    opacity: 0.96;
-    filter:
-      drop-shadow(-2px 1.2px 0 color-mix(in oklab, currentColor 38%, transparent))
-      drop-shadow(-4px 2.4px 2px color-mix(in oklab, #38bdf8 18%, transparent));
-  }
-  83% {
-    transform: perspective(90px) translate3d(-2.2px, 0.5px, 0) rotate(-4deg) rotateY(-5deg) scale(1.02);
+  46% {
+    transform: translate(-20px, 20px);
     opacity: 1;
-    filter: drop-shadow(-1.2px 0.6px 1px color-mix(in oklab, currentColor 22%, transparent));
-  }
-  92% {
-    transform: perspective(90px) translate3d(-0.7px, 0px, 0) rotate(-1.2deg) rotateY(-1.5deg) scale(1.01);
-    opacity: 1;
-    filter: drop-shadow(-0.4px 0.2px 0.5px color-mix(in oklab, currentColor 10%, transparent));
   }
   100% {
-    transform: perspective(90px) translate3d(0px, 0px, 0) rotate(0deg) rotateY(0deg) scale(1);
+    transform: translate(0px, 0px);
     opacity: 1;
-    filter: drop-shadow(0 0 0 transparent);
   }
 }
 
@@ -2120,9 +2056,14 @@
     animation: oms-ui-dot-wave 0.85s cubic-bezier(0.22, 1, 0.36, 1) 220ms both;
   }
 
-  /* 发送（纸飞机沿隐形球面连续线性弧线飞行，linear 消除关键帧顿挫） / 外链 / 播放 / 退出 */
-  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-send {
-    animation: oms-ui-plane-fly 1.55s linear 0ms both;
+  /* 发送（纸飞机严格限制在图标自身 24x24 隐形方框内：右上飞出裁剪、左下飞回） / 外链 / 播放 / 退出 */
+  :is(button:not(.oms-nav-item):not(:disabled):not([aria-disabled="true"]), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)) svg.lucide.lucide-send:not(.animate-spin) {
+    overflow: hidden;
+    clip-path: inset(0);
+  }
+  :is(button:not(.oms-nav-item):not(:disabled):not([aria-disabled="true"]), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide.lucide-send:not(.animate-spin) :is(path, line) {
+    transform-box: view-box;
+    animation: oms-ui-plane-fly 1.05s linear 0ms both;
   }
   :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-external-link {
     animation: oms-ui-launch-ne 0.86s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
