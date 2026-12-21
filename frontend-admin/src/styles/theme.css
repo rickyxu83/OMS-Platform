@@ -1750,45 +1750,55 @@
 
 @keyframes oms-ui-plane-fly {
   0% {
-    transform: translate(0, 0) scale(1);
+    transform: perspective(90px) translate3d(0, 0, 0) rotate(0deg) rotateY(0deg) scale(1);
     opacity: 1;
     filter: drop-shadow(0 0 0 transparent);
   }
   16% {
-    transform: translate(3px, -3px) scale(1.06);
+    /* 贴着近端球面抬升加速，略微放大、机头微仰 */
+    transform: perspective(90px) translate3d(6px, -6.5px, 0) rotate(-10deg) rotateY(-10deg) scale(1.18);
     opacity: 1;
     filter:
-      drop-shadow(-3px 3px 0 color-mix(in oklab, currentColor 58%, transparent))
-      drop-shadow(-7px 7px 2px color-mix(in oklab, currentColor 36%, transparent))
-      drop-shadow(-11px 11px 4px color-mix(in oklab, #38bdf8 30%, transparent));
+      drop-shadow(-3px 2.5px 0 color-mix(in oklab, currentColor 58%, transparent))
+      drop-shadow(-7px 5px 2px color-mix(in oklab, currentColor 32%, transparent))
+      drop-shadow(-11px 7px 4px color-mix(in oklab, #38bdf8 28%, transparent));
   }
-  34% {
-    transform: translate(12px, -12px) scale(0.72);
-    opacity: 0;
+  30% {
+    /* 翻过球顶右侧弧面，机头开始压低、透视缩小 */
+    transform: perspective(90px) translate3d(13.5px, -8.5px, 0) rotate(16deg) rotateY(22deg) scale(0.84);
+    opacity: 0.85;
     filter:
-      drop-shadow(-4px 4px 1px color-mix(in oklab, currentColor 52%, transparent))
-      drop-shadow(-10px 10px 3px color-mix(in oklab, currentColor 28%, transparent))
-      drop-shadow(-15px 15px 5px color-mix(in oklab, #38bdf8 22%, transparent));
+      drop-shadow(-3.5px 1px 1px color-mix(in oklab, currentColor 48%, transparent))
+      drop-shadow(-8px 2px 3px color-mix(in oklab, #38bdf8 24%, transparent));
   }
-  36% {
-    transform: translate(-12px, 12px) scale(0.72);
+  44% {
+    /* 沿右半球弧线俯冲没入地平线背面 */
+    transform: perspective(90px) translate3d(17.5px, -1.5px, 0) rotate(48deg) rotateY(42deg) scale(0.38);
+    opacity: 0;
+    filter: drop-shadow(-2px -2px 2px color-mix(in oklab, currentColor 25%, transparent));
+  }
+  46% {
+    /* 隐身绕到左下方地平线背面 */
+    transform: perspective(90px) translate3d(-16px, 9px, 0) rotate(-26deg) rotateY(-38deg) scale(0.38);
     opacity: 0;
     filter: drop-shadow(0 0 0 transparent);
   }
-  58% {
-    transform: translate(-2.5px, 2.5px) scale(1.06);
-    opacity: 1;
+  64% {
+    /* 从左下地平线爬升出面，逐步放大 */
+    transform: perspective(90px) translate3d(-9.5px, 3px, 0) rotate(-18deg) rotateY(-18deg) scale(0.82);
+    opacity: 0.92;
     filter:
-      drop-shadow(-3px 3px 0 color-mix(in oklab, currentColor 52%, transparent))
-      drop-shadow(-7px 7px 2.5px color-mix(in oklab, #38bdf8 32%, transparent));
+      drop-shadow(-3px 2px 0 color-mix(in oklab, currentColor 48%, transparent))
+      drop-shadow(-7px 4px 2.5px color-mix(in oklab, #38bdf8 28%, transparent));
   }
-  80% {
-    transform: translate(1px, -1px) scale(1.04);
+  82% {
+    /* 弧顶收平接近停靠点，轻微越过再回落 */
+    transform: perspective(90px) translate3d(-1.5px, -2px, 0) rotate(-4deg) rotateY(-4deg) scale(1.1);
     opacity: 1;
-    filter: drop-shadow(-1.5px 1.5px 1px color-mix(in oklab, currentColor 28%, transparent));
+    filter: drop-shadow(-2px 1.2px 1px color-mix(in oklab, currentColor 28%, transparent));
   }
   100% {
-    transform: translate(0, 0) scale(1);
+    transform: perspective(90px) translate3d(0, 0, 0) rotate(0deg) rotateY(0deg) scale(1);
     opacity: 1;
     filter: drop-shadow(0 0 0 transparent);
   }
@@ -2062,9 +2072,9 @@
     animation: oms-ui-dot-wave 0.85s cubic-bezier(0.22, 1, 0.36, 1) 220ms both;
   }
 
-  /* 发送（纸飞机右上飞出、左下飞回） / 外链 / 播放 / 退出 */
+  /* 发送（纸飞机沿隐形球面弧线翻出右上地平线、从左下爬升飞回） / 外链 / 播放 / 退出 */
   :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-send {
-    animation: oms-ui-plane-fly 1.25s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+    animation: oms-ui-plane-fly 1.5s cubic-bezier(0.25, 0.8, 0.35, 1) 0ms both;
   }
   :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-external-link {
     animation: oms-ui-launch-ne 0.86s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
