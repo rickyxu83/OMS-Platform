@@ -92,6 +92,7 @@ export default function ErpAlignDrawer({ open, onClose }: { open: boolean; onClo
                     <div className="text-muted-foreground">ERP 侧</div>
                     <div className="font-medium">{item.erpName}</div>
                     <div className="font-mono text-[11px] text-muted-foreground">{item.erpCustomerNo}</div>
+                    <div className="mt-0.5 break-all text-[11px] text-muted-foreground" title={item.erpAddress || ""}>{item.erpAddress || "（ERP 无地址）"}</div>
                   </div>
                   <div>
                     <div className="text-muted-foreground">OMS 候选</div>

@@ -42,46 +42,46 @@ async function health(_req, res) {
   res.json({ enabled, intervalMinutes: intervalMinutes(), tables })
 }
 
-/** 镜像客户检索（全量 ~890 家；只读） */
+/** 镜像客户检索（全量 ~876 家；只读；分页每页 50） */
 async function searchCustomers(req, res) {
   await ensureErpIntegrationSchema()
   const keyword = String(req.query.keyword || '').trim()
+  const page = Math.max(1, Number(req.query.page) || 1)
+  const pageSize = 50
   const like = `%${keyword}%`
-  const rows = keyword
-    ? await query(
-        `SELECT cus_no AS cusNo, cus_name AS cusName, raw_json AS rawJson, last_synced_at AS lastSyncedAt
-         FROM erp_raw_customers WHERE cus_name LIKE :like OR cus_no LIKE :like ORDER BY cus_no LIMIT 50`,
-        { like },
-      )
-    : await query(
-        `SELECT cus_no AS cusNo, cus_name AS cusName, raw_json AS rawJson, last_synced_at AS lastSyncedAt
-         FROM erp_raw_customers ORDER BY cus_no LIMIT 50`,
-      )
+  const where = keyword ? 'WHERE cus_name LIKE :like OR cus_no LIKE :like' : ''
+  const [{ total }] = await query(`SELECT COUNT(*) AS total FROM erp_raw_customers ${where}`, { like })
+  const rows = await query(
+    `SELECT cus_no AS cusNo, cus_name AS cusName, raw_json AS rawJson, last_synced_at AS lastSyncedAt
+     FROM erp_raw_customers ${where} ORDER BY cus_no LIMIT :limit OFFSET :offset`,
+    { like, limit: pageSize, offset: (page - 1) * pageSize },
+  )
   res.json({
     items: rows.map((r) => ({ ...r, raw: safeParse(r.rawJson), rawJson: undefined })),
     dataAsOf: rows[0]?.lastSyncedAt || null,
+    total: Number(total), page, pageSize,
   })
 }
 
-/** 库存/采购/出货通用只读检索（raw_json 模糊 + LIMIT 50；行数大时 M2 再加索引列） */
+/** 库存/采购/出货通用只读检索（raw_json 模糊 + 分页每页 50；行数大时 M2 再加索引列） */
 async function searchRaw(req, res, table) {
   await ensureErpIntegrationSchema()
   if (!RAW_TABLES.has(table)) throw badRequest('不支持的镜像表')
   const keyword = String(req.query.keyword || '').trim()
+  const page = Math.max(1, Number(req.query.page) || 1)
+  const pageSize = 50
   const like = `%${keyword}%`
-  const rows = keyword
-    ? await query(
-        `SELECT id, business_key AS businessKey, raw_json AS rawJson, last_synced_at AS lastSyncedAt
-         FROM ${table} WHERE raw_json LIKE :like ORDER BY id DESC LIMIT 50`,
-        { like },
-      )
-    : await query(
-        `SELECT id, business_key AS businessKey, raw_json AS rawJson, last_synced_at AS lastSyncedAt
-         FROM ${table} ORDER BY id DESC LIMIT 50`,
-      )
+  const where = keyword ? 'WHERE raw_json LIKE :like' : ''
+  const [{ total }] = await query(`SELECT COUNT(*) AS total FROM ${table} ${where}`, { like })
+  const rows = await query(
+    `SELECT id, business_key AS businessKey, raw_json AS rawJson, last_synced_at AS lastSyncedAt
+     FROM ${table} ${where} ORDER BY id DESC LIMIT :limit OFFSET :offset`,
+    { like, limit: pageSize, offset: (page - 1) * pageSize },
+  )
   res.json({
     items: rows.map((r) => ({ ...r, raw: safeParse(r.rawJson), rawJson: undefined })),
     dataAsOf: rows[0]?.lastSyncedAt || null,
+    total: Number(total), page, pageSize,
   })
 }
 
@@ -122,12 +122,21 @@ async function listAlign(req, res) {
   const rows = await query(
     `SELECT a.id, a.erp_customer_no AS erpCustomerNo, a.erp_name AS erpName, a.oms_customer_id AS omsCustomerId,
             a.match_type AS matchType, a.score, a.status, a.created_at AS createdAt,
-            c.name AS omsName, c.address AS omsAddress, c.contact_phone AS omsPhone
+            c.name AS omsName, c.address AS omsAddress, c.contact_phone AS omsPhone,
+            r.raw_json AS erpRawJson
      FROM erp_customer_align a LEFT JOIN customers c ON c.id = a.oms_customer_id
+     LEFT JOIN erp_raw_customers r ON r.cus_no = a.erp_customer_no
      WHERE a.status = :status ORDER BY a.id LIMIT 200`,
     { status },
   )
-  res.json({ items: rows })
+  // ERP 侧补地址（徐 2026-12-21：没地址无法判断是否同一家）
+  res.json({
+    items: rows.map((r) => ({
+      ...r,
+      erpAddress: safeParse(r.erpRawJson)?.CUS_ADD1 || null,
+      erpRawJson: undefined,
+    })),
+  })
 }
 
 /** 首次对齐分析：仅针对 OMS 现有未绑定客户；L1 精确自动绑定，L2 模糊进人工清单，重名挂起不中断 */

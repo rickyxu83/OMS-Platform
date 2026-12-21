@@ -95,6 +95,9 @@ export default function ErpExplorer() {
   const [tab, setTab] = useState<TabKey>("customers");
   const [keyword, setKeyword] = useState("");
   const [items, setItems] = useState<any[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [pageSize, setPageSize] = useState(50);
   const [health, setHealth] = useState<HealthTable[]>([]);
   const [enabled, setEnabled] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -111,11 +114,17 @@ export default function ErpExplorer() {
     }
   }, []);
 
-  const loadItems = useCallback(async (target: TabKey, kw: string) => {
+  const loadItems = useCallback(async (target: TabKey, kw: string, pageNo = 1) => {
     setLoading(true);
     try {
-      const res: any = await api.get(`/erp/${target}${kw ? `?keyword=${encodeURIComponent(kw)}` : ""}`);
+      const params = new URLSearchParams();
+      if (kw) params.set("keyword", kw);
+      params.set("page", String(pageNo));
+      const res: any = await api.get(`/erp/${target}?${params.toString()}`);
       setItems(Array.isArray(res?.items) ? res.items : []);
+      setTotal(Number(res?.total || 0));
+      setPage(Number(res?.page || pageNo));
+      setPageSize(Number(res?.pageSize || 50));
     } catch (err: any) {
       toast.error(err?.message || "查询失败");
       setItems([]);
@@ -125,7 +134,7 @@ export default function ErpExplorer() {
   }, []);
 
   useEffect(() => { void loadHealth(); }, [loadHealth]);
-  useEffect(() => { void loadItems(tab, ""); }, [tab, loadItems]);
+  useEffect(() => { void loadItems(tab, "", 1); }, [tab, loadItems]);
 
   const handleImport = async (cusNo: string) => {
     setImportingNo(cusNo);
@@ -155,7 +164,7 @@ export default function ErpExplorer() {
               <Sparkles className="h-3.5 w-3.5" />客户对齐管理
             </Button>
           ) : null}
-          <Button variant="outline" size="sm" className="gap-1" onClick={() => { void loadHealth(); void loadItems(tab, keyword); }}>
+          <Button variant="outline" size="sm" className="gap-1" onClick={() => { void loadHealth(); void loadItems(tab, keyword, page); }}>
             <RefreshCw className="h-3.5 w-3.5" />刷新
           </Button>
         </div>
@@ -197,7 +206,7 @@ export default function ErpExplorer() {
 
       <form
         className="flex gap-2"
-        onSubmit={(e) => { e.preventDefault(); void loadItems(tab, keyword); }}
+        onSubmit={(e) => { e.preventDefault(); void loadItems(tab, keyword, 1); }}
       >
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -250,6 +259,15 @@ export default function ErpExplorer() {
       ) : (
         <RawTable items={items} />
       )}
+
+      {/* 分页条：每页 50 条，显示总数 */}
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <span>共 {total} 条 · 第 {page} / {Math.max(1, Math.ceil(total / pageSize))} 页</span>
+        <div className="flex gap-1.5">
+          <Button variant="outline" size="sm" className="h-7 text-xs" disabled={page <= 1 || loading} onClick={() => void loadItems(tab, keyword, page - 1)}>上一页</Button>
+          <Button variant="outline" size="sm" className="h-7 text-xs" disabled={page * pageSize >= total || loading} onClick={() => void loadItems(tab, keyword, page + 1)}>下一页</Button>
+        </div>
+      </div>
 
       <ErpAlignDrawer open={alignOpen} onClose={() => setAlignOpen(false)} />
     </div>
