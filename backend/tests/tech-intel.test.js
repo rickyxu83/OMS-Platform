@@ -418,7 +418,7 @@ const dsuMatch = matchIntelAgainstInventory({
 assert.strictEqual(dsuMatch.matched, true)
 assert.strictEqual(dsuMatch.category, 'software', 'DSU 应归类为软件而非硬件')
 assert.strictEqual(dsuMatch.affectedCustomers.length, 0, 'DSU 不应误标 Dell PowerStore/Unity 硬件阵列受影响')
-assert.strictEqual(dsuMatch.relatedVendorCustomers.length, 2, '同厂商 Dell 硬件客户应仅进弱参考区')
+assert.strictEqual(dsuMatch.relatedVendorCustomers.length, 0, '软件类通告不再填充同厂商硬件客户弱参考')
 
 const multiPsirtHtml = `
 <table>
@@ -440,5 +440,35 @@ assert.strictEqual(multiParsed.length, 2)
 assert.strictEqual(multiParsed[0].advisoryId, 'NTAP-20261218-0001')
 assert.strictEqual(multiParsed[1].advisoryId, 'huawei-sa-NRIUViSHP-64986709')
 assert.strictEqual(multiParsed[1].publishedDate, '2026-12-19')
+
+// 10. DSA-2026-563 回归测试：Red Hat OpenShift on Dell Private Cloud
+const ocpInventory = {
+  subscriptions: [
+    { keyword: 'dell', displayName: 'Dell / Dell EMC', category: 'hardware', nvdQuery: 'Dell', aliases: ['dell'], enabled: true, source: 'device' },
+    { keyword: 'red hat', displayName: 'Red Hat / RHEL', category: 'os', nvdQuery: 'Red Hat Enterprise Linux', aliases: ['red hat', 'rhel'], enabled: true, source: 'builtin' },
+    { keyword: 'openshift', displayName: 'Red Hat OpenShift', category: 'software', nvdQuery: 'Red Hat OpenShift', aliases: ['openshift'], enabled: true, source: 'builtin' },
+  ],
+  catalogModels: [],
+  customerDevices: [
+    { customerId: 70, customerName: '启佳通讯', model: 'Dell PowerStore 500T', vendorKeys: ['dell'], familyTokens: extractDeviceFamilyTokens('Dell PowerStore 500T') },
+    { customerId: 71, customerName: '常熟精元', model: 'Dell EMC Unity XT 380', vendorKeys: ['dell'], familyTokens: extractDeviceFamilyTokens('Dell EMC Unity XT 380') },
+  ],
+  orderKeywordCustomers: new Map([
+    ['red hat', [{ customerId: 1, customerName: '京隆科技' }, { customerId: 70, customerName: '启佳通讯' }]],
+  ]),
+}
+const ocpMatch = matchIntelAgainstInventory({
+  source: 'dell_dsa',
+  vendorHint: 'Dell',
+  productHint: 'Red Hat OpenShift on Dell Private Cloud',
+  title: 'DSA-2026-563: Security Update for Red Hat OpenShift on Dell Private Cloud for Multiple Third-Party Component Vulnerabilities',
+  affectedModels: ['Red Hat OpenShift on Dell Private Cloud', 'Dell Security Advisory'],
+}, ocpInventory)
+assert.strictEqual(ocpMatch.matched, true)
+assert.strictEqual(ocpMatch.vendor, 'Red Hat OpenShift', '软件类通告应以软件厂商/产品为主，Dell 不得抢占 primary')
+assert.strictEqual(ocpMatch.vendorKey, 'openshift')
+assert.strictEqual(ocpMatch.category, 'software')
+assert.strictEqual(ocpMatch.affectedCustomers.length, 0, 'RHEL 客户不得被 OpenShift 通告归入可能受影响')
+assert.strictEqual(ocpMatch.relatedVendorCustomers.length, 0, 'OpenShift 通告底部不得再列出 Dell EMC 存储客户弱参考')
 
 console.log('tech-intel.test.js PASSED (all precision, software, storage & PSIRT relay suites)')
