@@ -1,5 +1,5 @@
 // 工程师产品与漏洞情报抓取、库存匹配与动态订阅扩充服务
-// 数据源：CISA KEV 在野利用库 + NIST NVD CVE 2.0 API（含产品线定向查询） + Broadcom VMware 官方安全通告 API + Cisco PSIRT RSS + Red Hat Security API + Ubuntu USN RSS + Debian DSA RSS
+// 数据源：CISA KEV 在野利用库 + NIST NVD CVE 2.0 API（含产品线定向查询） + Broadcom VMware 官方安全通告 API + Cisco PSIRT RSS + Red Hat Security API + Ubuntu USN RSS + Debian DSA RSS + Dell DSA 安全通告（PSIRT 索引中继）
 
 const crypto = require('crypto')
 const { query } = require('../config/db')
@@ -14,6 +14,10 @@ const {
   extractOrderKeywords,
   parseRssXml,
   parseNvdCve,
+  parsePsirtIndexHtml,
+  parseDellDsaIndexHtml,
+  extractDellDsaProduct,
+  isDellDsaNoise,
   matchIntelAgainstInventory,
   buildDynamicNvdQueries,
 } = require('./tech-intel-catalog')
@@ -181,7 +185,7 @@ function toMysqlDatetime(value) {
 async function getIntelSettings() {
   try {
     const rows = await query(
-      "SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('intel.enabled', 'intel.nvdApiKey')",
+      "SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('intel.enabled', 'intel.nvdApiKey', 'intel.dellDsaIndexUrl')",
     )
     const map = {}
     for (const r of rows) map[r.setting_key] = r.setting_value
@@ -683,42 +687,38 @@ async function fetchBroadcomVmwareAdvisories() {
 // Source 5: Red Hat Security Data CVE JSON API
 async function fetchRedhatApiItems() {
   const results = []
-  try {
-    const { status, text } = await fetchText(
-      'https://access.redhat.com/hydra/rest/securitydata/cve.json?per_page=25',
-      { timeoutMs: 10000 },
-    )
-    if (status !== 200) return results
-    const list = JSON.parse(text)
-    if (!Array.isArray(list)) return results
-    for (const item of list) {
-      if (!item.CVE) continue
-      const score = item.cvss3_score != null ? Number(item.cvss3_score) : null
-      const sev = cvssToSeverity(score, item.severity)
-      // Red Hat 流较密，只保留高危/严重条目避免刷屏
-      if (sev !== 'critical' && sev !== 'high') continue
-      const pkgs = Array.isArray(item.affected_packages) ? item.affected_packages.slice(0, 6) : []
-      results.push({
-        dedupKey: item.CVE,
-        cveId: item.CVE,
-        intelType: 'vulnerability',
-        vendorHint: 'Red Hat',
-        productHint: 'Red Hat Enterprise Linux',
-        title: `${item.CVE} · ${item.bugzilla_description || 'Red Hat Enterprise Linux 安全漏洞'}`,
-        summary: item.bugzilla_description || '',
-        cvssScore: score,
-        severity: sev,
-        isKev: false,
-        affectedModels: pkgs.length ? pkgs : ['Red Hat Enterprise Linux'],
-        fixedVersions: Array.isArray(item.advisories) && item.advisories.length ? `参见 RHSA 通告：${item.advisories.slice(0, 4).join('、')}` : '请通过 yum/dnf 升级至官方修复包',
-        vendorUrl: `https://access.redhat.com/security/cve/${item.CVE}`,
-        source: 'redhat_api',
-        sourceName: 'Red Hat 安全通告',
-        publishedAt: item.public_date ? new Date(item.public_date) : null,
-      })
-    }
-  } catch (err) {
-    console.warn('[tech-intel] Red Hat API fetch failed:', err.message)
+  const { status, text } = await fetchText(
+    'https://access.redhat.com/hydra/rest/securitydata/cve.json?per_page=25',
+    { timeoutMs: 15000 },
+  )
+  if (status !== 200) throw new Error(`Red Hat API HTTP ${status}`)
+  const list = JSON.parse(text)
+  if (!Array.isArray(list)) throw new Error('Red Hat API 返回格式异常')
+  for (const item of list) {
+    if (!item.CVE) continue
+    const score = item.cvss3_score != null ? Number(item.cvss3_score) : null
+    const sev = cvssToSeverity(score, item.severity)
+    // Red Hat 流较密，只保留高危/严重条目避免刷屏
+    if (sev !== 'critical' && sev !== 'high') continue
+    const pkgs = Array.isArray(item.affected_packages) ? item.affected_packages.slice(0, 6) : []
+    results.push({
+      dedupKey: item.CVE,
+      cveId: item.CVE,
+      intelType: 'vulnerability',
+      vendorHint: 'Red Hat',
+      productHint: 'Red Hat Enterprise Linux',
+      title: `${item.CVE} · ${item.bugzilla_description || 'Red Hat Enterprise Linux 安全漏洞'}`,
+      summary: item.bugzilla_description || '',
+      cvssScore: score,
+      severity: sev,
+      isKev: false,
+      affectedModels: pkgs.length ? pkgs : ['Red Hat Enterprise Linux'],
+      fixedVersions: Array.isArray(item.advisories) && item.advisories.length ? `参见 RHSA 通告：${item.advisories.slice(0, 4).join('、')}` : '请通过 yum/dnf 升级至官方修复包',
+      vendorUrl: `https://access.redhat.com/security/cve/${item.CVE}`,
+      source: 'redhat_api',
+      sourceName: 'Red Hat 安全通告',
+      publishedAt: item.public_date ? new Date(item.public_date) : null,
+    })
   }
   return results
 }
@@ -796,6 +796,154 @@ async function fetchDebianRssItems() {
     }
   } catch (err) {
     console.warn('[tech-intel] Debian RSS fetch failed:', err.message)
+  }
+  return results
+}
+
+// Source 8+: 厂商 PSIRT 官方通告索引中继（notcve.org）
+// 为什么不直连各官网：2026-12-19/21 实测 Dell/NetApp/HPE/Huawei/IBM 官网普遍存在 Akamai 403、SPA 壳或停更 RSS；
+// 经统一表格结构的 PSIRT 索引页中继解析通告编号/标题/发布日期/CVE，上游按串行节流避免触发并发限流。
+// 失效不静默：HTTP 非 200、超时或页面结构变更解析为 0 条时抛错，由 fetchWithHealth 记入源健康监控（连续 3 次红灯）。
+const DELL_DSA_INDEX_URL = 'https://notcve.org/advisories/dell_psirt/'
+const DELL_ADVISORY_LIST_URL = 'https://www.dell.com/support/security/en-us/security-advisories'
+
+function buildAdvisoryRelayUrl(indexUrl, advisoryId) {
+  const base = String(indexUrl || DELL_DSA_INDEX_URL).replace(/\/?$/, '/').replace(/advisories\/[^/]*\/?$/, '')
+  return `${base}advisory/${encodeURIComponent(advisoryId)}/`
+}
+
+async function fetchDellDsaItems(indexUrl = DELL_DSA_INDEX_URL) {
+  const { status, text } = await fetchText(indexUrl, {
+    headers: { Accept: 'text/html,application/xhtml+xml,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.9' },
+    timeoutMs: 18000,
+  })
+  if (status !== 200) throw new Error(`Dell DSA 索引 HTTP ${status}`)
+  const rows = parseDellDsaIndexHtml(text, { limit: 60 })
+  if (!rows.length) throw new Error('Dell DSA 索引页结构变更，解析到 0 条通告')
+  const results = []
+  for (const row of rows) {
+    if (isDellDsaNoise(row.title)) continue
+    const product = extractDellDsaProduct(row.title)
+    results.push({
+      dedupKey: row.dsaId,
+      cveId: row.cves[0] || null,
+      intelType: 'advisory',
+      vendorHint: 'Dell',
+      productHint: product,
+      title: `${row.dsaId}: ${row.title}`,
+      summary: `Dell 官方安全通告 ${row.dsaId}（${row.publishedDate || '发布日期未知'} 发布）${row.cves.length ? `，涉及 CVE：${row.cves.slice(0, 3).join('、')}${row.cves.length > 3 ? ` 等 ${row.cves.length} 个` : ''}` : ''}。严重度与修复版本以 Dell 官方通告为准。`,
+      cvssScore: null,
+      // Dell DSA 绝大多数为 High/Critical；CVE 未进 NVD 前无精确分数，先按高危展示，NVD 收录后由定向查询条目补齐 CVSS
+      severity: 'high',
+      isKev: false,
+      affectedModels: [product, 'Dell Security Advisory'].filter(Boolean),
+      fixedVersions: '请参见 Dell 官方安全通告中的 Remediation / Fix 版本',
+      vendorUrl: buildAdvisoryRelayUrl(indexUrl, row.dsaId) || DELL_ADVISORY_LIST_URL,
+      source: 'dell_dsa',
+      sourceName: 'Dell DSA 安全通告',
+      publishedAt: row.publishedDate ? new Date(`${row.publishedDate}T00:00:00Z`) : null,
+    })
+  }
+  return results
+}
+
+const PSIRT_RELAY_SOURCES = [
+  {
+    sourceKey: 'netapp_psirt',
+    sourceName: 'NetApp 官方安全通告（PSIRT 索引）',
+    label: 'NetApp 安全通告',
+    vendorHint: 'NetApp',
+    indexUrl: 'https://notcve.org/advisories/netapp_psirt/',
+    limit: 25,
+    fixHint: '请参见 NetApp Security Advisory 中的修复版本与缓解措施',
+  },
+  {
+    sourceKey: 'hpe_psirt',
+    sourceName: 'HPE 官方安全通告（PSIRT 索引）',
+    label: 'HPE 安全通告',
+    vendorHint: 'HPE',
+    indexUrl: 'https://notcve.org/advisories/hpe_psirt/',
+    limit: 25,
+    noiseRe: /\b(?:printer|laserjet|officejet|deskjet|laptop|elitebook|probook|icewall|chromebook)\b/i,
+    fixHint: '请参见 HPE Security Bulletin 中的 Affected Products 与修复固件/软件版本',
+  },
+  {
+    sourceKey: 'huawei_vdms',
+    sourceName: '华为官方安全通告（PSIRT 索引）',
+    label: '华为安全通告',
+    vendorHint: 'Huawei',
+    indexUrl: 'https://notcve.org/advisories/huawei_vdms/',
+    limit: 25,
+    noiseRe: /\b(?:harmonyos|emui|magicui|smartphone|phone|matepad|watch|earbuds|honor)\b/i,
+    fixHint: '请参见华为 PSIRT 安全通告中的受影响版本与补丁包',
+  },
+  {
+    sourceKey: 'ibm_psirt',
+    sourceName: 'IBM 官方安全通告（PSIRT 索引）',
+    label: 'IBM 安全通告',
+    vendorHint: 'IBM',
+    indexUrl: 'https://notcve.org/advisories/ibm_psirt/',
+    limit: 25,
+    fixHint: '请参见 IBM Security Bulletin 中的 Remediation / Fixes',
+  },
+  {
+    sourceKey: 'f5_psirt',
+    sourceName: 'F5 官方安全通告（PSIRT 索引）',
+    label: 'F5 安全通告',
+    vendorHint: 'F5',
+    indexUrl: 'https://notcve.org/advisories/f5_psirt/',
+    limit: 20,
+    fixHint: '请参见 MyF5 安全通告中的 Fixes Introduced In 版本',
+  },
+  {
+    sourceKey: 'checkpoint_sk',
+    sourceName: 'Check Point 官方安全通告（SK 索引）',
+    label: 'Check Point 安全通告',
+    vendorHint: 'Check Point',
+    indexUrl: 'https://notcve.org/advisories/checkpoint_sk/',
+    limit: 20,
+    fixHint: '请参见 Check Point SK 通告中的 Solution / Hotfix',
+  },
+  {
+    sourceKey: 'palo_alto_psirt',
+    sourceName: 'Palo Alto 官方安全通告（PAN-SA 索引）',
+    label: 'Palo Alto 安全通告',
+    vendorHint: 'Palo Alto',
+    indexUrl: 'https://notcve.org/advisories/palo_alto_psirt_pan_sa/',
+    limit: 15,
+    fixHint: '请参见 Palo Alto Security Advisory 中的 Fixed Versions',
+  },
+]
+
+async function fetchPsirtRelayItems(cfg) {
+  const { status, text } = await fetchText(cfg.indexUrl, {
+    headers: { Accept: 'text/html,application/xhtml+xml,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.9' },
+    timeoutMs: 18000,
+  })
+  if (status !== 200) throw new Error(`${cfg.vendorHint} PSIRT 索引 HTTP ${status}`)
+  const rows = parsePsirtIndexHtml(text, { limit: cfg.limit || 25 })
+  if (!rows.length) throw new Error(`${cfg.vendorHint} PSIRT 索引页结构变更，解析到 0 条通告`)
+  const results = []
+  for (const row of rows) {
+    if (cfg.noiseRe && cfg.noiseRe.test(row.title)) continue
+    results.push({
+      dedupKey: `${cfg.sourceKey}:${row.advisoryId}`,
+      cveId: row.cves[0] || null,
+      intelType: 'advisory',
+      vendorHint: cfg.vendorHint,
+      productHint: row.title,
+      title: `${row.advisoryId}: ${row.title}`,
+      summary: `${cfg.label} ${row.advisoryId}（${row.publishedDate || '发布日期未知'} 发布）${row.cves.length ? `，涉及 CVE：${row.cves.slice(0, 3).join('、')}${row.cves.length > 3 ? ` 等 ${row.cves.length} 个` : ''}` : ''}。`,
+      cvssScore: null,
+      severity: /critical|rce|remote\s+code\s+execution|authentication\s+bypass|command\s+injection/i.test(row.title) ? 'high' : 'medium',
+      isKev: false,
+      affectedModels: [row.title.slice(0, 120)],
+      fixedVersions: cfg.fixHint,
+      vendorUrl: buildAdvisoryRelayUrl(cfg.indexUrl, row.advisoryId),
+      source: cfg.sourceKey,
+      sourceName: cfg.label,
+      publishedAt: row.publishedDate ? new Date(`${row.publishedDate}T00:00:00Z`) : null,
+    })
   }
   return results
 }
@@ -880,6 +1028,18 @@ async function refreshTechIntel() {
       fetchWithHealth('ubuntu_rss', 'Ubuntu Security Notices RSS', fetchUbuntuRssItems),
       fetchWithHealth('debian_rss', 'Debian Security Advisories RSS', fetchDebianRssItems),
     ])
+    // 2b) 各厂商 PSIRT 索引中继串行轻节流抓取（避免并发打满上游触发连接中断），每源独立记入源健康灯
+    const dellItems = await fetchWithHealth(
+      'dell_dsa',
+      'Dell DSA 安全通告（Dell PSIRT 索引）',
+      () => fetchDellDsaItems(String(settings['intel.dellDsaIndexUrl'] || '').trim() || DELL_DSA_INDEX_URL),
+    )
+    const psirtRelayItems = []
+    for (const cfg of PSIRT_RELAY_SOURCES) {
+      await sleep(450)
+      const batch = await fetchWithHealth(cfg.sourceKey, cfg.sourceName, () => fetchPsirtRelayItems(cfg))
+      psirtRelayItems.push(...batch)
+    }
     // 落库源健康记录（连续失败或长期零新增在情报区显式告警，绝不静默失效）
     for (const run of sourceRuns) {
       await query(
@@ -934,6 +1094,8 @@ async function refreshTechIntel() {
       ...redhatItems,
       ...ubuntuItems,
       ...debianItems,
+      ...dellItems,
+      ...psirtRelayItems,
     ]
     const merged = mergeCandidateItems(allRaw)
 
