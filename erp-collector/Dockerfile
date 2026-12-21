@@ -10,4 +10,4 @@ FROM eclipse-temurin:17-jre
 WORKDIR /app
 COPY --from=build /src/target/erp-collector-0.1.0.jar /app/erp-collector.jar
 # 默认关闭：ERP_SYNC_ENABLED=true 才工作；凭据全部走环境变量
-CMD ["java", "-jar", "/app/erp-collector.jar"]
+CMD ["java", "-Duser.timezone=GMT+08:00", "-jar", "/app/erp-collector.jar"]

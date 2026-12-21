@@ -76,6 +76,11 @@ public final class ErpCollector {
         List<TableConf> tables = parseTables(tablesJson);
         System.out.printf("[erp-collector] 启动：%d 张表，间隔 %d 分钟%n", tables.size(), interval);
 
+        // 启动即 ensure 全部镜像表与 runs 表（与 Oracle 是否可用无关，失败也能记运行日志）
+        try (Connection mysql = openMysql(mysqlUrl)) {
+            for (TableConf t : tables) ensureTargetTable(mysql, t);
+        }
+
         // 主循环：每轮全量拉取 + row_hash 变更检测；单表失败隔离不影响其他表；--once 跑一轮退出（联调验证）
         while (true) {
             long roundStart = System.currentTimeMillis();
