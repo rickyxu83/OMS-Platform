@@ -954,8 +954,6 @@ async function submit(req, res) {
     // spec 019：有合同的 MR 提交后，邮件通知与签核待办合并为一封（附件带未盖章合约），
     // 不再单独发 contract_seal 邮件；盖章件已有的（撤回重提）不重复通知
   })
-  // 徐 2026-12-21：OMS 手动作废生效后同步 ERP 作废（仅 OMS 生成的单；失败不阻断，记日志可重试）
-  await voidCtlInErpIfNeeded(Number(req.params.id), req.user).catch((err) => console.error('[erp] CTL 作废同步异常', err))
   res.json(await loadDetail(req.params.id, req.user))
 }
 
@@ -1427,6 +1425,8 @@ async function voidOrder(req, res) {
       },
     )
   })
+  // OMS 手动作废生效后同步 ERP 作废（仅 OMS 生成的单；失败不阻断，记日志可重试）
+  await voidCtlInErpIfNeeded(Number(req.params.id), req.user).catch((err) => console.error('[erp] CTL 作废同步异常', err))
   res.json(await loadDetail(req.params.id, req.user))
 }
 
