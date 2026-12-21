@@ -14,7 +14,7 @@ const { ensureUserLoginColumns } = require('./schema')
 const engineerRoles = new Set(['engineer', 'engineering_supervisor'])
 const salespersonRoles = new Set(['sales', 'sales_supervisor'])
 const publicColumns = 'id, username, real_name, phone, email, login_alias, role, assistant_user_id, status, avatar_path, must_change_password, engineer_signature, last_login_at, created_at, updated_at'
-const privateColumns = `${publicColumns}, page_effect`
+const privateColumns = `${publicColumns}, page_effect, erp_empno`
 const allowedRoles = new Set(ALL_ROLES)
 const allowedStatuses = new Set(['active', 'disabled'])
 const uploadRoot = path.isAbsolute(env.uploadDir) ? env.uploadDir : path.resolve(env.rootDir, env.uploadDir)
@@ -167,6 +167,7 @@ function userPayload(row) {
     hasAvatar,
     lastLoginAt: row.last_login_at,
     pageEffect: row.page_effect || null,
+    erpEmpno: row.erp_empno || '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -403,7 +404,7 @@ async function me(req, res) {
 
 async function updateMe(req, res) {
   await ensureUserLoginColumns()
-  const { currentPassword = '', newPassword = '', engineerSignature = null, loginAlias, pageEffect } = req.body || {}
+  const { currentPassword = '', newPassword = '', engineerSignature = null, loginAlias, pageEffect, erpEmpno } = req.body || {}
   const rows = await query('SELECT id, password_hash, role, email, login_alias, must_change_password FROM users WHERE id = :id LIMIT 1', { id: req.user.id })
   const user = rows[0]
   if (!user) {
@@ -447,8 +448,7 @@ async function updateMe(req, res) {
     params.loginAlias = normalizedAlias || null
   }
 
-  if (pageEffect !== undefined) {
-    // 页面风格偏好白名单（与前端 lib/theme PAGE_EFFECT_OPTIONS 六套一致）
+  if (pageEffect !== undefined) {    // 页面风格偏好白名单（与前端 lib/theme PAGE_EFFECT_OPTIONS 六套一致）
     const allowedPageEffects = new Set(['baseline', 'frosted-glass', 'warm-pearl', 'nordic-slate', 'sage-tea', 'royal-obsidian'])
     const normalized = pageEffect === null ? null : String(pageEffect)
     if (normalized !== null && !allowedPageEffects.has(normalized)) {
@@ -456,6 +456,15 @@ async function updateMe(req, res) {
     }
     updates.push('page_effect = :pageEffect')
     params.pageEffect = normalized
+  }
+
+  if (erpEmpno !== undefined) {
+    const normalized = String(erpEmpno || '').trim().toUpperCase()
+    if (normalized && !/^[A-Z0-9]{1,6}$/.test(normalized)) {
+      throw badRequest('ERP 工号须为 1~6 位字母数字（如 D00281）')
+    }
+    updates.push('erp_empno = :erpEmpno')
+    params.erpEmpno = normalized || null
   }
 
   if (!updates.length) {

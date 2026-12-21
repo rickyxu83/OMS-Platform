@@ -103,6 +103,7 @@ export function MySettingsDialog({
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
   const [activeTab, setActiveTab] = useState<SettingsTab>("account");
   const [loginAlias, setLoginAlias] = useState("");
+  const [erpEmpno, setErpEmpno] = useState("");
   const [preferredWorkspace, setPreferredWorkspaceState] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -306,7 +307,10 @@ export function MySettingsDialog({
     setLoginAlias(String(user?.loginAlias || ""));
     setPreferredWorkspaceState(getPreferredWorkspace(user?.id) || user?.defaultWorkspace || workspaces[0]?.key || "");
     refreshUser().catch(() => {});
-    api.get("/users/me").then((data) => setEngineerSignature(String(data?.user?.engineerSignature || ""))).catch(() => {});
+    api.get("/users/me").then((data) => {
+      setEngineerSignature(String(data?.user?.engineerSignature || ""));
+      setErpEmpno(String(data?.user?.erpEmpno || ""));
+    }).catch(() => {});
   }, [open]);
 
   useEffect(() => {
@@ -512,7 +516,7 @@ export function MySettingsDialog({
 
     setSavingProfile(true);
     try {
-      await api.put("/users/me", { loginAlias: normalizedAlias || null });
+      await api.put("/users/me", { loginAlias: normalizedAlias || null, erpEmpno: erpEmpno.trim() || null });
       if (canSetAssistant) await api.put("/mr/assistant-setting", { assistantUserId });
       setPreferredWorkspace(user?.id, preferredWorkspace);
       await refreshUser();
@@ -945,6 +949,17 @@ export function MySettingsDialog({
                         onChange={(event) => setLoginAlias(event.target.value)}
                         placeholder="2-32 位字母/数字/._-"
                         className="h-10"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="settings-erp-empno" className="text-xs">ERP 工号</Label>
+                      <Input
+                        id="settings-erp-empno"
+                        value={erpEmpno}
+                        onChange={(event) => setErpEmpno(event.target.value.toUpperCase())}
+                        placeholder="如 D00281（生成 CTL 号用）"
+                        className="h-10"
+                        maxLength={6}
                       />
                     </div>
                     <div className="space-y-1">

@@ -71,7 +71,7 @@ async function ensureUserLoginColumns() {
      FROM information_schema.columns
      WHERE table_schema = DATABASE()
        AND table_name = 'users'
-       AND column_name IN ('email', 'login_alias', 'last_login_at', 'locked_until', 'assistant_user_id', 'page_effect')`,
+       AND column_name IN ('email', 'login_alias', 'last_login_at', 'locked_until', 'assistant_user_id', 'page_effect', 'erp_empno')`,
   )
   const columns = new Set(rows.map((row) => row.columnName))
 
@@ -95,6 +95,11 @@ async function ensureUserLoginColumns() {
   // 页面风格偏好（2026-12-18 徐需求：主题跟随账号跨设备同步，不再只存 localStorage）
   if (!columns.has('page_effect')) {
     await query('ALTER TABLE users ADD COLUMN page_effect VARCHAR(32) NULL')
+  }
+
+  // ERP 工号映射（2026-12-21 徐拍板 CTL 回写：业务员 SALES/打单人员 EMPNO 取此工号，FK 到 COM_SEC）
+  if (!columns.has('erp_empno')) {
+    await query('ALTER TABLE users ADD COLUMN erp_empno VARCHAR(6) NULL')
   }
 
   const indexRows = await query(

@@ -4,6 +4,7 @@ const crypto = require('crypto')
 const multer = require('multer')
 const XLSX = require('xlsx')
 const env = require('../../../config/env')
+const { generateCtlForMr, voidCtlInErpIfNeeded } = require('../../erp-integration/ctl-writeback')
 
 /** 报价识别解析器版本：识别逻辑/输出格式变更时 +1，旧缓存自动失效。 */
 const RECOGNITION_PARSER_VERSION = 3
@@ -900,6 +901,13 @@ async function recordSalesUsage(connection, order, items = []) {
 async function submit(req, res) {
   await ensureTables()
   const assistantIds = await assistantIdsFor(req.user)
+  // 徐 2026-12-21：control number 是 MR 审批前置——ctrl_no 留空则先回写 ERP 生成填回再进审批；
+  // 手动填已有号走老流程不回写；驳回重提 ctlno 不变（generateCtlForMr 幂等复用）。
+  // 回写独立于提交事务（外部 HTTP 不入 MySQL 事务），回写失败则中止提交。
+  const preRows = await query('SELECT ctrl_no AS ctrlNo FROM mr_orders WHERE id = :id LIMIT 1', { id: req.params.id })
+  if (preRows[0] && !String(preRows[0].ctrlNo || '').trim()) {
+    await generateCtlForMr(Number(req.params.id), req.user, req.body?.erpCtl || {})
+  }
   await transaction(async (connection) => {
     const locked = await loadLockedOrder(connection, req.params.id)
     if (!canEdit(locked, req.user, assistantIds)) throw forbidden('当前状态或身份不允许提交该 MR 申请')
@@ -946,6 +954,8 @@ async function submit(req, res) {
     // spec 019：有合同的 MR 提交后，邮件通知与签核待办合并为一封（附件带未盖章合约），
     // 不再单独发 contract_seal 邮件；盖章件已有的（撤回重提）不重复通知
   })
+  // 徐 2026-12-21：OMS 手动作废生效后同步 ERP 作废（仅 OMS 生成的单；失败不阻断，记日志可重试）
+  await voidCtlInErpIfNeeded(Number(req.params.id), req.user).catch((err) => console.error('[erp] CTL 作废同步异常', err))
   res.json(await loadDetail(req.params.id, req.user))
 }
 
@@ -1491,6 +1501,7 @@ async function decideVoid(req, res) {
       },
     )
   })
+  await voidCtlInErpIfNeeded(Number(req.params.id), req.user).catch((err) => console.error('[erp] CTL 作废同步异常', err))
   res.json(await loadDetail(req.params.id, req.user))
 }
 

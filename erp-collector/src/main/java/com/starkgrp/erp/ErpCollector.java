@@ -188,6 +188,7 @@ public final class ErpCollector {
         int port = Integer.parseInt(env("ERP_WRITER_PORT", "8080"));
         var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("0.0.0.0", port), 0);
         server.createContext("/writeback/ctl", ErpCollector::handleCtlWriteback);
+        server.createContext("/writeback/void", ErpCollector::handleCtlVoid);
         server.start();
         System.out.println("[erp-writer] CTL 回写服务监听 :" + port + "（仅内网）");
         Thread.currentThread().join();
@@ -207,8 +208,35 @@ public final class ErpCollector {
         }
     }
 
-    private static void respond(com.sun.net.httpserver.HttpExchange ex, int code, String json) throws java.io.IOException {
-        byte[] out = json.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    /** 作废：仅改 CTL_VALIDATE='2' 不删行（OMS 手动作废才调用；UPDATE 触发审计与金额联动触发器） */
+    private static void handleCtlVoid(com.sun.net.httpserver.HttpExchange ex) throws java.io.IOException {
+        try {
+            if (!"POST".equals(ex.getRequestMethod())) {
+                respond(ex, 405, "{\"error\":\"only POST\"}");
+                return;
+            }
+            Map<String, Object> body = JSON.readValue(ex.getRequestBody().readAllBytes(), Map.class);
+            String ctlno = Objects.toString(body.get("ctlno"), "").trim();
+            if (!ctlno.matches("[A-Z0-9]{6,12}")) {
+                respond(ex, 400, "{\"error\":\"ctlno 不合法\"}");
+                return;
+            }
+            try (Connection oracle = openOracle(requireEnv("ERP_JDBC_URL"), true);
+                 Statement st = oracle.createStatement()) {
+                oracle.setReadOnly(false);
+                int n = st.executeUpdate("UPDATE STARK.COM_CTL SET CTL_VALIDATE='2' WHERE CTLNO=" + sqlLiteral(ctlno));
+                if (n == 0) {
+                    respond(ex, 404, "{\"error\":\"CTLNO 不存在\"}");
+                    return;
+                }
+                respond(ex, 200, "{\"ok\":true,\"voided\":\"" + ctlno + "\"}");
+            }
+        } catch (Exception e) {
+            respond(ex, 500, JSON.writeValueAsString(Map.of("error", String.valueOf(e.getMessage()))));
+        }
+    }
+
+    private static void respond(com.sun.net.httpserver.HttpExchange ex, int code, String json) throws java.io.IOException {        byte[] out = json.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
         ex.sendResponseHeaders(code, out.length);
         ex.getResponseBody().write(out);
@@ -231,6 +259,7 @@ public final class ErpCollector {
         String prefix = currency + zone + yy;
 
         try (Connection oracle = openOracle(requireEnv("ERP_JDBC_URL"), true)) {
+            oracle.setReadOnly(false); // 写路径：覆盖读路径的 readOnly hint
             oracle.setAutoCommit(false);
             for (int attempt = 1; attempt <= 5; attempt++) {
                 String ctlno = nextCtlno(oracle, prefix);

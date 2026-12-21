@@ -32,7 +32,7 @@ export interface MrStatusCounts {
 export const getMr = (id: string | number) => api.get(`/mr/${pathId(id)}`) as Promise<MrOrder>
 export const createMr = (body: Partial<MrOrder> = {}) => api.post('/mr', body) as Promise<MrOrder>
 export const updateMr = (id: string | number, body: Partial<MrOrder>) => api.put(`/mr/${pathId(id)}`, body) as Promise<MrOrder>
-export const submitMr = (id: string | number) => api.post(`/mr/${pathId(id)}/submit`) as Promise<MrOrder>
+export const submitMr = (id: string | number, erpCtl?: Record<string, string>) => api.post(`/mr/${pathId(id)}/submit`, erpCtl ? { erpCtl } : {}) as Promise<MrOrder>
 export const approveMr = (id: string | number) => api.post(`/mr/${pathId(id)}/approve`) as Promise<MrOrder>
 export const rejectMr = (id: string | number, reason: string, target: 'sales' | 'assistant') => api.post(`/mr/${pathId(id)}/reject`, { reason, target }) as Promise<MrOrder>
 export const reassignMrSales = (id: string | number, salesOwnerId: string | number) => api.post(`/mr/${pathId(id)}/reassign-sales`, { salesOwnerId }) as Promise<MrOrder>

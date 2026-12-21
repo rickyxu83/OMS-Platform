@@ -409,6 +409,8 @@ export function MrFormPage() {
   const [autoFilled, setAutoFilled] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [erpCtlOpen, setErpCtlOpen] = useState(false)
+  const [erpCtl, setErpCtl] = useState({ currency: 'N', zone: '', projectDesc: '', des: '' })
   const [reminding, setReminding] = useState(false)
   const [lastRemindedAt, setLastRemindedAt] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -920,21 +922,41 @@ const [pdfPreview, setPdfPreview] = useState<{ file: QuotationFile; data: Uint8A
 
   const submit = async () => {
     if (!id || !calculated) return
+    // 徐 2026-12-21：ctrl_no 是审批前置——留空则先弹窗收集案别/部门/案名，回写 ERP 生成后再进审批
+    if (!String(calculated.ctrlNo || '').trim()) {
+      setErpCtl((prev) => ({ ...prev, projectDesc: prev.projectDesc || `${calculated.customerName || ''} MR#${id}` }))
+      setErpCtlOpen(true)
+      return
+    }
+    await doSubmit()
+  }
+
+  const doSubmit = async (erpCtlPayload?: Record<string, string>) => {
+    if (!id || !calculated) return
     setBusy(true)
     setError('')
     setErrors([])
     try {
       if (dirty) await updateMr(id, calculated)
-      const submitted = await submitMr(id)
+      const submitted = await submitMr(id, erpCtlPayload)
       setForm(submitted)
       setDirty(false)
-      toast.success('已提交签核流程')
+      toast.success(erpCtlPayload ? '已生成 ERP Control Number 并提交签核' : '已提交签核流程')
     } catch (err) {
       setError((err as Error).message || '提交失败')
       setErrors(validationDetails(err))
     } finally {
       setBusy(false)
     }
+  }
+
+  const confirmErpCtl = async () => {
+    if (!erpCtl.currency || !erpCtl.zone.trim()) {
+      setError('请填写案别与部门区码（ERP 部门别，如 FA）')
+      return
+    }
+    setErpCtlOpen(false)
+    await doSubmit({ currency: erpCtl.currency, zone: erpCtl.zone.trim(), projectDesc: erpCtl.projectDesc.trim(), des: erpCtl.des.trim() })
   }
 
 
@@ -1977,6 +1999,47 @@ const allowedPricingModes = constants.pricingModes.filter((mode) => activeCompan
           onLinkedItemsRemoved={handleLinkedItemsRemoved}
         />
       ) : null}
+
+      {/* 徐 2026-12-21：ctrl_no 空时提交先回写 ERP 生成 Control Number（审批前置），收集缺失字段 */}
+      <Dialog open={erpCtlOpen} onOpenChange={(open) => { if (!open && !busy) setErpCtlOpen(false) }}>
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle>生成 ERP Control Number</DialogTitle>
+            <DialogDescription>
+              Ctrl.NO 留空：提交时将先在 ERP 生成 Control Number 填回，再进入签核。手动填写已有编号则不走生成。请补齐以下字段：
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 text-sm">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">案别（必选）</label>
+              <select
+                className="h-9 w-full rounded-md border border-input bg-popover px-2 text-sm"
+                value={erpCtl.currency}
+                onChange={(e) => setErpCtl((p) => ({ ...p, currency: e.target.value }))}
+              >
+                {['N', 'J', 'F', 'A', 'B', 'M'].map((v) => <option key={v} value={v}>{v}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">部门区码（ERP 部门别，如 FA / BA / GA，必填）</label>
+              <Input value={erpCtl.zone} onChange={(e) => setErpCtl((p) => ({ ...p, zone: e.target.value.toUpperCase() }))} placeholder="FA" maxLength={4} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">案名</label>
+              <Input value={erpCtl.projectDesc} onChange={(e) => setErpCtl((p) => ({ ...p, projectDesc: e.target.value }))} placeholder="客户简称 + 项目" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">案名补充说明（可空）</label>
+              <Input value={erpCtl.des} onChange={(e) => setErpCtl((p) => ({ ...p, des: e.target.value }))} />
+            </div>
+            <p className="text-xs text-muted-foreground">客户 / 金额 / 客户 P/O / 收款条件 / 合约编号自动取 MR 当前内容；客户须已绑定 ERP 编号，业务员与打单人员取「我的设置」里的 ERP 工号。</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" disabled={busy} onClick={() => setErpCtlOpen(false)}>取消</Button>
+            <Button disabled={busy} onClick={() => void confirmErpCtl()}>{busy ? '生成中…' : '生成并提交签核'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={Boolean(pdfPreview)} onOpenChange={(open) => { if (!open) setPdfPreview(null) }}>
         <DialogContent className="flex max-h-[92vh] supports-[height:100dvh]:max-h-[92dvh] max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-0 sm:max-w-[980px]">
