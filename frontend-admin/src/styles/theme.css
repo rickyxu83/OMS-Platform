@@ -1675,6 +1675,509 @@
   border-color: rgba(167, 139, 250, 0.45);
 }
 
+/* ============================================================================
+ * 全站交互图标语义化悬停动效（按钮 / 表格操作图标 / 顶部栏）
+ * - 自动匹配 lucide-* 语义类名，无需逐个改业务 TSX
+ * - 幅度与响应速度对齐侧栏 v3：零延迟即刻触发、快速扫过显眼、仅 GPU 轻量动画
+ * - 跳过 .oms-nav-item（已有独立规则）、:disabled 及加载中 .animate-spin
+ * ============================================================================ */
+@keyframes oms-ui-spin-cw {
+  0% { transform: scale(1.12) rotate(0deg); }
+  100% { transform: scale(1.12) rotate(360deg); }
+}
+
+@keyframes oms-ui-spin-ccw {
+  0% { transform: scale(1.12) rotate(0deg); }
+  100% { transform: scale(1.12) rotate(-180deg); }
+}
+
+@keyframes oms-ui-plus-turn {
+  0% { transform: scale(1) rotate(0deg); }
+  35% { transform: scale(1.28) rotate(90deg); }
+  100% { transform: scale(1.16) rotate(90deg); }
+}
+
+@keyframes oms-ui-trash-shake {
+  0% { transform: rotate(0deg) translateY(0); }
+  18% { transform: rotate(-18deg) translateY(-1.8px) scale(1.14); }
+  40% { transform: rotate(15deg) translateY(-1px) scale(1.14); }
+  62% { transform: rotate(-11deg) translateY(-0.5px); }
+  82% { transform: rotate(7deg); }
+  100% { transform: rotate(0deg) translateY(0); }
+}
+
+@keyframes oms-ui-bounce-down {
+  0% { transform: translateY(0) scale(1); }
+  25% { transform: translateY(3.8px) scale(1.14); }
+  58% { transform: translateY(-1.4px) scale(1.06); }
+  100% { transform: translateY(0) scale(1.1); }
+}
+
+@keyframes oms-ui-bounce-up {
+  0% { transform: translateY(0) scale(1); }
+  25% { transform: translateY(-3.8px) scale(1.14); }
+  58% { transform: translateY(1.4px) scale(1.06); }
+  100% { transform: translateY(0) scale(1.1); }
+}
+
+@keyframes oms-ui-search-tilt {
+  0% { transform: scale(1) rotate(0deg); }
+  24% { transform: scale(1.28) rotate(-20deg); }
+  60% { transform: scale(1.18) rotate(10deg); }
+  100% { transform: scale(1.14) rotate(0deg); }
+}
+
+@keyframes oms-ui-eye-blink {
+  0% { transform: scale(1.12, 1); }
+  22% { transform: scale(1.2, 0.16); }
+  48% { transform: scale(1.22, 1.18); }
+  75% { transform: scale(1.14, 0.96); }
+  100% { transform: scale(1.12, 1); }
+}
+
+@keyframes oms-ui-dot-wave {
+  0%, 100% { transform: translateY(0) scale(1); }
+  30% { transform: translateY(-3.4px) scale(1.4); }
+  65% { transform: translateY(0.8px) scale(0.95); }
+}
+
+@keyframes oms-ui-launch-ne {
+  0% { transform: translate(0, 0) scale(1); }
+  25% { transform: translate(3.2px, -2.8px) scale(1.18); }
+  60% { transform: translate(-0.8px, 0.6px) scale(1.04); }
+  100% { transform: translate(0, 0) scale(1.1); }
+}
+
+@keyframes oms-ui-plane-fly {
+  0% {
+    transform: translate(0px, 0px) rotate(0deg) scale(1);
+    opacity: 1;
+  }
+  14% {
+    transform: translate(5px, -5.5px) rotate(-8deg) scale(1.24);
+    opacity: 1;
+  }
+  28% {
+    transform: translate(11.5px, -11px) rotate(12deg) scale(0.76);
+    opacity: 0.92;
+  }
+  42% {
+    transform: translate(18px, -15px) rotate(34deg) scale(0.28);
+    opacity: 0.45;
+  }
+  46% {
+    transform: translate(-18px, 14px) rotate(-26deg) scale(0.28);
+    opacity: 0;
+  }
+  54% {
+    transform: translate(-14px, 10.5px) rotate(-20deg) scale(0.38);
+    opacity: 0.65;
+  }
+  70% {
+    transform: translate(-8px, 5.2px) rotate(-12deg) scale(0.84);
+    opacity: 0.95;
+  }
+  86% {
+    transform: translate(-2.6px, 1.4px) rotate(-4deg) scale(1.16);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(0px, 0px) rotate(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes oms-ui-nudge-right {
+  0% { transform: translateX(0); }
+  25% { transform: translateX(3.5px) scale(1.12); }
+  60% { transform: translateX(-1px); }
+  100% { transform: translateX(0); }
+}
+
+@keyframes oms-ui-nudge-left {
+  0% { transform: translateX(0); }
+  25% { transform: translateX(-3.5px) scale(1.12); }
+  60% { transform: translateX(1px); }
+  100% { transform: translateX(0); }
+}
+
+@keyframes oms-ui-nudge-down {
+  0% { transform: translateY(0); }
+  25% { transform: translateY(2.8px) scale(1.12); }
+  60% { transform: translateY(-0.8px); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes oms-ui-bell-ring {
+  0% { transform: rotate(0deg); }
+  18% { transform: rotate(22deg) scale(1.16); }
+  38% { transform: rotate(-19deg) scale(1.16); }
+  58% { transform: rotate(14deg); }
+  78% { transform: rotate(-9deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes oms-ui-wrench-twist {
+  0% { transform: rotate(0deg); }
+  24% { transform: rotate(-28deg) scale(1.16); }
+  58% { transform: rotate(18deg) scale(1.14); }
+  100% { transform: rotate(0deg) scale(1.08); }
+}
+
+@keyframes oms-ui-pin-bounce {
+  0% { transform: translateY(0) scale(1); }
+  24% { transform: translateY(-4px) scale(1.18); }
+  56% { transform: translateY(0.8px) scale(1.04); }
+  100% { transform: translateY(0) scale(1.08); }
+}
+
+@keyframes oms-ui-clock-hand {
+  0% { transform: rotate(0deg); }
+  16% { transform: rotate(-22deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes oms-ui-check-draw {
+  0% { stroke-dashoffset: 24; opacity: 0.25; }
+  70% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes oms-ui-ring-sweep {
+  0% { stroke-dashoffset: 66; opacity: 0.45; }
+  65% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes oms-ui-hourglass-flip {
+  0% { transform: rotate(0deg); }
+  25% { transform: rotate(196deg); }
+  65% { transform: rotate(172deg); }
+  100% { transform: rotate(180deg); }
+}
+
+@keyframes oms-ui-copy-slide {
+  0% { transform: translate(0, 0); }
+  35% { transform: translate(2.6px, 2.2px); }
+  70% { transform: translate(-0.6px, -0.4px); }
+  100% { transform: translate(0, 0); }
+}
+
+@keyframes oms-ui-print-feed {
+  0% { transform: translateY(0); }
+  35% { transform: translateY(3.8px); }
+  68% { transform: translateY(-0.6px); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes oms-ui-save-latch {
+  0% { transform: translateX(0); }
+  32% { transform: translateX(2.4px); }
+  66% { transform: translateX(-0.5px); }
+  100% { transform: translateX(0); }
+}
+
+@keyframes oms-ui-slider-left {
+  0%, 100% { transform: translateX(0); }
+  38% { transform: translateX(-3.2px); }
+}
+
+@keyframes oms-ui-slider-right {
+  0%, 100% { transform: translateX(0); }
+  38% { transform: translateX(3.2px); }
+}
+
+@keyframes oms-ui-chart-draw {
+  0% { stroke-dashoffset: 40; opacity: 0.35; }
+  72% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes oms-ui-zap-flash {
+  0%, 100% { opacity: 1; filter: drop-shadow(0 0 0 transparent); }
+  20% { opacity: 0.25; }
+  36% { opacity: 1; filter: drop-shadow(0 0 6px currentColor); }
+  54% { opacity: 0.45; }
+  72% { opacity: 1; filter: drop-shadow(0 0 4px currentColor); }
+}
+
+@keyframes oms-ui-lang-swap-a {
+  0%, 100% { transform: translateX(0); }
+  40% { transform: translateX(2px); }
+}
+
+@keyframes oms-ui-lang-swap-b {
+  0%, 100% { transform: translateX(0); }
+  40% { transform: translateX(-2px); }
+}
+
+@keyframes oms-ui-day-lit {
+  0%, 100% { opacity: 1; }
+  30% { opacity: 0.15; }
+  62% { opacity: 1; }
+}
+
+@keyframes oms-ui-slash-draw {
+  0% { stroke-dashoffset: 12; opacity: 0.2; }
+  65% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes oms-ui-x-twist {
+  0% { transform: rotate(0deg); }
+  40% { transform: rotate(90deg); }
+  100% { transform: rotate(90deg); }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :is(button:not(.oms-nav-item):not(:disabled):not([aria-disabled="true"]), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)) svg.lucide:not(.animate-spin) {
+    transform-origin: center;
+    overflow: visible;
+    transition: filter 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+  }
+
+  :is(button:not(.oms-nav-item):not(:disabled):not([aria-disabled="true"]), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)) svg.lucide:not(.animate-spin) * {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  /* 通用悬停：仅给克制的柔光高亮，不做廉价的统一放大缩小 */
+  :is(button:not(.oms-nav-item):not(:disabled):not([aria-disabled="true"]), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide:not(.animate-spin) {
+    filter: drop-shadow(0 0 3.5px color-mix(in oklab, currentColor 40%, transparent));
+  }
+
+  /* 待我处理 / 时钟：表针绕 (12,12) 蓄力回摆再从容走满一圈 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-clock-3 polyline {
+    transform-box: view-box;
+    transform-origin: 12px 12px;
+    animation: oms-ui-clock-hand 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+
+  /* 我已处理 / 圆形对勾：外圈描边扫过 + 内部对勾手写划出 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg:is(.lucide-circle-check, .lucide-circle-check-big) :is(circle, path:nth-child(1)) {
+    stroke-dasharray: 66;
+    animation: oms-ui-ring-sweep 0.9s ease-out 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg:is(.lucide-circle-check, .lucide-circle-check-big) path:nth-child(2) {
+    stroke-dasharray: 24;
+    animation: oms-ui-check-draw 0.88s ease-out 100ms both;
+  }
+
+  /* 纯对勾：手写描边绘制 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-check path {
+    stroke-dasharray: 24;
+    animation: oms-ui-check-draw 0.82s ease-out 0ms both;
+  }
+
+  /* 沙漏：物理阻尼从容翻转 180° */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-hourglass {
+    animation: oms-ui-hourglass-flip 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+
+  /* 刷新 / 重置 / 撤销 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-refresh-cw:not(.animate-spin) {
+    animation: oms-ui-spin-cw 1.05s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg:is(.lucide-rotate-ccw, .lucide-undo-2):not(.animate-spin) {
+    animation: oms-ui-spin-ccw 0.95s cubic-bezier(0.34, 1.56, 0.64, 1) 0ms both;
+  }
+
+  /* 新增 + / 关闭 X */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-plus {
+    animation: oms-ui-plus-turn 0.78s cubic-bezier(0.34, 1.56, 0.64, 1) 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-x {
+    animation: oms-ui-x-twist 0.76s cubic-bezier(0.34, 1.56, 0.64, 1) 0ms both;
+  }
+
+  /* 驳回 / 作废 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-circle-x :is(path:nth-child(2), path:nth-child(3)) {
+    transform-box: view-box;
+    transform-origin: 12px 12px;
+    animation: oms-ui-x-twist 0.82s cubic-bezier(0.34, 1.56, 0.64, 1) 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-circle-slash line {
+    stroke-dasharray: 12;
+    animation: oms-ui-slash-draw 0.82s ease-out 0ms both;
+  }
+
+  /* 删除 垃圾桶 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-trash-2 {
+    animation: oms-ui-trash-shake 0.96s ease-in-out 0ms both;
+  }
+
+  /* 远程服务记录（显示器+齿轮）：屏幕轻盈微倾复位 + 小齿轮绕 (18,6) 丝滑顺时针旋转 360° */
+  @keyframes oms-ui-gear-360 {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+  @keyframes oms-ui-monitor-nod {
+    0% { transform: translateY(0) rotate(0deg); }
+    35% { transform: translateY(-1.5px) rotate(-5deg); }
+    72% { transform: translateY(0.4px) rotate(2deg); }
+    100% { transform: translateY(0) rotate(0deg); }
+  }
+  :is(button:not(.oms-nav-item):not(:disabled):not([aria-disabled="true"]), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-monitor-cog {
+    animation: oms-ui-monitor-nod 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled):not([aria-disabled="true"]), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-monitor-cog :is(circle:nth-child(12), path:nth-child(2), path:nth-child(3), path:nth-child(4), path:nth-child(5), path:nth-child(6), path:nth-child(7), path:nth-child(8), path:nth-child(9)) {
+    transform-box: view-box;
+    transform-origin: 18px 6px;
+    animation: oms-ui-gear-360 1.05s linear 0ms both;
+  }
+
+  /* 内勤服务记录（写字板+笔）：笔尖轻快挥笔 + 下划线微移 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-clipboard-pen-line path:nth-child(5) {
+    transform-box: view-box;
+    transform-origin: 18px 14px;
+    animation: oms-icon-pen-write 1.1s ease-in-out 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-clipboard-pen-line path:nth-child(4) {
+    animation: oms-icon-line-nudge 0.85s ease-out 60ms both;
+  }
+
+  /* 编辑 / 书写 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg:is(.lucide-pencil, .lucide-pen-line) {
+    animation: oms-icon-pen-write 1.05s ease-in-out 0ms both;
+  }
+
+  /* 下载 / 导出 / 上传 / 导入 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg:is(.lucide-download, .lucide-file-down) {
+    animation: oms-ui-bounce-down 0.92s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-upload {
+    animation: oms-ui-bounce-up 0.92s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+
+  /* 复制：前页滑出一份 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-copy rect:nth-child(1) {
+    animation: oms-ui-copy-slide 0.95s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+
+  /* 打印：底纸向下吐出 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-printer rect:nth-child(3) {
+    animation: oms-ui-print-feed 1.0s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+
+  /* 保存：软盘滑盖咔哒滑入 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-save path:nth-child(3) {
+    animation: oms-ui-save-latch 0.88s ease-out 0ms both;
+  }
+
+  /* 搜索 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-search {
+    animation: oms-ui-search-tilt 0.92s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+
+  /* 查看 / 预览 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-eye {
+    animation: oms-ui-eye-blink 0.88s ease-in-out 0ms both;
+  }
+
+  /* 表格行更多操作 ... 三点波浪跳跃 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg:is(.lucide-ellipsis, .lucide-ellipsis-vertical) circle:nth-child(1) {
+    animation: oms-ui-dot-wave 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg:is(.lucide-ellipsis, .lucide-ellipsis-vertical) circle:nth-child(2) {
+    animation: oms-ui-dot-wave 0.85s cubic-bezier(0.22, 1, 0.36, 1) 110ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg:is(.lucide-ellipsis, .lucide-ellipsis-vertical) circle:nth-child(3) {
+    animation: oms-ui-dot-wave 0.85s cubic-bezier(0.22, 1, 0.36, 1) 220ms both;
+  }
+
+  /* 发送（纸飞机严格限定在图标自身隐形圆框内，沿弧线透视绕行：右上弧边没入、左下弧边飞回） / 外链 / 播放 / 退出 */
+  :is(button:not(.oms-nav-item):not(:disabled):not([aria-disabled="true"]), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)) svg.lucide.lucide-send:not(.animate-spin) {
+    overflow: hidden;
+    clip-path: circle(52% at 50% 50%);
+  }
+  :is(button:not(.oms-nav-item):not(:disabled):not([aria-disabled="true"]), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide.lucide-send:not(.animate-spin) :is(path, line) {
+    transform-box: view-box;
+    transform-origin: 12px 12px;
+    animation: oms-ui-plane-fly 0.95s linear 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-external-link {
+    animation: oms-ui-launch-ne 0.86s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg:is(.lucide-play, .lucide-log-out) {
+    animation: oms-ui-nudge-right 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+
+  /* 方向箭头 / 侧栏折叠展开 / 下拉 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg:is(.lucide-arrow-right, .lucide-chevron-right, .lucide-panel-left-open) {
+    animation: oms-ui-nudge-right 0.78s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg:is(.lucide-arrow-left, .lucide-chevron-left, .lucide-panel-left-close) {
+    animation: oms-ui-nudge-left 0.78s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-chevron-down {
+    animation: oms-ui-nudge-down 0.76s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+
+  /* 通知铃铛 / 附件：顶部为轴摇晃 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg:is(.lucide-bell, .lucide-bell-ring, .lucide-paperclip) {
+    transform-origin: top center;
+    animation: oms-ui-bell-ring 1.05s ease-in-out 0ms both;
+  }
+
+  /* 齿轮 / 筛选滑杆手柄左右滑动 / 漏斗与扳手 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-settings {
+    animation: oms-icon-gear-spin 1.05s cubic-bezier(0.34, 1.56, 0.64, 1) 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-sliders-horizontal line:nth-child(7) {
+    animation: oms-ui-slider-left 0.92s ease-in-out 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-sliders-horizontal line:nth-child(8) {
+    animation: oms-ui-slider-right 0.92s ease-in-out 90ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-sliders-horizontal line:nth-child(9) {
+    animation: oms-ui-slider-left 0.92s ease-in-out 180ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg:is(.lucide-funnel, .lucide-wrench) {
+    animation: oms-ui-wrench-twist 0.94s ease-in-out 0ms both;
+  }
+
+  /* 星芒 / 护盾 / 定位 / 趋势线 / 闪电 / 繁简互换 / 日历翻格 / 文档翻页 */
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-sparkles {
+    filter: drop-shadow(0 0 6px currentColor);
+    animation: oms-icon-sparkle-turn 1.02s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg:is(.lucide-shield-check, .lucide-shield) {
+    filter: drop-shadow(0 0 5.5px currentColor);
+    animation: oms-icon-shield-pulse 0.92s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-map-pin {
+    animation: oms-ui-pin-bounce 0.88s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-trending-up polyline:nth-child(1) {
+    stroke-dasharray: 40;
+    animation: oms-ui-chart-draw 0.98s ease-out 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-zap {
+    animation: oms-ui-zap-flash 0.95s ease-in-out 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-languages :is(path:nth-child(1), path:nth-child(2), path:nth-child(3), path:nth-child(4)) {
+    animation: oms-ui-lang-swap-a 0.86s ease-in-out 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-languages :is(path:nth-child(5), path:nth-child(6)) {
+    animation: oms-ui-lang-swap-b 0.86s ease-in-out 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-calendar-days path:nth-child(n+5) {
+    animation: oms-ui-day-lit 0.82s ease-out 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-calendar-days path:nth-child(7) { animation-delay: 80ms; }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-calendar-days path:nth-child(8) { animation-delay: 160ms; }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-calendar-days path:nth-child(9) { animation-delay: 240ms; }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-calendar-days path:nth-child(10) { animation-delay: 320ms; }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg:is(.lucide-file-text, .lucide-file-spreadsheet, .lucide-book-open) {
+    animation: oms-icon-page-flip 0.96s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+  :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-calendar-clock path:nth-child(5) {
+    transform-box: view-box;
+    transform-origin: 16px 16px;
+    animation: oms-ui-clock-hand 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .oms-sidebar,
   .oms-mobile-drawer-backdrop,
@@ -1682,13 +2185,22 @@
   .oms-nav-item::before,
   .oms-nav-icon,
   .oms-tab-indicator,
-  [data-effect-card="interactive"] {
+  [data-effect-card="interactive"],
+  button svg.lucide,
+  a svg.lucide,
+  [role="button"] svg.lucide {
     transition: none !important;
   }
 
   .oms-nav-item:hover .oms-nav-icon,
   .oms-nav-item:hover .oms-nav-icon *,
-  .oms-nav-item:active .oms-nav-icon {
+  .oms-nav-item:active .oms-nav-icon,
+  button:hover svg.lucide:not(.animate-spin),
+  button:hover svg.lucide:not(.animate-spin) *,
+  a:hover svg.lucide:not(.animate-spin),
+  a:hover svg.lucide:not(.animate-spin) *,
+  [role="button"]:hover svg.lucide:not(.animate-spin),
+  [role="button"]:hover svg.lucide:not(.animate-spin) * {
     animation: none !important;
     transform: none !important;
     filter: none !important;
