@@ -3,6 +3,10 @@ import { api } from "@/services/api";
 import { toast } from "sonner";
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  ArrowUpDown,
   Ban,
   Building2,
   Check,
@@ -281,6 +285,178 @@ export function TechIntelMarquee({
   );
 }
 
+export type TechIntelPreset = "latest" | "severity" | "mine";
+export type TechIntelSortBy = "publishedAt" | "severity" | "cvss" | "affectedCustomers";
+export type TechIntelSortDir = "asc" | "desc";
+
+export interface TechIntelSortPrefs {
+  preset: TechIntelPreset;
+  sortBy: TechIntelSortBy;
+  sortDir: TechIntelSortDir;
+}
+
+export const TECH_INTEL_PREFS_STORAGE_KEY = "oms-platform-admin-tech-intel-prefs";
+export const DEFAULT_TECH_INTEL_PREFS: TechIntelSortPrefs = {
+  preset: "latest",
+  sortBy: "publishedAt",
+  sortDir: "desc",
+};
+
+export function readTechIntelPrefs(): TechIntelSortPrefs {
+  if (typeof window === "undefined") return DEFAULT_TECH_INTEL_PREFS;
+  try {
+    const raw = window.localStorage.getItem(TECH_INTEL_PREFS_STORAGE_KEY);
+    if (!raw) return DEFAULT_TECH_INTEL_PREFS;
+    const parsed = JSON.parse(raw);
+    const preset: TechIntelPreset = ["latest", "severity", "mine"].includes(parsed?.preset)
+      ? parsed.preset
+      : DEFAULT_TECH_INTEL_PREFS.preset;
+    const sortBy: TechIntelSortBy = ["publishedAt", "severity", "cvss", "affectedCustomers"].includes(parsed?.sortBy)
+      ? parsed.sortBy
+      : DEFAULT_TECH_INTEL_PREFS.sortBy;
+    const sortDir: TechIntelSortDir = parsed?.sortDir === "asc" || parsed?.sortDir === "desc"
+      ? parsed.sortDir
+      : DEFAULT_TECH_INTEL_PREFS.sortDir;
+    return { preset, sortBy, sortDir };
+  } catch {
+    return DEFAULT_TECH_INTEL_PREFS;
+  }
+}
+
+export function saveTechIntelPrefs(prefs: TechIntelSortPrefs) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(TECH_INTEL_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // 隐私模式下忽略存储异常
+  }
+}
+
+export function buildTechIntelQueryParams(
+  prefs: TechIntelSortPrefs,
+  extra: Record<string, string | number | boolean | undefined> = {},
+) {
+  const qs = new URLSearchParams();
+  qs.set("sortBy", prefs.sortBy);
+  qs.set("sortDir", prefs.sortDir);
+  if (prefs.preset === "mine") {
+    qs.set("onlyAffected", "1");
+  }
+  qs.set("preset", prefs.preset);
+  for (const [k, v] of Object.entries(extra)) {
+    if (v === undefined || v === "" || v === false) continue;
+    qs.set(k, String(v));
+  }
+  return qs.toString();
+}
+
+export function nextSortPrefsForColumn(
+  current: TechIntelSortPrefs,
+  column: TechIntelSortBy,
+): TechIntelSortPrefs {
+  const nextDir: TechIntelSortDir = current.sortBy === column
+    ? (current.sortDir === "desc" ? "asc" : "desc")
+    : "desc";
+  const nextPreset: TechIntelPreset = current.preset === "mine"
+    ? "mine"
+    : (column === "severity" && nextDir === "desc" ? "severity" : "latest");
+  return { preset: nextPreset, sortBy: column, sortDir: nextDir };
+}
+
+export function nextPrefsForPreset(preset: TechIntelPreset): TechIntelSortPrefs {
+  if (preset === "severity") return { preset: "severity", sortBy: "severity", sortDir: "desc" };
+  if (preset === "mine") return { preset: "mine", sortBy: "affectedCustomers", sortDir: "desc" };
+  return { preset: "latest", sortBy: "publishedAt", sortDir: "desc" };
+}
+
+const SORT_COLUMNS: Array<{ key: TechIntelSortBy; label: string }> = [
+  { key: "publishedAt", label: "发布时间" },
+  { key: "severity", label: "严重度" },
+  { key: "cvss", label: "CVSS" },
+  { key: "affectedCustomers", label: "受影响客户数" },
+];
+
+export function TechIntelPresetButtons({
+  preset,
+  onChange,
+}: {
+  preset: TechIntelPreset;
+  onChange: (next: TechIntelPreset) => void;
+}) {
+  const options: Array<{ key: TechIntelPreset; label: string; title: string }> = [
+    { key: "latest", label: "最新", title: "按发布时间倒序展示最新通告与 CVE" },
+    { key: "severity", label: "最严重", title: "按严重度、KEV 在野利用、CVSS 置顶" },
+    { key: "mine", label: "与我相关", title: "仅显示匹配客户设备或历史工单基线的情报" },
+  ];
+  return (
+    <div className="inline-flex items-center rounded-lg border border-border/80 bg-muted/40 p-0.5" role="group" aria-label="情报预设视图">
+      {options.map((opt) => {
+        const active = preset === opt.key;
+        return (
+          <button
+            key={opt.key}
+            type="button"
+            data-testid={`intel-preset-${opt.key}`}
+            aria-pressed={active}
+            title={opt.title}
+            onClick={() => onChange(opt.key)}
+            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+              active
+                ? "bg-card text-primary shadow-xs ring-1 ring-border/60"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function TechIntelSortHeader({
+  sortBy,
+  sortDir,
+  onSort,
+}: {
+  sortBy: TechIntelSortBy;
+  sortDir: TechIntelSortDir;
+  onSort: (col: TechIntelSortBy) => void;
+}) {
+  return (
+    <div
+      className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-table-header px-2.5 py-1.5 text-xs text-muted-foreground"
+      role="row"
+      aria-label="情报排序表头"
+    >
+      <span className="hidden font-medium text-foreground/80 sm:inline">情报标题 / 厂商</span>
+      <div className="flex flex-wrap items-center gap-1 sm:gap-2">
+        {SORT_COLUMNS.map((col) => {
+          const active = sortBy === col.key;
+          const Icon = !active ? ArrowUpDown : (sortDir === "asc" ? ArrowUp : ArrowDown);
+          return (
+            <button
+              key={col.key}
+              type="button"
+              data-testid={`intel-sort-${col.key}`}
+              aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+              onClick={() => onSort(col.key)}
+              className={`inline-flex min-h-[30px] items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                active
+                  ? "bg-primary-soft text-primary"
+                  : "hover:bg-accent hover:text-foreground"
+              }`}
+            >
+              <span>{col.label}</span>
+              <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? "text-primary" : "opacity-55"}`} aria-hidden="true" />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 type IntelFilterTab = "all" | "affected" | "critical_high" | "hardware" | "software";
 
 interface TechIntelCardProps {
@@ -291,6 +467,12 @@ interface TechIntelCardProps {
   isCompactViewport: boolean;
   canRefresh: boolean;
   canSwitchFeed?: boolean;
+  preset: TechIntelPreset;
+  sortBy: TechIntelSortBy;
+  sortDir: TechIntelSortDir;
+  onPresetChange: (preset: TechIntelPreset) => void;
+  onSortChange: (col: TechIntelSortBy) => void;
+  onViewAll?: () => void;
   onSelect: (item: TechIntelItem) => void;
   onRefresh: () => void;
   onOpenSubscriptions: () => void;
@@ -305,6 +487,12 @@ export function TechIntelCard({
   isCompactViewport,
   canRefresh,
   canSwitchFeed,
+  preset,
+  sortBy,
+  sortDir,
+  onPresetChange,
+  onSortChange,
+  onViewAll,
   onSelect,
   onRefresh,
   onOpenSubscriptions,
@@ -361,7 +549,7 @@ export function TechIntelCard({
               ) : null}
             </div>
             <CardDescription className="mt-1 text-xs sm:text-sm">
-              基于设备型号库、客户在用设备及历史工单动态订阅匹配，按 CVSS 分级严重置顶
+              基于设备型号库、客户在用设备及历史工单动态订阅匹配，默认按最新发布倒序
               {summary?.lastFetchedAt ? ` · 最近同步 ${formatDateTime(summary.lastFetchedAt)}` : ""}
             </CardDescription>
           </div>
@@ -391,35 +579,51 @@ export function TechIntelCard({
                 {refreshing ? "抓取中…" : "立即同步"}
               </Button>
             ) : null}
+            {onViewAll ? (
+              <Button
+                variant="outline"
+                size="sm"
+                data-testid="intel-view-all-btn"
+                className="h-8 gap-1 text-xs font-medium text-primary hover:bg-primary-soft hover:text-primary"
+                onClick={onViewAll}
+              >
+                查看全部{summary?.total ? `（${summary.total}）` : ""}
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            ) : null}
           </div>
         </div>
 
-        {/* 快捷筛选栏 */}
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-          {filterTabs.map((tab) => {
-            const active = filter === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setFilter(tab.key)}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                  active
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground"
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span className={`text-[10px] tabular-nums ${active ? "opacity-90" : "opacity-70"}`}>
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
+        {/* 预设切换 + 快捷筛选栏 */}
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+          <TechIntelPresetButtons preset={preset} onChange={onPresetChange} />
+          <div className="flex flex-wrap items-center gap-1.5">
+            {filterTabs.map((tab) => {
+              const active = filter === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setFilter(tab.key)}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
+                    active
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span className={`text-[10px] tabular-nums ${active ? "opacity-90" : "opacity-70"}`}>
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </CardHeader>
 
       <CardContent className="px-3 pb-3 [&:last-child]:pb-3 sm:px-6 sm:pb-4 sm:[&:last-child]:pb-4">
+        <TechIntelSortHeader sortBy={sortBy} sortDir={sortDir} onSort={onSortChange} />
         {loading && !items.length ? (
           <div className="space-y-2">
             <Skeleton className="h-16 w-full rounded-lg" />
