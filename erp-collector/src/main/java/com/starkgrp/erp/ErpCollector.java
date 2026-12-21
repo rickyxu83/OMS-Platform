@@ -189,6 +189,7 @@ public final class ErpCollector {
         var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("0.0.0.0", port), 0);
         server.createContext("/writeback/ctl", ErpCollector::handleCtlWriteback);
         server.createContext("/writeback/void", ErpCollector::handleCtlVoid);
+        server.createContext("/writeback/cal", ErpCollector::handleCalWriteback);
         server.start();
         System.out.println("[erp-writer] CTL 回写服务监听 :" + port + "（仅内网）");
         Thread.currentThread().join();
@@ -337,6 +338,197 @@ public final class ErpCollector {
             st.executeUpdate("INSERT INTO STARK.COM_CTL_CONTRACT (CONTRACT_NBR, CTLNO, PK_NO) VALUES ("
                     + sqlLiteral(contractNbr) + ", " + sqlLiteral(ctlno)
                     + ", (SELECT NVL(MAX(PK_NO),0)+1 FROM STARK.COM_CTL_CONTRACT))");
+        }
+    }
+
+    // ============ CSV_CAL_MAS 完工回写（OMS 工单完工 → ERP 叫修咨询单；仅测试库试点，生产需徐单独批准） ============
+
+    /** CAL 可写列白名单（74 列实测；CSV_CAL_NBR 由 SEQUENCE_NBR(83) 计数表取号，不直接接受外部值） */
+    private static final Set<String> CAL_WRITABLE_COLUMNS = Set.of(
+            "CSV_STATUS", "CSV_INST_NBR", "CAL_MODEL", "CAL_SERNO", "CSV_CUS_NBR", "CSV_DEPT_NBR",
+            "CSV_CONN", "CAL_DESC", "CSV_PTYPE", "CSV_QTYPE", "CSV_MTYPE", "CSV_EMPNO", "CSV_CLOSE",
+            "MEMO", "RC_ENGNBR", "CAL_DESC2", "SERV_CODE", "CAL_DESC3", "CAL_DESC4", "CAL_DESC5",
+            "CSV_TEL", "RC_ENGNBR2", "RECALL_ENG", "LINE_ENG", "ENG_ENG", "OUT_ENG", "ARR_ENG",
+            "COMPLETE", "BACK_ENG", "CASE_ENG", "CONFIRM_ENG", "ENG1_ENG", "SUNCALL_ENG", "SUNRECALL_ENG",
+            "CSV_LOC", "CSV_SEQ", "CSV_KEYIN_EMPNO", "CASE_DESC", "RECALL_DESC", "LINE_DESC", "ENG_DESC",
+            "OUT_DESC", "ARR_DESC", "COMPLETE_DESC", "BACK_DESC", "SUNRECALL_DESC", "SUNCALL_DESC",
+            "ENG1_DESC", "CONFIRM_DESC", "CSV_CUS_SN", "CSV_CUS_FN", "CSV_CUS_FAX", "CSV_CUS_ADD",
+            "QUESTION_DESC", "WINDOW", "DIVISION", "CSV_MOBILE", "CSV_TITLE",
+            "CONTRACT_NO", "CASE_KIND", "DIRECTOR", "CTLNO");
+
+    /** 列字节上限（VARCHAR2 实测长度，AL32UTF8 下按 UTF-8 字节截断防 ORA-01401） */
+    private static final Map<String, Integer> CAL_COLUMN_BYTES = Map.ofEntries(
+            Map.entry("CSV_STATUS", 1), Map.entry("CAL_MODEL", 20), Map.entry("CAL_SERNO", 20),
+            Map.entry("CSV_CUS_NBR", 10), Map.entry("CSV_DEPT_NBR", 4), Map.entry("CSV_CONN", 20),
+            Map.entry("CAL_DESC", 2), Map.entry("CSV_PTYPE", 2), Map.entry("CSV_QTYPE", 1),
+            Map.entry("CSV_MTYPE", 1), Map.entry("CSV_EMPNO", 6), Map.entry("CSV_CLOSE", 1),
+            Map.entry("MEMO", 1000), Map.entry("RC_ENGNBR", 6), Map.entry("CAL_DESC2", 2),
+            Map.entry("SERV_CODE", 2), Map.entry("CAL_DESC3", 2), Map.entry("CAL_DESC4", 2),
+            Map.entry("CAL_DESC5", 2), Map.entry("CSV_TEL", 25), Map.entry("RC_ENGNBR2", 6),
+            Map.entry("COMPLETE", 6), Map.entry("CSV_LOC", 2), Map.entry("CSV_SEQ", 2),
+            Map.entry("CSV_KEYIN_EMPNO", 6), Map.entry("CASE_DESC", 1000), Map.entry("RECALL_DESC", 1000),
+            Map.entry("LINE_DESC", 1000), Map.entry("ENG_DESC", 1000), Map.entry("OUT_DESC", 1000),
+            Map.entry("ARR_DESC", 1000), Map.entry("COMPLETE_DESC", 1000), Map.entry("BACK_DESC", 1000),
+            Map.entry("SUNRECALL_DESC", 1000), Map.entry("SUNCALL_DESC", 1000), Map.entry("ENG1_DESC", 1000),
+            Map.entry("CONFIRM_DESC", 1000), Map.entry("CSV_CUS_SN", 30), Map.entry("CSV_CUS_FN", 100),
+            Map.entry("CSV_CUS_FAX", 20), Map.entry("CSV_CUS_ADD", 200), Map.entry("QUESTION_DESC", 1000),
+            Map.entry("WINDOW", 1), Map.entry("DIVISION", 10), Map.entry("CSV_MOBILE", 20),
+            Map.entry("CSV_TITLE", 20), Map.entry("CONTRACT_NO", 20), Map.entry("CASE_KIND", 1),
+            Map.entry("DIRECTOR", 6), Map.entry("CTLNO", 10),
+            Map.entry("RECALL_ENG", 6), Map.entry("LINE_ENG", 6), Map.entry("ENG_ENG", 6),
+            Map.entry("OUT_ENG", 6), Map.entry("ARR_ENG", 6), Map.entry("BACK_ENG", 6),
+            Map.entry("CASE_ENG", 6), Map.entry("CONFIRM_ENG", 6), Map.entry("ENG1_ENG", 6),
+            Map.entry("SUNCALL_ENG", 6), Map.entry("SUNRECALL_ENG", 6));
+
+    private static void handleCalWriteback(com.sun.net.httpserver.HttpExchange ex) throws java.io.IOException {
+        try {
+            if (!"POST".equals(ex.getRequestMethod())) {
+                respond(ex, 405, "{\"error\":\"only POST\"}");
+                return;
+            }
+            Map<String, Object> body = JSON.readValue(ex.getRequestBody().readAllBytes(), Map.class);
+            long calNbr = writeCal(body);
+            respond(ex, 200, "{\"ok\":true,\"calNbr\":" + calNbr + "}");
+        } catch (Exception e) {
+            respond(ex, 500, JSON.writeValueAsString(Map.of("error", String.valueOf(e.getMessage()))));
+        }
+    }
+
+    /** 取号+插入同一事务，主键冲突（ORA-00001）自动重试最多 5 次。编号 = SEQUENCE_NBR(PROGRAM_FLAG='83') +1（触发器回写计数器保持同步） */
+    private static long writeCal(Map<String, Object> body) throws Exception {
+        for (String required : List.of("CSV_CUS_NBR", "CSV_CUS_SN", "CSV_CUS_FN", "CSV_EMPNO", "RC_ENGNBR")) {
+            if (Objects.toString(body.get(required), "").isBlank()) {
+                throw new IllegalArgumentException("必填字段缺失：" + required);
+            }
+        }
+        try (Connection oracle = openOracle(requireEnv("ERP_JDBC_URL"), true)) {
+            oracle.setReadOnly(false); // 写路径：覆盖读路径的 readOnly hint
+            oracle.setAutoCommit(false);
+            for (int attempt = 1; attempt <= 5; attempt++) {
+                try {
+                    long calNbr = nextCalNbr(oracle);
+                    insertCal(oracle, calNbr, body);
+                    oracle.commit();
+                    System.out.println("[erp-writer] 已生成 CAL_NBR=" + calNbr + "（第 " + attempt + " 次取号）");
+                    return calNbr;
+                } catch (SQLException e) {
+                    oracle.rollback();
+                    if (e.getErrorCode() != 1 || attempt == 5) throw e;
+                    System.err.println("[erp-writer] CAL 取号冲突重试 " + attempt);
+                }
+            }
+            throw new IllegalStateException("CAL 取号重试耗尽");
+        }
+    }
+
+    /** 取号：SEQUENCE_NBR(PROGRAM_FLAG='83') 行级锁 +1；行缺失时用 MAX(CSV_CAL_NBR) 初始化（此后由 INSERT 触发器回写计数器同步） */
+    private static long nextCalNbr(Connection oracle) throws SQLException {
+        Long seq = null;
+        try (Statement st = oracle.createStatement();
+             ResultSet rs = st.executeQuery("SELECT SEQ_NBR FROM STARK.SEQUENCE_NBR WHERE PROGRAM_FLAG='83' FOR UPDATE")) {
+            if (rs.next()) seq = rs.getLong(1);
+        }
+        if (seq == null) {
+            long max = 0;
+            try (Statement st = oracle.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT NVL(MAX(CSV_CAL_NBR),0) FROM STARK.CSV_CAL_MAS")) {
+                if (rs.next()) max = rs.getLong(1);
+            }
+            try (Statement st = oracle.createStatement()) {
+                st.executeUpdate("INSERT INTO STARK.SEQUENCE_NBR (PROGRAM_FLAG, SEQ_NBR, PROGRAM_DESC) VALUES ('83', "
+                        + max + ", '叫修咨询单')");
+            }
+            seq = max;
+        }
+        return seq + 1;
+    }
+
+    /** DIVISION：该工程师历史最常用分工（经验口径）；无历史按 COM_SEC.EDEP_NO 映射（DA1→DASH1/DA2→DASZ1/DA3→DAGZ1），兜底 DASZ1 */
+    private static String deriveDivision(Connection oracle, String empno) throws SQLException {
+        try (PreparedStatement ps = oracle.prepareStatement(
+                "SELECT DIVISION FROM (SELECT DIVISION, COUNT(*) AS N FROM STARK.CSV_CAL_MAS"
+                        + " WHERE CSV_EMPNO = ? AND DIVISION IS NOT NULL GROUP BY DIVISION ORDER BY N DESC) WHERE ROWNUM = 1")) {
+            ps.setString(1, empno);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) return rs.getString(1);
+            }
+        }
+        String edep = null;
+        try (PreparedStatement ps = oracle.prepareStatement("SELECT EDEP_NO FROM STARK.COM_SEC WHERE EMPNO = ?")) {
+            ps.setString(1, empno);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) edep = rs.getString(1);
+            }
+        }
+        if ("DA1".equals(edep)) return "DASH1";
+        if ("DA3".equals(edep)) return "DAGZ1";
+        return "DASZ1";
+    }
+
+    /** 按 UTF-8 字节截断（Oracle AL32UTF8 VARCHAR2 按字节计，防中文超長 ORA-01401） */
+    private static String truncateBytes(String s, int maxBytes) {
+        if (s == null) return null;
+        int bytes = 0;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            int b = String.valueOf(s.charAt(i)).getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+            if (bytes + b > maxBytes) break;
+            sb.append(s.charAt(i));
+            bytes += b;
+        }
+        return sb.toString();
+    }
+
+    private static void insertCal(Connection oracle, long calNbr, Map<String, Object> body) throws SQLException {
+        List<String> cols = new ArrayList<>();
+        List<String> values = new ArrayList<>();
+        cols.add("CSV_CAL_NBR");
+        values.add(String.valueOf(calNbr));
+        // 默认固定值（窗口期实测口径），body 显式提供可覆盖
+        Map<String, String> defaults = new LinkedHashMap<>();
+        defaults.put("CSV_STATUS", "'0'");
+        defaults.put("CSV_CLOSE", "'1'");   // 1=处理中（完工未结案；结案 CLOSE='2' 是 ERP 后续财务/结案流程）
+        defaults.put("CSV_QTYPE", "'1'");
+        defaults.put("CSV_MTYPE", "'2'");
+        defaults.put("CSV_DEPT_NBR", "'0001'");
+        defaults.put("WINDOW", "'2'");
+        defaults.put("CASE_KIND", "'N'");
+        defaults.put("CSV_LOC", "'01'");
+        defaults.put("CSV_SEQ", "'01'");
+        for (String key : body.keySet()) {
+            if (!CAL_WRITABLE_COLUMNS.contains(key)) continue;
+            Object raw = body.get(key);
+            if (raw == null) continue; // null 不落列（保持数据库默认）
+            String text = Objects.toString(raw, "");
+            Integer maxBytes = CAL_COLUMN_BYTES.get(key);
+            if (maxBytes != null) text = truncateBytes(text, maxBytes);
+            cols.add(key);
+            values.add(sqlLiteral(text));
+            defaults.remove(key);
+        }
+        cols.addAll(defaults.keySet());
+        values.addAll(defaults.values());
+        // DIVISION 缺省按工程师历史/部门派生
+        if (!cols.contains("DIVISION")) {
+            cols.add("DIVISION");
+            values.add(sqlLiteral(deriveDivision(oracle, Objects.toString(body.get("CSV_EMPNO"), ""))));
+        }
+        // 日期列：KEYIN_DATE/RECORD_DATE/COMPLETE_DATE 由 body 传本地墙钟（YYYY-MM-DD HH24:MI:SS）；
+        // 不传则 SYSDATE（注意：DB 服务器时钟与 CST 有偏差，历史数据均为 CST 墙钟，OMS 链路一律显式传）
+        for (String dateCol : List.of("KEYIN_DATE", "RECORD_DATE", "COMPLETE_DATE")) {
+            Object dv = body.get(dateCol);
+            cols.add(dateCol);
+            if (dv != null && !dv.toString().isBlank()) {
+                String text = dv.toString().replace('T', ' ');
+                if (text.length() > 19) text = text.substring(0, 19);
+                values.add("TO_DATE(" + sqlLiteral(text) + ", 'YYYY-MM-DD HH24:MI:SS')");
+            } else {
+                values.add("SYSDATE");
+            }
+        }
+        String sql = "INSERT INTO STARK.CSV_CAL_MAS (" + String.join(",", cols) + ") VALUES (" + String.join(",", values) + ")";
+        try (Statement st = oracle.createStatement()) {
+            st.executeUpdate(sql);
         }
     }
 

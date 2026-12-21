@@ -11,6 +11,7 @@ const { sendAssignmentMail, sendCustomerSignatureRequestMail } = require('../../
 const { queueSalesServiceOrderNotification, deleteSalesNotificationsForOrderIds } = require('../../services/sales-notifications')
 const { queueInstallSupervisorNotification, deleteInstallSupervisorNotificationsForOrderIds } = require('../../services/install-supervisor-notifications')
 const { generateTimesheetWorkSummary } = require('./work-summary')
+const { writebackCalComplete } = require('../erp-integration/cal-writeback')
 const { buildServiceRecordPdf, buildServiceRecordsPdf, serviceRecordPdfFilename } = require('./service-record-pdf')
 const { nextCustomerCode } = require('../customers/controller')
 const { ensureFilePurposeColumn } = require('../files/controller')
@@ -4350,6 +4351,11 @@ async function transition(req, res) {
   const requiresApproval = status === 'approved' || status === 'archived' || order.status === 'approved'
   if (requiresApproval && !(await hasAnyPermission(req.user.role, ['order.approve']))) {
     throw forbidden('无审批权限,不能审核 / 归档或重开已审核工单')
+  }
+
+  // CAL 完工回写（徐 2026-12-21）：先写 ERP CSV_CAL_MAS 再落 OMS 状态；失败中止流转，重提幂等复用同号
+  if (status === 'submitted' && order.status !== 'submitted') {
+    await writebackCalComplete(req.params.id, req.user)
   }
 
   await transaction(async (connection) => {
