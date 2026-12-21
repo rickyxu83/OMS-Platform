@@ -10,6 +10,10 @@ const {
   parseNvdCve,
   matchIntelAgainstInventory,
   buildDynamicNvdQueries,
+  isDellDsaNoise,
+  extractDellDsaProduct,
+  parsePsirtIndexHtml,
+  parseDellDsaIndexHtml,
 } = require('../src/services/tech-intel-catalog')
 
 // 1. CVSS 分级与排序权重
@@ -379,4 +383,62 @@ assert.ok(plannedQueries.includes('VMware'), '应包含 VMware 保底查询')
 assert.ok(plannedQueries.includes('Veeam'), '应包含 Veeam 保底查询')
 assert.ok(plannedQueries.includes('Zabbix'), '应包含工单自动发现词 Zabbix')
 
-console.log('tech-intel.test.js PASSED (all precision, software & storage regression suites)')
+// 9. Dell DSA & 通用 PSIRT 索引页解析回归（含 DSA-2026-553 真实样例）
+const dellSampleHtml = `
+<table>
+  <tr><th>Date</th><th>ID</th><th>Title</th><th>CVEs</th></tr>
+  <tr data-t="dsa-2026-565">
+    <td class="ex-table-ago" title="2026-12-18">2d ago</td>
+    <td><span class="adv-id"><a href="/advisory/DSA-2026-565/">DSA-2026-565</a></span></td>
+    <td class="adv-title" title="Security Update for Dell ThinOS 10 for Multiple Third-Party Component Vulnerabilities">Security Update for Dell ThinOS 10...</td>
+    <td class="adv-cves"><a href="/cve/CVE-2026-11111">CVE-2026-11111</a></td>
+  </tr>
+  <tr data-t="dsa-2026-553">
+    <td class="ex-table-ago" title="2026-12-16">4d ago</td>
+    <td><span class="adv-id"><a href="/advisory/DSA-2026-553/">DSA-2026-553</a></span></td>
+    <td class="adv-title" title="Security update for Dell System Update (DSU) Vulnerabilities">Security update for Dell System Update (DSU) Vulnerabilities</td>
+    <td class="adv-cves"><a href="/cve/CVE-2026-128949">CVE-2026-128949</a> <a href="/cve/CVE-2026-128937">CVE-2026-128937</a></td>
+  </tr>
+</table>`
+const dellParsed = parseDellDsaIndexHtml(dellSampleHtml, { limit: 10 })
+assert.strictEqual(dellParsed.length, 2)
+assert.strictEqual(dellParsed[1].dsaId, 'DSA-2026-553')
+assert.strictEqual(dellParsed[1].publishedDate, '2026-12-16')
+assert.deepStrictEqual(dellParsed[1].cves, ['CVE-2026-128949', 'CVE-2026-128937'])
+assert.strictEqual(isDellDsaNoise(dellParsed[0].title), true, 'Dell ThinOS 应过滤为消费级/瘦客户机噪音')
+assert.strictEqual(isDellDsaNoise(dellParsed[1].title), false, 'DSU 不应被过滤')
+assert.strictEqual(extractDellDsaProduct(dellParsed[1].title), 'Dell System Update (DSU)')
+const dsuMatch = matchIntelAgainstInventory({
+  source: 'dell_dsa',
+  vendorHint: 'Dell',
+  productHint: 'Dell System Update (DSU)',
+  title: 'DSA-2026-553: Security update for Dell System Update (DSU) Vulnerabilities',
+  affectedModels: ['Dell System Update (DSU)', 'Dell Security Advisory'],
+}, fullInventory)
+assert.strictEqual(dsuMatch.matched, true)
+assert.strictEqual(dsuMatch.category, 'software', 'DSU 应归类为软件而非硬件')
+assert.strictEqual(dsuMatch.affectedCustomers.length, 0, 'DSU 不应误标 Dell PowerStore/Unity 硬件阵列受影响')
+assert.strictEqual(dsuMatch.relatedVendorCustomers.length, 2, '同厂商 Dell 硬件客户应仅进弱参考区')
+
+const multiPsirtHtml = `
+<table>
+  <tr>
+    <td class="ex-table-ago" title="2026-12-18">3d ago</td>
+    <td><span class="adv-id"><a href="/advisory/NTAP-20261218-0001/">NTAP-20261218-0001</a></span></td>
+    <td class="adv-title" title="MySQL Server Vulnerability in NetApp Products">MySQL Server Vulnerability in NetApp Products</td>
+    <td class="adv-cves"><a href="/cve/CVE-2026-99999">CVE-2026-99999</a></td>
+  </tr>
+  <tr>
+    <td class="ex-table-ago" title="2026-12-19">2d ago</td>
+    <td><span class="adv-id"><a href="/advisory/huawei-sa-NRIUViSHP-64986709/">huawei-sa-NRIUViSHP-64986709</a></span></td>
+    <td class="adv-title" title="NGINX2Root Integer Underflow Vulnerability in Some Huawei Products">NGINX2Root Integer Underflow Vulnerability in Some Huawei Products</td>
+    <td class="adv-cves"></td>
+  </tr>
+</table>`
+const multiParsed = parsePsirtIndexHtml(multiPsirtHtml, { limit: 10 })
+assert.strictEqual(multiParsed.length, 2)
+assert.strictEqual(multiParsed[0].advisoryId, 'NTAP-20261218-0001')
+assert.strictEqual(multiParsed[1].advisoryId, 'huawei-sa-NRIUViSHP-64986709')
+assert.strictEqual(multiParsed[1].publishedDate, '2026-12-19')
+
+console.log('tech-intel.test.js PASSED (all precision, software, storage & PSIRT relay suites)')

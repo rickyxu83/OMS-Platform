@@ -836,7 +836,7 @@ function classifyIntelCategory(item, fallbackCategory = 'hardware') {
     return 'os'
   }
   // 4) 明确的软件/客户端/管理平台/网关应用/自动化插件/浏览器插件（即使厂商是 IBM/Cisco/Fortinet/Dell/HPE 也不得标为硬件设备！）
-  const softwareProductRe = /\b(?:licensing\s+agent|common\s+licensing|websphere|db2|qradar|cognos|maximo|spss|ibm\s+mq|sd-wan\s+manager|catalyst\s+center|dna\s+center|management\s+center|cisco\s+ise|license\s+on-prem|smart\s+software\s+manager|application\s+policy\s+infrastructure\s+controller|\bapic\b|jabber|anyconnect|secure\s+client|fortimail|fortiweb|forticlient|fortimanager|fortianalyzer|fortisiem|fortisoar|fortiproxy|fortipam|fortisandbox|fortiems|fortiauthenticator|fortiportal|fortivoice|fortirecorder|fortiappsec|fortindr|openmanage|supportassist|dell\s+command|inventory\s+collector|secure\s+connect\s+gateway|powersh(?:e|a)ll\s+provider|integration\s+suite|ansible\s+storage|terraform\s+(?:provider|for)|oneview|sannav|clearpass|migration\s+tool|active\s+iq|snapcenter|panorama|cortex|zabbix|docker|kubernetes|nginx|tomcat|apache|mysql|mariadb|postgresql|redis|mongodb|kafka|rabbitmq|harbor|openvpn|gitlab|jenkins|splunk|solarwinds|ivanti|chrome\s+extension|browser\s+extension|software\s+agent|desktop\s+client|web\s+application|portal|plugin|sdk)\b/
+  const softwareProductRe = /\b(?:licensing\s+agent|common\s+licensing|websphere|db2|qradar|cognos|maximo|spss|ibm\s+mq|sd-wan\s+manager|catalyst\s+center|dna\s+center|management\s+center|cisco\s+ise|license\s+on-prem|smart\s+software\s+manager|application\s+policy\s+infrastructure\s+controller|\bapic\b|jabber|anyconnect|secure\s+client|fortimail|fortiweb|forticlient|fortimanager|fortianalyzer|fortisiem|fortisoar|fortiproxy|fortipam|fortisandbox|fortiems|fortiauthenticator|fortiportal|fortivoice|fortirecorder|fortiappsec|fortindr|openmanage|supportassist|dell\s+command|inventory\s+collector|secure\s+connect\s+gateway|dell\s+system\s+update|\bdsu\b|powersh(?:e|a)ll\s+provider|integration\s+suite|ansible\s+storage|terraform\s+(?:provider|for)|oneview|sannav|clearpass|migration\s+tool|active\s+iq|snapcenter|panorama|cortex|zabbix|docker|kubernetes|nginx|tomcat|apache|mysql|mariadb|postgresql|redis|mongodb|kafka|rabbitmq|harbor|openvpn|gitlab|jenkins|splunk|solarwinds|ivanti|chrome\s+extension|browser\s+extension|software\s+agent|desktop\s+client|web\s+application|portal|plugin|sdk)\b/
   if (softwareProductRe.test(text)) {
     return 'software'
   }
@@ -1141,6 +1141,83 @@ function buildDynamicNvdQueries(inventory, { maxQueries = 18 } = {}) {
   return targets
 }
 
+// ========== 厂商 PSIRT 通告索引中继（notcve.org）通用解析 ==========
+// 背景（2026-12-19/21 实测）：Dell / NetApp / HPE / Huawei / IBM / F5 / Check Point / Palo Alto 官网普遍有 Akamai 403、SPA 壳或停更 RSS；
+// 通过统一表格结构的 PSIRT 索引页中继解析通告编号/标题/发布日期/CVE；结构变更解析为 0 条时抓取层抛错进源健康红灯。
+
+// 消费级/外设类通告与客户机房无关，入索引即过滤
+const DELL_DSA_NOISE_RE = /\b(?:alienware|inspiron|\bxps\b|latitude|optiplex|precision|vostro|chromebook|dell\s+dock|keyboard|mouse|webcam|dell\s+speaker|dell\s+monitor|dell\s+cinema|mobile\s+connect|supportassist\s+for\s+(?:home\s+)?pcs?|thinos)\b/i
+
+function isDellDsaNoise(title) {
+  return DELL_DSA_NOISE_RE.test(String(title || ''))
+}
+
+// 从 DSA 标题提取产品名："Security update for Dell System Update (DSU) Vulnerabilities" → "Dell System Update (DSU)"
+function extractDellDsaProduct(title) {
+  let t = String(title || '')
+    .replace(/\bDSA-\d{4}-\d+\s*:?\s*/i, '')
+    .replace(/\bsecurity\s+updates?\s+for\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  t = t.replace(/^for\s+/i, '')
+  t = t.split(/\s+(?:for\s+)?(?:multiple\s+)?(?:third[- ]party\s+component\s+)?vulnerabilit(?:y|ies)\b/i)[0]
+  t = t.split(/\s+for\s+(?:a|an|multiple)\b/i)[0]
+  return t.replace(/[\s,:;·-]+$/, '').trim()
+}
+
+// 通用解析 PSIRT 通告索引页（表格行：发布日期 / 通告编号 / 标题 / CVE）
+function parsePsirtIndexHtml(html, { idPattern, limit = 25 } = {}) {
+  const text = String(html || '')
+  if (!text) return []
+  const rows = []
+  const seen = new Set()
+  const rowBlocks = text.match(/<tr\b[\s\S]*?<\/tr>/gi) || []
+  const fallbackIdRe = idPattern || /\b([A-Za-z][A-Za-z0-9._-]{1,24}-\d{4}[-:]\d+(?:-\d+)?|\bNTAP-\d{8}-\d{4}|\bHPESB[A-Z]{2}\d{4,6}|\bIBM-PSIRT-\d+|\bsk\d{5,8}|\bK\d{6,10})\b/i
+  for (const block of rowBlocks) {
+    const advIdCellMatch = block.match(/class=["']adv-id["'][^>]*>\s*<a[^>]*>([^<]+)<\/a>/i)
+    let advisoryId = advIdCellMatch ? decodeXmlEntities(advIdCellMatch[1]).trim() : ''
+    if (!advisoryId) {
+      const idMatch = block.match(fallbackIdRe)
+      if (!idMatch) continue
+      advisoryId = String(idMatch[0]).trim()
+    }
+    if (!advisoryId || seen.has(advisoryId)) continue
+    const dateMatch = block.match(/title=["'](\d{4}-\d{2}-\d{2})["']/i)
+      || block.match(/\b(\d{4}-\d{2}-\d{2})\b/)
+    const titleMatch = block.match(/class=["']adv-title["'][^>]*\btitle=["']([^"']+)["']/i)
+      || block.match(/class=["']adv-title["'][^>]*>([\s\S]*?)<\/td>/i)
+    let title = titleMatch ? decodeXmlEntities(titleMatch[1]) : ''
+    if (!title) {
+      const cells = (block.match(/<td\b[\s\S]*?<\/td>/gi) || []).map((c) => decodeXmlEntities(c))
+      title = cells.sort((a, b) => b.length - a.length)[0] || ''
+    }
+    if (!title) continue
+    const cves = [...new Set((block.match(/CVE-\d{4}-\d{4,7}/gi) || []).map((c) => c.toUpperCase()))]
+    seen.add(advisoryId)
+    rows.push({
+      advisoryId,
+      title: title.trim(),
+      publishedDate: dateMatch ? dateMatch[1] : null,
+      cves,
+    })
+    if (rows.length >= limit) break
+  }
+  return rows
+}
+
+// 解析 Dell PSIRT 通告索引页（保留向后兼容导出）
+function parseDellDsaIndexHtml(html, { limit = 25 } = {}) {
+  return parsePsirtIndexHtml(html, {
+    idPattern: /\bDSA-(\d{4})-(\d{1,5})\b/i,
+    limit,
+  }).map((row) => ({
+    dsaId: row.advisoryId.toUpperCase(),
+    title: row.title,
+    publishedDate: row.publishedDate,
+    cves: row.cves,
+  }))
+}
+
 module.exports = {
   BUILTIN_SUBSCRIPTIONS,
   ORDER_DISCOVERY_DICTIONARY,
@@ -1160,4 +1237,8 @@ module.exports = {
   classifyIntelCategory,
   matchIntelAgainstInventory,
   buildDynamicNvdQueries,
+  isDellDsaNoise,
+  extractDellDsaProduct,
+  parsePsirtIndexHtml,
+  parseDellDsaIndexHtml,
 }
