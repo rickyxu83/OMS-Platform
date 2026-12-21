@@ -1750,23 +1750,39 @@
 
 @keyframes oms-ui-plane-fly {
   0% {
-    transform: translate(0px, 0px);
+    transform: perspective(60px) translate3d(0px, 0px, 0) rotate(0deg) scale(1);
     opacity: 1;
+  }
+  12% {
+    transform: perspective(60px) translate3d(6px, -7px, 0) rotate(-8deg) scale(1.08);
+    opacity: 1;
+  }
+  26% {
+    transform: perspective(60px) translate3d(14px, -13px, 0) rotate(12deg) scale(0.86);
+    opacity: 0.95;
   }
   42% {
-    transform: translate(22px, -22px);
-    opacity: 1;
+    transform: perspective(60px) translate3d(23px, -16px, 0) rotate(36deg) scale(0.55);
+    opacity: 0.65;
   }
-  44% {
-    transform: translate(-22px, 22px);
+  45% {
+    transform: perspective(60px) translate3d(-22px, 16px, 0) rotate(-26deg) scale(0.52);
     opacity: 0;
   }
-  46% {
-    transform: translate(-20px, 20px);
+  50% {
+    transform: perspective(60px) translate3d(-18px, 13px, 0) rotate(-22deg) scale(0.62);
+    opacity: 0.72;
+  }
+  68% {
+    transform: perspective(60px) translate3d(-10px, 6px, 0) rotate(-14deg) scale(0.84);
+    opacity: 0.95;
+  }
+  84% {
+    transform: perspective(60px) translate3d(-3.5px, 1.5px, 0) rotate(-5deg) scale(1.02);
     opacity: 1;
   }
   100% {
-    transform: translate(0px, 0px);
+    transform: perspective(60px) translate3d(0px, 0px, 0) rotate(0deg) scale(1);
     opacity: 1;
   }
 }
@@ -1990,24 +2006,24 @@
     animation: oms-ui-trash-shake 0.96s ease-in-out 0ms both;
   }
 
-  /* 远程服务记录（显示器+齿轮）：右上角小齿轮完整旋转 360° + 屏幕连接亮屏闪动 */
+  /* 远程服务记录（显示器+齿轮）：屏幕轻盈微倾复位 + 小齿轮绕 (18,6) 丝滑顺时针旋转 360° */
   @keyframes oms-ui-gear-360 {
     0% { transform: rotate(0deg); }
     100% { transform: rotate(360deg); }
   }
-  @keyframes oms-ui-screen-wake {
-    0% { opacity: 1; filter: drop-shadow(0 0 0 transparent); }
-    24% { opacity: 0.25; }
-    52% { opacity: 1; filter: drop-shadow(0 0 4.5px currentColor); }
-    100% { opacity: 1; filter: drop-shadow(0 0 1.5px color-mix(in oklab, currentColor 45%, transparent)); }
+  @keyframes oms-ui-monitor-nod {
+    0% { transform: translateY(0) rotate(0deg); }
+    35% { transform: translateY(-1.5px) rotate(-5deg); }
+    72% { transform: translateY(0.4px) rotate(2deg); }
+    100% { transform: translateY(0) rotate(0deg); }
+  }
+  :is(button:not(.oms-nav-item):not(:disabled):not([aria-disabled="true"]), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-monitor-cog {
+    animation: oms-ui-monitor-nod 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
   }
   :is(button:not(.oms-nav-item):not(:disabled):not([aria-disabled="true"]), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-monitor-cog :is(circle:nth-child(12), path:nth-child(2), path:nth-child(3), path:nth-child(4), path:nth-child(5), path:nth-child(6), path:nth-child(7), path:nth-child(8), path:nth-child(9)) {
     transform-box: view-box;
     transform-origin: 18px 6px;
-    animation: oms-ui-gear-360 0.95s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
-  }
-  :is(button:not(.oms-nav-item):not(:disabled):not([aria-disabled="true"]), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-monitor-cog path:nth-child(10) {
-    animation: oms-ui-screen-wake 0.85s ease-in-out 0ms both;
+    animation: oms-ui-gear-360 1.05s linear 0ms both;
   }
 
   /* 内勤服务记录（写字板+笔）：笔尖轻快挥笔 + 下划线微移 */
@@ -2069,14 +2085,14 @@
     animation: oms-ui-dot-wave 0.85s cubic-bezier(0.22, 1, 0.36, 1) 220ms both;
   }
 
-  /* 发送（纸飞机严格限制在图标自身 24x24 隐形方框内：右上飞出裁剪、左下飞回） / 外链 / 播放 / 退出 */
+  /* 发送（纸飞机严格限定在图标自身 24x24 隐形方框内，沿弧线透视绕行：右上俯冲飞出、左下仰角飞回） / 外链 / 播放 / 退出 */
   :is(button:not(.oms-nav-item):not(:disabled):not([aria-disabled="true"]), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)) svg.lucide.lucide-send:not(.animate-spin) {
     overflow: hidden;
     clip-path: inset(0);
   }
   :is(button:not(.oms-nav-item):not(:disabled):not([aria-disabled="true"]), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide.lucide-send:not(.animate-spin) :is(path, line) {
     transform-box: view-box;
-    animation: oms-ui-plane-fly 1.05s linear 0ms both;
+    animation: oms-ui-plane-fly 1.15s linear 0ms both;
   }
   :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-external-link {
     animation: oms-ui-launch-ne 0.86s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
