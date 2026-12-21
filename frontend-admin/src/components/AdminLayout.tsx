@@ -935,6 +935,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                         <button
                           key={item.path}
                           type="button"
+                          data-nav-key={item.path}
                           data-active={isActive ? "true" : undefined}
                           title={item.label}
                           aria-label={item.label}
