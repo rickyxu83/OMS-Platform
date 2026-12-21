@@ -1,0 +1,223 @@
+// ERP 整合 M1：只读速查 + 按需绑定（spec v2，徐拍板 AGY 方案）
+// 只读查询全部走 erp_raw_* 镜像层（零 Oracle 压力）；绑定不写回 ERP。
+const { query, transaction } = require('../../config/db')
+const { badRequest, notFound } = require('../../utils/http-error')
+const { customerNameKey } = require('../../utils/chinese')
+const { ensureErpIntegrationSchema } = require('./schema')
+const { nextCustomerCode } = require('../customers/controller')
+
+const RAW_TABLES = new Set(['erp_raw_inventory', 'erp_raw_purchase', 'erp_raw_shipment'])
+
+function syncEnabled() {
+  return String(process.env.ERP_SYNC_ENABLED || 'false').toLowerCase() === 'true'
+}
+
+function intervalMinutes() {
+  return Number(process.env.ERP_SYNC_INTERVAL_MINUTES || 15)
+}
+
+/** 健康灯：disabled / 最近运行报错 red / 超过 2 个周期未更新 yellow / 其余 green；显式数据截至时间 */
+async function health(_req, res) {
+  await ensureErpIntegrationSchema()
+  const enabled = syncEnabled()
+  const runs = await query(
+    `SELECT r.table_name AS tableName, r.run_at AS lastRunAt, r.fetched, r.changed, r.errors,
+            r.error_message AS errorMessage, r.duration_ms AS durationMs
+     FROM erp_sync_runs r
+     JOIN (SELECT table_name, MAX(run_at) AS maxRunAt FROM erp_sync_runs GROUP BY table_name) latest
+       ON r.table_name = latest.table_name AND r.run_at = latest.maxRunAt`,
+  )
+  const tables = []
+  for (const table of ['erp_raw_customers', 'erp_raw_inventory', 'erp_raw_purchase', 'erp_raw_shipment']) {
+    const run = runs.find((r) => r.tableName === table) || null
+    const [{ rows }] = await query(`SELECT COUNT(*) AS rows FROM ${table}`)
+    const [{ lastSyncedAt }] = await query(`SELECT MAX(last_synced_at) AS lastSyncedAt FROM ${table}`)
+    let status = 'green'
+    if (!enabled) status = 'disabled'
+    else if (!run) status = 'yellow'
+    else if (Number(run.errors) > 0) status = 'red'
+    else if (Date.now() - new Date(run.lastRunAt).getTime() > intervalMinutes() * 2 * 60_000) status = 'yellow'
+    tables.push({ table, status, rows: Number(rows), lastSyncedAt, lastRun: run })
+  }
+  res.json({ enabled, intervalMinutes: intervalMinutes(), tables })
+}
+
+/** 镜像客户检索（全量 ~890 家；只读） */
+async function searchCustomers(req, res) {
+  await ensureErpIntegrationSchema()
+  const keyword = String(req.query.keyword || '').trim()
+  const like = `%${keyword}%`
+  const rows = keyword
+    ? await query(
+        `SELECT cus_no AS cusNo, cus_name AS cusName, raw_json AS rawJson, last_synced_at AS lastSyncedAt
+         FROM erp_raw_customers WHERE cus_name LIKE :like OR cus_no LIKE :like ORDER BY cus_no LIMIT 50`,
+        { like },
+      )
+    : await query(
+        `SELECT cus_no AS cusNo, cus_name AS cusName, raw_json AS rawJson, last_synced_at AS lastSyncedAt
+         FROM erp_raw_customers ORDER BY cus_no LIMIT 50`,
+      )
+  res.json({
+    items: rows.map((r) => ({ ...r, raw: safeParse(r.rawJson), rawJson: undefined })),
+    dataAsOf: rows[0]?.lastSyncedAt || null,
+  })
+}
+
+/** 库存/采购/出货通用只读检索（raw_json 模糊 + LIMIT 50；行数大时 M2 再加索引列） */
+async function searchRaw(req, res, table) {
+  await ensureErpIntegrationSchema()
+  if (!RAW_TABLES.has(table)) throw badRequest('不支持的镜像表')
+  const keyword = String(req.query.keyword || '').trim()
+  const like = `%${keyword}%`
+  const rows = keyword
+    ? await query(
+        `SELECT id, business_key AS businessKey, raw_json AS rawJson, last_synced_at AS lastSyncedAt
+         FROM ${table} WHERE raw_json LIKE :like ORDER BY id DESC LIMIT 50`,
+        { like },
+      )
+    : await query(
+        `SELECT id, business_key AS businessKey, raw_json AS rawJson, last_synced_at AS lastSyncedAt
+         FROM ${table} ORDER BY id DESC LIMIT 50`,
+      )
+  res.json({
+    items: rows.map((r) => ({ ...r, raw: safeParse(r.rawJson), rawJson: undefined })),
+    dataAsOf: rows[0]?.lastSyncedAt || null,
+  })
+}
+
+/** 按需引入：镜像客户 → OMS customers（主列表只进真实业务客户；撞 name_key 返回 409 提示改绑定） */
+async function importCustomer(req, res) {
+  await ensureErpIntegrationSchema()
+  const cusNo = String(req.body?.cusNo || '').trim()
+  if (!cusNo) throw badRequest('cusNo 不能为空')
+  const rows = await query('SELECT cus_name AS cusName, raw_json AS rawJson FROM erp_raw_customers WHERE cus_no = :cusNo LIMIT 1', { cusNo })
+  if (!rows[0]) throw notFound('ERP 镜像中不存在该客户')
+  const name = String(rows[0].cusName || '').trim()
+  if (!name) throw badRequest('ERP 客户名为空，无法引入')
+  const nameKey = customerNameKey(name)
+
+  const result = await transaction(async (connection) => {
+    const [dup] = await connection.execute('SELECT id FROM customers WHERE name_key = ? LIMIT 1', [nameKey])
+    if (dup[0]) {
+      return { conflict: true, existingId: dup[0].id }
+    }
+    const code = await nextCustomerCode(connection)
+    const [insert] = await connection.execute(
+      `INSERT INTO customers (name, name_key, code, erp_customer_no, erp_synced_at)
+       VALUES (?, ?, ?, ?, NOW())`,
+      [name, nameKey, code, cusNo],
+    )
+    return { conflict: false, id: insert.insertId, code }
+  })
+  if (result.conflict) {
+    return res.status(409).json({ error: { message: 'OMS 已存在同名客户，请改用绑定而非引入', existingCustomerId: result.existingId } })
+  }
+  res.json({ ok: true, id: result.id, code: result.code })
+}
+
+/** 对齐清单 */
+async function listAlign(req, res) {
+  await ensureErpIntegrationSchema()
+  const status = String(req.query.status || 'pending')
+  const rows = await query(
+    `SELECT a.id, a.erp_customer_no AS erpCustomerNo, a.erp_name AS erpName, a.oms_customer_id AS omsCustomerId,
+            a.match_type AS matchType, a.score, a.status, a.created_at AS createdAt,
+            c.name AS omsName, c.address AS omsAddress, c.contact_phone AS omsPhone
+     FROM erp_customer_align a LEFT JOIN customers c ON c.id = a.oms_customer_id
+     WHERE a.status = :status ORDER BY a.id LIMIT 200`,
+    { status },
+  )
+  res.json({ items: rows })
+}
+
+/** 首次对齐分析：仅针对 OMS 现有未绑定客户；L1 精确自动绑定，L2 模糊进人工清单，重名挂起不中断 */
+async function runAlign(_req, res) {
+  await ensureErpIntegrationSchema()
+  const omsCustomers = await query('SELECT id, name, name_key AS nameKey FROM customers WHERE erp_customer_no IS NULL')
+  let autoBound = 0, fuzzy = 0, noMatch = 0, suspended = 0
+  for (const customer of omsCustomers) {
+    const exact = await query(
+      'SELECT cus_no AS cusNo, cus_name AS cusName FROM erp_raw_customers WHERE cus_name = :name',
+      { name: customer.name },
+    )
+    if (exact.length === 1) {
+      await query('UPDATE customers SET erp_customer_no = :cusNo, erp_synced_at = NOW() WHERE id = :id AND erp_customer_no IS NULL',
+        { cusNo: exact[0].cusNo, id: customer.id })
+      autoBound++
+      continue
+    }
+    if (exact.length > 1) {
+      // 一对多：挂起人工（不写自动绑定）
+      for (const candidate of exact) {
+        await query(
+          `INSERT IGNORE INTO erp_customer_align (erp_customer_no, erp_name, oms_customer_id, match_type, score)
+           VALUES (:cusNo, :cusName, :id, 'exact', 100)`,
+          { cusNo: candidate.cusNo, cusName: candidate.cusName, id: customer.id },
+        )
+      }
+      suspended++
+      continue
+    }
+    // L2：归一化 name_key 模糊（镜像 cus_name 归一化后包含关系）
+    const key = customer.nameKey || customerNameKey(customer.name)
+    const all = await query('SELECT cus_no AS cusNo, cus_name AS cusName FROM erp_raw_customers')
+    const fuzzyHits = all.filter((r) => {
+      const erpKey = customerNameKey(r.cusName || '')
+      return erpKey && key && (erpKey.includes(key) || key.includes(erpKey))
+    })
+    if (fuzzyHits.length > 0) {
+      for (const hit of fuzzyHits.slice(0, 5)) {
+        await query(
+          `INSERT IGNORE INTO erp_customer_align (erp_customer_no, erp_name, oms_customer_id, match_type, score)
+           VALUES (:cusNo, :cusName, :id, 'fuzzy', 80)`,
+          { cusNo: hit.cusNo, cusName: hit.cusName, id: customer.id },
+        )
+      }
+      fuzzy++
+    } else {
+      noMatch++
+    }
+  }
+  res.json({ ok: true, total: omsCustomers.length, autoBound, fuzzy, noMatch, suspended })
+}
+
+/** 人工确认/拒绝绑定 */
+async function reviewAlign(req, res) {
+  await ensureErpIntegrationSchema()
+  const id = Number(req.params.id)
+  const action = String(req.body?.action || '')
+  if (!['confirm', 'reject'].includes(action)) throw badRequest('action 仅支持 confirm / reject')
+  const rows = await query('SELECT * FROM erp_customer_align WHERE id = :id LIMIT 1', { id })
+  const item = rows[0]
+  if (!item) throw notFound('对齐清单项不存在')
+  if (item.status !== 'pending') throw badRequest('该项已处理')
+  if (action === 'reject') {
+    await query(`UPDATE erp_customer_align SET status = 'rejected', confirmed_by = :uid, confirmed_at = NOW() WHERE id = :id`,
+      { uid: req.user.id, id })
+    return res.json({ ok: true })
+  }
+  // confirm：绑定 OMS 客户 ↔ ERP 编号（重名/重复绑定由唯一键兜底）
+  const omsId = Number(req.body?.omsCustomerId || item.oms_customer_id)
+  if (!omsId) throw badRequest('缺少 OMS 客户')
+  await query('UPDATE customers SET erp_customer_no = :cusNo, erp_synced_at = NOW() WHERE id = :id',
+    { cusNo: item.erp_customer_no, id: omsId })
+  await query(`UPDATE erp_customer_align SET status = 'confirmed', oms_customer_id = :omsId, confirmed_by = :uid, confirmed_at = NOW() WHERE id = :id`,
+    { omsId, uid: req.user.id, id })
+  res.json({ ok: true })
+}
+
+function safeParse(text) {
+  try { return JSON.parse(text) } catch { return null }
+}
+
+module.exports = {
+  health,
+  searchCustomers,
+  searchInventory: (req, res) => searchRaw(req, res, 'erp_raw_inventory'),
+  searchPurchase: (req, res) => searchRaw(req, res, 'erp_raw_purchase'),
+  searchShipment: (req, res) => searchRaw(req, res, 'erp_raw_shipment'),
+  importCustomer,
+  listAlign,
+  runAlign,
+  reviewAlign,
+}

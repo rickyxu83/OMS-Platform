@@ -35,6 +35,7 @@ const settingsRoutes = require('./modules/settings/routes')
 const userSignatureRequestRoutes = require('./modules/user-signature/public-routes')
 const userRoutes = require('./modules/users/routes')
 const techIntelRoutes = require('./modules/tech-intel/routes')
+const erpIntegrationRoutes = require('./modules/erp-integration/routes')
 
 const developmentOrigins = env.nodeEnv === 'production' ? [] : [
   'http://localhost:5173',
@@ -103,6 +104,7 @@ if (!env.featureModulesDisabled.has('attendance')) app.use('/api/v1/attendance',
 app.use('/api/v1/users', auditLogger, authenticate, userRoutes)
 app.use('/api/v1/customers', auditLogger, authenticate, requireEngineerOnboardingComplete, customerRoutes)
 app.use('/api/v1/tech-intel', auditLogger, authenticate, requireEngineerOnboardingComplete, techIntelRoutes)
+app.use('/api/v1/erp', auditLogger, authenticate, requireEngineerOnboardingComplete, erpIntegrationRoutes)
 app.use('/api/v1/devices', auditLogger, authenticate, requireEngineerOnboardingComplete, deviceRoutes)
 app.use('/api/v1/device-model-catalog', authenticate, requireEngineerOnboardingComplete, deviceModelCatalogRoutes)
 app.use('/api/v1/skill', auditLogger, authenticate, skillRoutes)
