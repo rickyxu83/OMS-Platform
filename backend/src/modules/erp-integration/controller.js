@@ -63,7 +63,7 @@ async function searchCustomers(req, res) {
   })
 }
 
-/** 库存/采购/出货通用只读检索（raw_json 模糊 + 分页每页 50；行数大时 M2 再加索引列） */
+/** 库存/采购/出货通用只读检索（raw_json 模糊 + 分页每页 50）；库存支持 onlyInStock=1（有货优先） */
 async function searchRaw(req, res, table) {
   await ensureErpIntegrationSchema()
   if (!RAW_TABLES.has(table)) throw badRequest('不支持的镜像表')
@@ -71,12 +71,21 @@ async function searchRaw(req, res, table) {
   const page = Math.max(1, Number(req.query.page) || 1)
   const pageSize = 50
   const like = `%${keyword}%`
-  const where = keyword ? 'WHERE raw_json LIKE :like' : ''
-  const [{ total }] = await query(`SELECT COUNT(*) AS total FROM ${table} ${where}`, { like })
+  const conditions = []
+  const params = { like }
+  if (keyword) conditions.push('raw_json LIKE :like')
+  // 库存：仅看有货（徐 2026-12-21 业务化：21k 行大多零库存，有货才有意义）
+  const onlyInStock = table === 'erp_raw_inventory' && String(req.query.onlyInStock || '') === '1'
+  if (onlyInStock) conditions.push("CAST(JSON_EXTRACT(raw_json,'$.INV_QTY') AS DECIMAL(18,2)) > 0")
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
+  const order = onlyInStock
+    ? "ORDER BY CAST(JSON_EXTRACT(raw_json,'$.INV_QTY') AS DECIMAL(18,2)) DESC"
+    : 'ORDER BY id DESC'
+  const [{ total }] = await query(`SELECT COUNT(*) AS total FROM ${table} ${where}`, params)
   const rows = await query(
     `SELECT id, business_key AS businessKey, raw_json AS rawJson, last_synced_at AS lastSyncedAt
-     FROM ${table} ${where} ORDER BY id DESC LIMIT :limit OFFSET :offset`,
-    { like, limit: pageSize, offset: (page - 1) * pageSize },
+     FROM ${table} ${where} ${order} LIMIT :limit OFFSET :offset`,
+    { ...params, limit: pageSize, offset: (page - 1) * pageSize },
   )
   res.json({
     items: rows.map((r) => ({ ...r, raw: safeParse(r.rawJson), rawJson: undefined })),

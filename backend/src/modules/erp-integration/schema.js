@@ -81,6 +81,16 @@ async function ensureErpIntegrationSchema() {
     await query('ALTER TABLE customers ADD COLUMN erp_synced_at DATETIME NULL')
   }
 
+  // 允许多对一绑定（徐 2026-12-21：OMS 同法人多厂区（如矽品苏州一厂/二厂）可绑同一 ERP 编号）
+  // 绑定仅映射不覆盖，唯一索引非必需；改为普通索引
+  const idx = await query(
+    `SELECT index_name AS name, non_unique AS nonUnique FROM information_schema.statistics
+     WHERE table_schema = DATABASE() AND table_name = 'customers' AND index_name = 'uk_customers_erp_no'`,
+  )
+  if (idx.length && Number(idx[0].nonUnique) === 0) {
+    await query('ALTER TABLE customers DROP INDEX uk_customers_erp_no, ADD KEY idx_customers_erp_no (erp_customer_no)')
+  }
+
   ready = true
 }
 
