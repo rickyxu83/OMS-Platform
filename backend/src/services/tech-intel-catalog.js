@@ -195,8 +195,16 @@ const BUILTIN_SUBSCRIPTIONS = [
     displayName: 'Red Hat / RHEL',
     category: 'os',
     nvdQuery: 'Red Hat Enterprise Linux',
-    aliases: ['red hat', '红帽', 'redhat', 'rhel', 'centos', 'rocky linux', 'almalinux', 'openshift'],
-    productTokens: ['red hat', 'rhel', 'enterprise linux', 'openshift'],
+    aliases: ['red hat', '红帽', 'redhat', 'rhel', 'centos', 'rocky linux', 'almalinux'],
+    productTokens: ['red hat', 'rhel', 'enterprise linux'],
+  },
+  {
+    keyword: 'openshift',
+    displayName: 'Red Hat OpenShift',
+    category: 'software',
+    nvdQuery: 'Red Hat OpenShift',
+    aliases: ['openshift'],
+    productTokens: ['openshift'],
   },
   {
     keyword: 'ubuntu',
@@ -831,6 +839,10 @@ function classifyIntelCategory(item, fallbackCategory = 'hardware') {
   if (/\b(?:vmware|esxi|vmware\s+esx\b|vcenter|vsphere|vsan|nsx|sddc\s+manager|cloud\s+foundation|citrix|xenserver|nutanix|proxmox|hyper-v|kvm|qemu|cloud\s+virtualization|h3c\s+cvm|datacore)\b/.test(text)) {
     return 'virtualization'
   }
+  // 2.5) 容器/私有云平台 OpenShift 独立归类为 software（避免标题含 "Red Hat OpenShift" 误落入 os 并关联 RHEL 客户）
+  if (/\bopenshift\b/.test(text)) {
+    return 'software'
+  }
   // 3) 操作系统
   if (/\b(?:windows\s+server|microsoft\s+windows|red\s*hat|rhel|ubuntu|debian|suse|sles|oracle\s+linux|ibm\s+aix|euleros|linux\s+kernel)\b/.test(text)) {
     return 'os'
@@ -910,9 +922,19 @@ function matchIntelAgainstInventory(item, inventory) {
     return { matched: false }
   }
 
-  // 主归属订阅：优先客户在用硬件 > 型号库硬件 > 虚拟化/备份/OS/工单软件
+  // 先基于初步分类确定是否为软件/OS/虚拟化类通告，再选主归属订阅：
+  // 软件类通告必须以软件订阅为主，标题里带到的硬件载体厂商（如 "on Dell Private Cloud"）不得抢占 primary！
+  const preCategory = classifyIntelCategory(item, matchedSubs[0].category)
+  const isNonHardwareItem = preCategory !== 'hardware'
   matchedSubs.sort((a, b) => {
     const scoreOf = (s) => {
+      // 当条目本身是软件/OS/虚拟化/备份类时，非硬件订阅优先于硬件厂商订阅
+      if (isNonHardwareItem) {
+        if (s.category === preCategory && s.keyword === 'openshift') return 110
+        if (s.category === preCategory) return 100
+        if (s.category !== 'hardware') return 80
+        return 10
+      }
       if (customerVendorSet.has(s.keyword)) return 40
       if (catalogBrandSet.has(s.keyword)) return 30
       if (s.source === 'order' || s.source === 'manual') return 25
@@ -939,41 +961,46 @@ function matchIntelAgainstInventory(item, inventory) {
   // 1) 匹配设备型号库（严格产品线比对）
   const matchedCatalog = []
   const seenCatalog = new Set()
-  for (const cm of catalogModels) {
-    if (!matchedKeywordSet.has(cm.brandKey)) continue
-    const familyTokens = extractDeviceFamilyTokens(cm.model)
-    const exactHit = familyTokens.some((tok) => containsToken(productMatchText, tok))
-    if (exactHit && !seenCatalog.has(cm.model)) {
-      seenCatalog.add(cm.model)
-      matchedCatalog.push({ brand: cm.brand, model: cm.model, category: cm.category, exact: true })
+  if (resolvedCategory === 'hardware' || resolvedCategory === 'backup') {
+    for (const cm of catalogModels) {
+      if (!matchedKeywordSet.has(cm.brandKey)) continue
+      const familyTokens = extractDeviceFamilyTokens(cm.model)
+      const exactHit = familyTokens.some((tok) => containsToken(productMatchText, tok))
+      if (exactHit && !seenCatalog.has(cm.model)) {
+        seenCatalog.add(cm.model)
+        matchedCatalog.push({ brand: cm.brand, model: cm.model, category: cm.category, exact: true })
+      }
+      if (matchedCatalog.length >= 8) break
     }
-    if (matchedCatalog.length >= 8) break
   }
 
-  // 2) 产品级精确匹配客户在用设备：同厂商不同产品放 relatedVendorCustomers，绝不放入 affectedCustomers！
+  // 2) 产品级精确匹配客户在用设备：
+  // 2026-12-21 徐拍板：软件/OS/虚拟化类通告不再填充同厂商硬件客户弱参考（relatedVendorCustomers），避免 OpenShift 等通告底部满屏列出 Dell EMC 存储/服务器！
   const exactCustomerMap = new Map()
   const relatedVendorCustomerMap = new Map()
-  // 软件管理平台/客户端类（如 IBM Common Licensing Agent、FortiMail、Cisco SD-WAN Manager）不做硬件设备精确匹配
   const allowHardwareDeviceMatch = resolvedCategory === 'hardware' || resolvedCategory === 'backup'
-  for (const dev of customerDevices) {
-    const hasVendor = (dev.vendorKeys || []).some((vk) => matchedKeywordSet.has(vk))
-    if (!hasVendor) continue
-    const familyHit = allowHardwareDeviceMatch
-      && (dev.familyTokens || []).some((tok) => containsToken(productMatchText, tok))
-    const targetMap = familyHit ? exactCustomerMap : relatedVendorCustomerMap
-    let rec = targetMap.get(dev.customerId)
-    if (!rec) {
-      rec = {
-        customerId: dev.customerId,
-        customerName: dev.customerName,
-        deviceCount: 0,
-        models: [],
-        matchType: familyHit ? 'model' : 'vendor_ref',
+  const allowRelatedVendorRef = resolvedCategory === 'hardware'
+  if (allowHardwareDeviceMatch) {
+    for (const dev of customerDevices) {
+      const hasVendor = (dev.vendorKeys || []).some((vk) => matchedKeywordSet.has(vk))
+      if (!hasVendor) continue
+      const familyHit = (dev.familyTokens || []).some((tok) => containsToken(productMatchText, tok))
+      if (!familyHit && !allowRelatedVendorRef) continue
+      const targetMap = familyHit ? exactCustomerMap : relatedVendorCustomerMap
+      let rec = targetMap.get(dev.customerId)
+      if (!rec) {
+        rec = {
+          customerId: dev.customerId,
+          customerName: dev.customerName,
+          deviceCount: 0,
+          models: [],
+          matchType: familyHit ? 'model' : 'vendor_ref',
+        }
+        targetMap.set(dev.customerId, rec)
       }
-      targetMap.set(dev.customerId, rec)
+      rec.deviceCount += 1
+      if (dev.model && !rec.models.includes(dev.model)) rec.models.push(dev.model)
     }
-    rec.deviceCount += 1
-    if (dev.model && !rec.models.includes(dev.model)) rec.models.push(dev.model)
   }
   // 已在精确受影响列表里的客户，不再重复出现在弱参考列表
   for (const cid of exactCustomerMap.keys()) {
@@ -982,11 +1009,14 @@ function matchIntelAgainstInventory(item, inventory) {
 
   // 3) 非硬件类（虚拟化/操作系统/备份/基础软件）：工单通常不登记精确小版本，按产品级关联历史工单客户，明确标注「待确认版本」不与硬件精确受影响混同
   const isSoftwareCategory = resolvedCategory !== 'hardware'
+  const hasOpenshift = matchedKeywordSet.has('openshift')
   const orderCustomerMap = new Map()
   if (isSoftwareCategory) {
     for (const sub of matchedSubs) {
-      // 关键防误报：硬件厂商订阅（如 ibm/cisco/fortinet）的历史工单记录的是硬件设备，不能拿来给 IBM Common Licensing Agent / FortiMail 标受影响客户！
+      // 关键防误报：硬件厂商订阅（如 ibm/cisco/fortinet）的历史工单记录的是硬件设备，不能拿来给软件标受影响客户！
       if (sub.category === 'hardware') continue
+      // 关键防误报：Red Hat OpenShift 单独订阅，不连带将只用 RHEL 的客户归入可能受影响
+      if (hasOpenshift && sub.keyword === 'red hat') continue
       const list = orderKeywordCustomers.get(sub.keyword) || []
       for (const c of list) {
         if (!orderCustomerMap.has(c.customerId)) {

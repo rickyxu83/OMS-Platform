@@ -1265,9 +1265,29 @@ function formatIntelRow(row) {
   }
 }
 
-async function listTechIntel({ limit = 30, severity = '', category = '', vendor = '', onlyAffected = false } = {}) {
+const SEVERITY_ORDER_SQL = "CASE severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END"
+
+async function listTechIntel({
+  limit,
+  page = 1,
+  pageSize,
+  sortBy = '',
+  sortDir = '',
+  preset = '',
+  severity = '',
+  category = '',
+  vendor = '',
+  onlyAffected = false,
+} = {}) {
   await ensureTables()
-  const safeLimit = Math.min(120, Math.max(1, Number(limit) || 30))
+  const usePagination = pageSize != null && pageSize !== ''
+  const safePageSize = usePagination
+    ? Math.min(100, Math.max(1, Number(pageSize) || 30))
+    : Math.min(120, Math.max(1, Number(limit) || 40))
+  const safePage = Math.max(1, Math.floor(Number(page) || 1))
+  const offset = usePagination ? (safePage - 1) * safePageSize : 0
+
+  const normalizedPreset = ['latest', 'severity', 'mine'].includes(preset) ? preset : ''
   const clauses = []
   const params = {}
 
@@ -1288,12 +1308,38 @@ async function listTechIntel({ limit = 30, severity = '', category = '', vendor 
     params.vendor = normalizeVendorKey(vendor)
     params.vendorLike = `%${vendor}%`
   }
-  if (onlyAffected) {
+  if (onlyAffected || normalizedPreset === 'mine') {
     clauses.push('affected_customer_count > 0')
   }
 
+  // 安全排序白名单：默认按发布时间倒序（让新情报如 DSA-2026-553 首页直接可见）
+  let safeSortBy = ['publishedAt', 'severity', 'cvss', 'affectedCustomers'].includes(sortBy) ? sortBy : ''
+  let safeSortDir = String(sortDir || '').toLowerCase() === 'asc' ? 'ASC' : (String(sortDir || '').toLowerCase() === 'desc' ? 'DESC' : '')
+  if (!safeSortBy) {
+    if (normalizedPreset === 'severity') safeSortBy = 'severity'
+    else if (normalizedPreset === 'mine') safeSortBy = 'affectedCustomers'
+    else safeSortBy = 'publishedAt'
+  }
+  if (!safeSortDir) safeSortDir = 'DESC'
+
+  let orderBySql = ''
+  if (safeSortBy === 'severity') {
+    orderBySql = `${SEVERITY_ORDER_SQL} ${safeSortDir}, is_kev ${safeSortDir}, COALESCE(cvss_score, 0) ${safeSortDir}, COALESCE(published_at, fetched_at) DESC, id DESC`
+  } else if (safeSortBy === 'cvss') {
+    orderBySql = `(cvss_score IS NOT NULL) DESC, COALESCE(cvss_score, 0) ${safeSortDir}, ${SEVERITY_ORDER_SQL} DESC, COALESCE(published_at, fetched_at) DESC, id DESC`
+  } else if (safeSortBy === 'affectedCustomers') {
+    orderBySql = `affected_customer_count ${safeSortDir}, ${SEVERITY_ORDER_SQL} DESC, COALESCE(published_at, fetched_at) DESC, id DESC`
+  } else {
+    orderBySql = `COALESCE(published_at, fetched_at) ${safeSortDir}, ${SEVERITY_ORDER_SQL} DESC, is_kev DESC, id DESC`
+  }
+
   const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''
-  // 严重置顶 > KEV 在野利用 > 命中我方客户 > CVSS 高分 > 最新发布
+  const [countRow] = await query(
+    `SELECT COUNT(*) AS filteredTotal FROM tech_intel_items ${whereSql}`,
+    params,
+  )
+  const filteredTotal = Number(countRow?.filteredTotal || 0)
+
   const rows = await query(
     `SELECT id, dedup_key AS dedupKey, cve_id AS cveId, intel_type AS intelType,
             vendor, vendor_key AS vendorKey, category, title, summary,
@@ -1308,14 +1354,8 @@ async function listTechIntel({ limit = 30, severity = '', category = '', vendor 
             published_at AS publishedAt, fetched_at AS fetchedAt
      FROM tech_intel_items
      ${whereSql}
-     ORDER BY
-       CASE severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END DESC,
-       is_kev DESC,
-       (affected_customer_count > 0) DESC,
-       COALESCE(cvss_score, 0) DESC,
-       COALESCE(published_at, fetched_at) DESC,
-       id DESC
-     LIMIT ${safeLimit}`,
+     ORDER BY ${orderBySql}
+     LIMIT ${safePageSize} OFFSET ${offset}`,
     params,
   )
 
@@ -1339,6 +1379,12 @@ async function listTechIntel({ limit = 30, severity = '', category = '', vendor 
 
   return {
     items: rows.map(formatIntelRow),
+    total: filteredTotal,
+    page: usePagination ? safePage : 1,
+    pageSize: safePageSize,
+    totalPages: Math.max(1, Math.ceil(filteredTotal / safePageSize)),
+    sortBy: safeSortBy,
+    sortDir: safeSortDir.toLowerCase(),
     summary: {
       total: Number(statsRow?.total || 0),
       criticalCount: Number(statsRow?.criticalCount || 0),

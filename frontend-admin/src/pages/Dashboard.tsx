@@ -34,8 +34,16 @@ import {
   TechIntelDetailDrawer,
   TechIntelMarquee,
   TechIntelSubscriptionsDrawer,
+  buildTechIntelQueryParams,
   isEngineerIntelRole,
+  nextPrefsForPreset,
+  nextSortPrefsForColumn,
+  readTechIntelPrefs,
+  saveTechIntelPrefs,
   type TechIntelItem,
+  type TechIntelPreset,
+  type TechIntelSortBy,
+  type TechIntelSortPrefs,
   type TechIntelSubscription,
   type TechIntelSummary,
 } from "@/components/TechIntelPanel";
@@ -797,6 +805,7 @@ export function Dashboard() {
   const [techIntel, setTechIntel] = useState<TechIntelItem[]>([]);
   const [techIntelSummary, setTechIntelSummary] = useState<TechIntelSummary | null>(null);
   const [techIntelLoading, setTechIntelLoading] = useState(false);
+  const [intelPrefs, setIntelPrefs] = useState<TechIntelSortPrefs>(() => readTechIntelPrefs());
   const [techIntelRefreshing, setTechIntelRefreshing] = useState(false);
   const [selectedIntel, setSelectedIntel] = useState<TechIntelItem | null>(null);
   const [subscriptionsOpen, setSubscriptionsOpen] = useState(false);
@@ -844,10 +853,12 @@ export function Dashboard() {
     setFeedMode(isEngineerFeedDefault ? "intel" : "news");
   }, [isEngineerFeedDefault]);
 
-  const loadTechIntel = async () => {
+  const loadTechIntel = async (prefsOverride?: TechIntelSortPrefs) => {
+    const activePrefs = prefsOverride || intelPrefs;
     setTechIntelLoading(true);
     try {
-      const res: any = await api.get("/tech-intel?limit=40");
+      const qs = buildTechIntelQueryParams(activePrefs, { limit: 40 });
+      const res: any = await api.get(`/tech-intel?${qs}`);
       setTechIntel(Array.isArray(res?.items) ? res.items : []);
       setTechIntelSummary(res?.summary || null);
     } catch {
@@ -855,6 +866,20 @@ export function Dashboard() {
     } finally {
       setTechIntelLoading(false);
     }
+  };
+
+  const handleIntelPresetChange = (nextPreset: TechIntelPreset) => {
+    const nextPrefs = nextPrefsForPreset(nextPreset);
+    setIntelPrefs(nextPrefs);
+    saveTechIntelPrefs(nextPrefs);
+    void loadTechIntel(nextPrefs);
+  };
+
+  const handleIntelSortChange = (column: TechIntelSortBy) => {
+    const nextPrefs = nextSortPrefsForColumn(intelPrefs, column);
+    setIntelPrefs(nextPrefs);
+    saveTechIntelPrefs(nextPrefs);
+    void loadTechIntel(nextPrefs);
   };
 
   const loadCustomerNews = async () => {
@@ -934,7 +959,8 @@ export function Dashboard() {
         // 按角色分流加载顶部跑马灯与底部情报/动态源（独立异步，不阻塞主数据）
         if (isEngineerFeedDefault) {
           setTechIntelLoading(true);
-          api.get("/tech-intel?limit=40").then((intelRes: any) => {
+          const qs = buildTechIntelQueryParams(intelPrefs, { limit: 40 });
+          api.get(`/tech-intel?${qs}`).then((intelRes: any) => {
             if (!cancelled) {
               setTechIntel(Array.isArray(intelRes?.items) ? intelRes.items : []);
               setTechIntelSummary(intelRes?.summary || null);
@@ -1538,6 +1564,12 @@ export function Dashboard() {
             isCompactViewport={isCompactViewport}
             canRefresh={canRefreshTechIntel}
             canSwitchFeed={canSwitchIntelFeed}
+            preset={intelPrefs.preset}
+            sortBy={intelPrefs.sortBy}
+            sortDir={intelPrefs.sortDir}
+            onPresetChange={handleIntelPresetChange}
+            onSortChange={handleIntelSortChange}
+            onViewAll={() => navigate("/tech-intel")}
             onSelect={setSelectedIntel}
             onRefresh={handleRefreshTechIntel}
             onOpenSubscriptions={handleOpenSubscriptions}
