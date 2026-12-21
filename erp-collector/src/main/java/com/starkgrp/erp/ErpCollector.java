@@ -63,8 +63,17 @@ public final class ErpCollector {
             runQuery(args.length > 1 ? args[1] : "");
             return;
         }
-        boolean once = args.length > 0 && args[0].equals("--once");
-        if (!"true".equalsIgnoreCase(env("ERP_SYNC_ENABLED", "false"))) {
+        // 回写模式：仅起 HTTP 写回服务（compose 内网），不跑同步
+        if (args.length > 0 && args[0].equals("--writer")) {
+            runWriter();
+            return;
+        }
+        // 诊断执行模式（联调专用）：执行单条 SQL 后 ROLLBACK（不落数据），验证语句可行性
+        if (args.length > 0 && args[0].equals("--exec")) {
+            runExec(args.length > 1 ? args[1] : "");
+            return;
+        }
+        boolean once = args.length > 0 && args[0].equals("--once");        if (!"true".equalsIgnoreCase(env("ERP_SYNC_ENABLED", "false"))) {
             System.out.println("[erp-collector] ERP_SYNC_ENABLED != true，同步未启用，退出。");
             return;
         }
@@ -162,6 +171,157 @@ public final class ErpCollector {
         }
         c.setReadOnly(true);
         return c;
+    }
+
+    // ============ CTL 回写（徐 2026-12-21 拍板 B 方案；仅测试库试点，生产需徐单独批准） ============
+
+    /** COM_CTL 可写列白名单（33 列实测）；CTLNO 由取号生成不直接接受外部值 */
+    private static final Set<String> CTL_WRITABLE_COLUMNS = Set.of(
+            "EMPNO", "SALES", "ZONE", "CURRENCY", "DES", "CUST", "AMT", "CLOSE_DATE", "CLOSE_AMT",
+            "CTL_VALIDATE", "CTL_TYPE", "CONTRACT_NBR", "PROJECT_DESC", "PUR_PAYTERM", "PAYTERM_DESC",
+            "ORI_CUS_ORD", "CUS_CURRENCY", "NOT_REASON", "AR_REASON", "EXP_RECDATE", "CUS_ID",
+            "RECEIVED_AMT", "CUR_RATE", "FOREIGN_AMT", "CTL_PHASE", "RECENTLY_AMT", "AR_CLASS",
+            "CLOSE_TYPE", "IVO_DATE", "IVO_AMT", "COM_BEG_DATE", "COM_END_DATE");
+
+    /** 回写服务：POST /writeback/ctl（compose 内网）；body 为 COM_CTL 字段 JSON（缺 CURRENCY/ZONE/CUST/EMPNO/SALES 必填） */
+    private static void runWriter() throws Exception {
+        int port = Integer.parseInt(env("ERP_WRITER_PORT", "8080"));
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("0.0.0.0", port), 0);
+        server.createContext("/writeback/ctl", ErpCollector::handleCtlWriteback);
+        server.start();
+        System.out.println("[erp-writer] CTL 回写服务监听 :" + port + "（仅内网）");
+        Thread.currentThread().join();
+    }
+
+    private static void handleCtlWriteback(com.sun.net.httpserver.HttpExchange ex) throws java.io.IOException {
+        try {
+            if (!"POST".equals(ex.getRequestMethod())) {
+                respond(ex, 405, "{\"error\":\"only POST\"}");
+                return;
+            }
+            Map<String, Object> body = JSON.readValue(ex.getRequestBody().readAllBytes(), Map.class);
+            String ctlno = writeCtl(body);
+            respond(ex, 200, "{\"ok\":true,\"ctlno\":\"" + ctlno + "\"}");
+        } catch (Exception e) {
+            respond(ex, 500, JSON.writeValueAsString(Map.of("error", String.valueOf(e.getMessage()))));
+        }
+    }
+
+    private static void respond(com.sun.net.httpserver.HttpExchange ex, int code, String json) throws java.io.IOException {
+        byte[] out = json.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        ex.sendResponseHeaders(code, out.length);
+        ex.getResponseBody().write(out);
+        ex.close();
+    }
+
+    /**
+     * 取号+插入同一事务，主键冲突（ORA-00001）自动重试最多 5 次。
+     * 编号 = 案别(CURRENCY) + 部门(ZONE) + 当前年 2 位 + 5 位流水（MAX+1，PK_CTL 兜底）。
+     */
+    private static String writeCtl(Map<String, Object> body) throws Exception {
+        for (String required : List.of("CURRENCY", "ZONE", "CUST", "EMPNO", "SALES")) {
+            if (Objects.toString(body.get(required), "").isBlank()) {
+                throw new IllegalArgumentException("必填字段缺失：" + required);
+            }
+        }
+        String currency = String.valueOf(body.get("CURRENCY"));
+        String zone = String.valueOf(body.get("ZONE"));
+        String yy = String.format("%02d", java.time.Year.now().getValue() % 100);
+        String prefix = currency + zone + yy;
+
+        try (Connection oracle = openOracle(requireEnv("ERP_JDBC_URL"), true)) {
+            oracle.setAutoCommit(false);
+            for (int attempt = 1; attempt <= 5; attempt++) {
+                String ctlno = nextCtlno(oracle, prefix);
+                try {
+                    insertCtl(oracle, ctlno, body);
+                    if (Objects.toString(body.get("CONTRACT_NBR"), "").isBlank() == false) {
+                        insertContractLink(oracle, String.valueOf(body.get("CONTRACT_NBR")), ctlno);
+                    }
+                    oracle.commit();
+                    System.out.println("[erp-writer] 已生成 CTLNO=" + ctlno + "（第 " + attempt + " 次取号）");
+                    return ctlno;
+                } catch (SQLException e) {
+                    oracle.rollback();
+                    // ORA-00001 主键冲突：重取号重试；其他错误直接抛
+                    if (e.getErrorCode() != 1 || attempt == 5) throw e;
+                    System.err.println("[erp-writer] 取号冲突重试 " + attempt + "：" + ctlno);
+                }
+            }
+            throw new IllegalStateException("取号重试耗尽");
+        }
+    }
+
+    private static String nextCtlno(Connection oracle, String prefix) throws SQLException {
+        try (PreparedStatement ps = oracle.prepareStatement(
+                "SELECT MAX(CTLNO) FROM STARK.COM_CTL WHERE CTLNO LIKE ?")) {
+            ps.setString(1, prefix + "%");
+            try (ResultSet rs = ps.executeQuery()) {
+                String max = rs.next() ? rs.getString(1) : null;
+                int seq = 0;
+                if (max != null && max.length() == 10) {
+                    seq = Integer.parseInt(max.substring(5)) + 1;
+                } else if (max != null) {
+                    seq = 1;
+                } else {
+                    seq = 1;
+                }
+                return prefix + String.format("%05d", seq);
+            }
+        }
+    }
+
+    /** SQL 字面量转义（9i PreparedStatement 绑定不兼容 ORA-01461，改文本 SQL；列白名单+值转义防注入） */
+    private static String sqlLiteral(Object v) {
+        if (v == null) return "NULL";
+        return "'" + Objects.toString(v).replace("'", "''") + "'";
+    }
+
+    private static void insertCtl(Connection oracle, String ctlno, Map<String, Object> body) throws SQLException {
+        List<String> cols = new ArrayList<>();
+        List<String> values = new ArrayList<>();
+        cols.add("CTLNO");
+        values.add(sqlLiteral(ctlno));
+        for (String key : body.keySet()) {
+            if (CTL_WRITABLE_COLUMNS.contains(key)) {
+                cols.add(key);
+                values.add(sqlLiteral(body.get(key)));
+            }
+        }
+        if (!body.containsKey("INDATE")) {
+            cols.add("INDATE");
+            values.add("SYSDATE");
+        }
+        if (!body.containsKey("CTL_VALIDATE")) {
+            cols.add("CTL_VALIDATE");
+            values.add("'1'");
+        }
+        String sql = "INSERT INTO STARK.COM_CTL (" + String.join(",", cols) + ") VALUES (" + String.join(",", values) + ")";
+        try (Statement st = oracle.createStatement()) {
+            st.executeUpdate(sql);
+        }
+    }
+
+    private static void insertContractLink(Connection oracle, String contractNbr, String ctlno) throws SQLException {
+        try (Statement st = oracle.createStatement()) {
+            st.executeUpdate("INSERT INTO STARK.COM_CTL_CONTRACT (CONTRACT_NBR, CTLNO, PK_NO) VALUES ("
+                    + sqlLiteral(contractNbr) + ", " + sqlLiteral(ctlno)
+                    + ", (SELECT NVL(MAX(PK_NO),0)+1 FROM STARK.COM_CTL_CONTRACT))");
+        }
+    }
+
+    /** 诊断执行：单条 SQL 执行后回滚（不落数据），验证语句在 9i 上的可行性 */
+    private static void runExec(String sql) throws Exception {
+        try (Connection oracle = openOracle(requireEnv("ERP_JDBC_URL"), false)) {
+            oracle.setAutoCommit(false);
+            try (Statement st = oracle.createStatement()) {
+                int n = st.executeUpdate(sql);
+                System.out.println("EXEC OK affected=" + n + "（已 ROLLBACK 不落数据）");
+            } finally {
+                oracle.rollback();
+            }
+        }
     }
 
     /** 只读 SQL 诊断（联调用）：仅允许 SELECT/WITH 开头，打印结果集 */
