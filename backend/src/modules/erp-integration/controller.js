@@ -30,14 +30,14 @@ async function health(_req, res) {
   const tables = []
   for (const table of ['erp_raw_customers', 'erp_raw_inventory', 'erp_raw_purchase', 'erp_raw_shipment']) {
     const run = runs.find((r) => r.tableName === table) || null
-    const [{ rows }] = await query(`SELECT COUNT(*) AS rows FROM ${table}`)
+    const [{ rowCount }] = await query(`SELECT COUNT(*) AS rowCount FROM ${table}`)
     const [{ lastSyncedAt }] = await query(`SELECT MAX(last_synced_at) AS lastSyncedAt FROM ${table}`)
     let status = 'green'
     if (!enabled) status = 'disabled'
     else if (!run) status = 'yellow'
     else if (Number(run.errors) > 0) status = 'red'
     else if (Date.now() - new Date(run.lastRunAt).getTime() > intervalMinutes() * 2 * 60_000) status = 'yellow'
-    tables.push({ table, status, rows: Number(rows), lastSyncedAt, lastRun: run })
+    tables.push({ table, status, rows: Number(rowCount), lastSyncedAt, lastRun: run })
   }
   res.json({ enabled, intervalMinutes: intervalMinutes(), tables })
 }
@@ -210,6 +210,27 @@ function safeParse(text) {
   try { return JSON.parse(text) } catch { return null }
 }
 
+/** 客户详情「ERP 档案对照」：按 OMS 客户 id 查绑定 + 镜像档案（自包含 ensure，不侵入 customers 模块） */
+async function customerBinding(req, res) {
+  await ensureErpIntegrationSchema()
+  const omsId = Number(req.params.omsCustomerId)
+  if (!omsId) throw badRequest('omsCustomerId 不合法')
+  const rows = await query('SELECT erp_customer_no AS erpCustomerNo, erp_synced_at AS erpSyncedAt FROM customers WHERE id = :id LIMIT 1', { id: omsId })
+  if (!rows[0]) throw notFound('客户不存在')
+  const binding = rows[0]
+  if (!binding.erpCustomerNo) return res.json({ bound: false })
+  const raw = await query(
+    'SELECT cus_no AS cusNo, cus_name AS cusName, raw_json AS rawJson, last_synced_at AS lastSyncedAt FROM erp_raw_customers WHERE cus_no = :cusNo LIMIT 1',
+    { cusNo: binding.erpCustomerNo },
+  )
+  res.json({
+    bound: true,
+    erpCustomerNo: binding.erpCustomerNo,
+    erpSyncedAt: binding.erpSyncedAt,
+    profile: raw[0] ? { cusNo: raw[0].cusNo, cusName: raw[0].cusName, raw: safeParse(raw[0].rawJson), lastSyncedAt: raw[0].lastSyncedAt } : null,
+  })
+}
+
 module.exports = {
   health,
   searchCustomers,
@@ -220,4 +241,5 @@ module.exports = {
   listAlign,
   runAlign,
   reviewAlign,
+  customerBinding,
 }
