@@ -1143,11 +1143,11 @@
   color: var(--sidebar-accent-foreground);
 }
 
-/* 左侧导航图标语义化悬停动效 v2（参考 Muse App）：每个图标按自身语义独立运动，仅 GPU 轻量动画，不影响布局 */
+/* 左侧导航图标语义化悬停动效 v3（参考 Muse App）：幅度更明显、时长更从容、发光更醒目，仅 GPU 轻量动画，不影响布局 */
 .oms-nav-icon {
   transform-origin: center;
   overflow: visible;
-  transition: opacity 0.18s ease, color 0.18s ease;
+  transition: opacity 0.2s ease, color 0.2s ease, filter 0.2s ease;
 }
 
 .oms-nav-icon * {
@@ -1156,63 +1156,63 @@
 }
 
 @keyframes oms-icon-dash-pop {
-  0% { transform: scale(1); }
-  38% { transform: scale(1.18) translateY(-0.6px); }
-  72% { transform: scale(0.96); }
-  100% { transform: scale(1); }
+  0% { transform: scale(1) translateY(0); }
+  35% { transform: scale(1.32) translateY(-1.6px); }
+  68% { transform: scale(0.9) translateY(0.4px); }
+  100% { transform: scale(1) translateY(0); }
 }
 
 @keyframes oms-icon-check-draw {
-  0% { stroke-dashoffset: 14; opacity: 0.35; }
-  65% { stroke-dashoffset: 0; opacity: 1; }
-  100% { stroke-dashoffset: 0; opacity: 1; }
+  0% { stroke-dashoffset: 18; opacity: 0.15; transform: scale(0.88); }
+  58% { stroke-dashoffset: 0; opacity: 1; transform: scale(1.16); }
+  100% { stroke-dashoffset: 0; opacity: 1; transform: scale(1); }
 }
 
 @keyframes oms-icon-line-nudge {
-  0% { transform: translateX(0); opacity: 0.7; }
-  45% { transform: translateX(1.6px); opacity: 1; }
+  0% { transform: translateX(0); opacity: 0.35; }
+  45% { transform: translateX(3.2px); opacity: 1; }
   100% { transform: translateX(0); opacity: 1; }
 }
 
 @keyframes oms-icon-pen-write {
   0% { transform: translate(0, 0) rotate(0deg); }
-  22% { transform: translate(-1.4px, 0.8px) rotate(-10deg); }
-  48% { transform: translate(0.9px, -0.4px) rotate(6deg); }
-  74% { transform: translate(-0.8px, 0.4px) rotate(-6deg); }
+  20% { transform: translate(-2.8px, 1.5px) rotate(-18deg); }
+  46% { transform: translate(2px, -1px) rotate(14deg); }
+  72% { transform: translate(-1.8px, 1px) rotate(-12deg); }
   100% { transform: translate(0, 0) rotate(0deg); }
 }
 
 @keyframes oms-icon-page-flip {
-  0% { transform: perspective(60px) rotateY(0deg) rotate(0deg); }
-  35% { transform: perspective(60px) rotateY(-28deg) rotate(-2deg); }
-  70% { transform: perspective(60px) rotateY(10deg) rotate(1deg); }
-  100% { transform: perspective(60px) rotateY(0deg) rotate(0deg); }
+  0% { transform: perspective(48px) rotateY(0deg) rotate(0deg); }
+  32% { transform: perspective(48px) rotateY(-46deg) rotate(-5deg); }
+  68% { transform: perspective(48px) rotateY(18deg) rotate(3deg); }
+  100% { transform: perspective(48px) rotateY(0deg) rotate(0deg); }
 }
 
 @keyframes oms-icon-clipboard-nod {
   0% { transform: rotate(0deg) translateY(0); }
-  30% { transform: rotate(-6deg) translateY(-1px); }
-  65% { transform: rotate(3deg) translateY(0); }
+  28% { transform: rotate(-12deg) translateY(-2px); }
+  62% { transform: rotate(7deg) translateY(0.5px); }
   100% { transform: rotate(0deg) translateY(0); }
 }
 
 @keyframes oms-icon-user-bob {
   0% { transform: translateY(0); }
-  40% { transform: translateY(-1.8px); }
-  75% { transform: translateY(0.4px); }
+  36% { transform: translateY(-3.4px); }
+  70% { transform: translateY(0.9px); }
   100% { transform: translateY(0); }
 }
 
 @keyframes oms-icon-led-blink {
   0%, 100% { opacity: 1; transform: scale(1); }
-  35% { opacity: 0.25; transform: scale(0.85); }
-  70% { opacity: 1; transform: scale(1.45); }
+  32% { opacity: 0.1; transform: scale(0.7); }
+  68% { opacity: 1; transform: scale(1.85); }
 }
 
 @keyframes oms-icon-window-glow {
-  0%, 100% { opacity: 1; }
-  35% { opacity: 0.25; }
-  65% { opacity: 1; transform: scaleX(1.12); }
+  0%, 100% { opacity: 1; transform: scaleX(1); }
+  32% { opacity: 0.15; transform: scaleX(0.9); }
+  65% { opacity: 1; transform: scaleX(1.3); }
 }
 
 @keyframes oms-icon-clock-spin {
@@ -1222,24 +1222,25 @@
 
 @keyframes oms-icon-sparkle-turn {
   0% { transform: rotate(0deg) scale(1); }
-  45% { transform: rotate(90deg) scale(1.12); }
-  100% { transform: rotate(90deg) scale(1); }
+  45% { transform: rotate(180deg) scale(1.28); }
+  100% { transform: rotate(180deg) scale(1); }
 }
 
 @keyframes oms-icon-sparkle-twinkle {
   0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.2; transform: scale(0.6); }
+  38% { opacity: 0.1; transform: scale(0.35); }
+  72% { opacity: 1; transform: scale(1.35); }
 }
 
 @keyframes oms-icon-gear-spin {
   0% { transform: rotate(0deg); }
-  100% { transform: rotate(90deg); }
+  100% { transform: rotate(180deg); }
 }
 
 @keyframes oms-icon-shield-pulse {
   0% { transform: translateY(0) scale(1); }
-  38% { transform: translateY(-1.4px) scale(1.09); }
-  72% { transform: translateY(0.2px) scale(0.99); }
+  36% { transform: translateY(-2.4px) scale(1.2); }
+  70% { transform: translateY(0.5px) scale(0.96); }
   100% { transform: translateY(0) scale(1); }
 }
 
@@ -1247,160 +1248,165 @@
   .oms-nav-item:hover .oms-nav-icon {
     opacity: 1;
     color: var(--oms-accent-bar, var(--primary));
+    filter: drop-shadow(0 0 3px color-mix(in oklab, currentColor 45%, transparent));
   }
 
-  /* 1. 运营总览（4 格面板）：错峰轻弹激活 */
+  /* 1. 运营总览（4 格面板）：错峰明显弹跳激活 */
   .oms-nav-item[data-nav-key="dashboard"]:hover .oms-nav-icon rect:nth-child(1) {
-    animation: oms-icon-dash-pop 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+    animation: oms-icon-dash-pop 0.68s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
   }
   .oms-nav-item[data-nav-key="dashboard"]:hover .oms-nav-icon rect:nth-child(2) {
-    animation: oms-icon-dash-pop 0.48s cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+    animation: oms-icon-dash-pop 0.68s cubic-bezier(0.22, 1, 0.36, 1) 85ms both;
   }
   .oms-nav-item[data-nav-key="dashboard"]:hover .oms-nav-icon rect:nth-child(3) {
-    animation: oms-icon-dash-pop 0.48s cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+    animation: oms-icon-dash-pop 0.68s cubic-bezier(0.22, 1, 0.36, 1) 170ms both;
   }
   .oms-nav-item[data-nav-key="dashboard"]:hover .oms-nav-icon rect:nth-child(4) {
-    animation: oms-icon-dash-pop 0.48s cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+    animation: oms-icon-dash-pop 0.68s cubic-bezier(0.22, 1, 0.36, 1) 255ms both;
   }
 
-  /* 2. 待办中心（清单+勾）：对勾重绘 + 三行错峰右滑 */
+  /* 2. 待办中心（清单+勾）：对勾重绘弹出 + 三行错峰右滑 */
   .oms-nav-item[data-nav-key="approval-tasks"]:hover .oms-nav-icon path:nth-child(2) {
-    stroke-dasharray: 14;
-    animation: oms-icon-check-draw 0.46s ease-out both;
+    stroke-dasharray: 18;
+    animation: oms-icon-check-draw 0.7s ease-out both;
   }
   .oms-nav-item[data-nav-key="approval-tasks"]:hover .oms-nav-icon path:nth-child(3) {
-    animation: oms-icon-line-nudge 0.42s ease-out 40ms both;
+    animation: oms-icon-line-nudge 0.6s ease-out 60ms both;
   }
   .oms-nav-item[data-nav-key="approval-tasks"]:hover .oms-nav-icon path:nth-child(4) {
-    animation: oms-icon-line-nudge 0.42s ease-out 100ms both;
+    animation: oms-icon-line-nudge 0.6s ease-out 150ms both;
   }
   .oms-nav-item[data-nav-key="approval-tasks"]:hover .oms-nav-icon path:nth-child(5) {
-    animation: oms-icon-line-nudge 0.42s ease-out 160ms both;
+    animation: oms-icon-line-nudge 0.6s ease-out 240ms both;
   }
 
-  /* 3. 工单填写（写字板+笔）：笔尖轻快书写摆动 */
+  /* 3. 工单填写（写字板+笔）：笔尖大幅书写摆动 */
   .oms-nav-item[data-nav-key="service-report"]:hover .oms-nav-icon path:nth-child(5) {
     transform-origin: 18px 14px;
     transform-box: view-box;
-    animation: oms-icon-pen-write 0.62s ease-in-out both;
+    animation: oms-icon-pen-write 0.85s ease-in-out both;
   }
   .oms-nav-item[data-nav-key="service-report"]:hover .oms-nav-icon path:nth-child(4) {
-    animation: oms-icon-line-nudge 0.4s ease-out 140ms both;
+    animation: oms-icon-line-nudge 0.58s ease-out 180ms both;
   }
 
-  /* 4. 工单处理（文档）：轻微翻页 + 正文线逐行微动 */
+  /* 4. 工单处理（文档）：明显翻页翻转 + 正文线逐行滑动 */
   .oms-nav-item[data-nav-key="service-orders"]:hover .oms-nav-icon {
-    animation: oms-icon-page-flip 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: oms-icon-page-flip 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
   .oms-nav-item[data-nav-key="service-orders"]:hover .oms-nav-icon path:nth-child(3) {
-    animation: oms-icon-line-nudge 0.4s ease-out 60ms both;
+    animation: oms-icon-line-nudge 0.56s ease-out 90ms both;
   }
   .oms-nav-item[data-nav-key="service-orders"]:hover .oms-nav-icon path:nth-child(4) {
-    animation: oms-icon-line-nudge 0.4s ease-out 120ms both;
+    animation: oms-icon-line-nudge 0.56s ease-out 180ms both;
   }
   .oms-nav-item[data-nav-key="service-orders"]:hover .oms-nav-icon path:nth-child(5) {
-    animation: oms-icon-line-nudge 0.4s ease-out 180ms both;
+    animation: oms-icon-line-nudge 0.56s ease-out 270ms both;
   }
 
-  /* 5. 订购申请 MR（签署文档）：钢笔签字滑笔 */
+  /* 5. 订购申请 MR（签署文档）：钢笔大幅签字滑笔 */
   .oms-nav-item[data-nav-key="mr"]:hover .oms-nav-icon path:nth-child(2) {
     transform-origin: 17px 14px;
     transform-box: view-box;
-    animation: oms-icon-pen-write 0.62s ease-in-out both;
+    animation: oms-icon-pen-write 0.85s ease-in-out both;
   }
   .oms-nav-item[data-nav-key="mr"]:hover .oms-nav-icon path:nth-child(3) {
-    animation: oms-icon-line-nudge 0.45s ease-out 120ms both;
+    animation: oms-icon-line-nudge 0.6s ease-out 160ms both;
   }
 
-  /* 6. 巡检计划（夹板+勾）：夹板轻点 + 对勾描边绘制 */
+  /* 6. 巡检计划（夹板+勾）：夹板明显点头 + 对勾描边绘制 */
   .oms-nav-item[data-nav-key="inspection-schedules"]:hover .oms-nav-icon {
-    animation: oms-icon-clipboard-nod 0.48s ease-out both;
+    animation: oms-icon-clipboard-nod 0.7s ease-out both;
   }
   .oms-nav-item[data-nav-key="inspection-schedules"]:hover .oms-nav-icon path:nth-child(3) {
-    stroke-dasharray: 14;
-    animation: oms-icon-check-draw 0.5s ease-out 60ms both;
+    stroke-dasharray: 18;
+    animation: oms-icon-check-draw 0.72s ease-out 80ms both;
   }
 
-  /* 7. 客户档案（人群）：前后两人错落轻跃 */
+  /* 7. 客户档案（人群）：前后两人明显错落跃起 */
   .oms-nav-item[data-nav-key="customers"]:hover .oms-nav-icon path:nth-child(1),
   .oms-nav-item[data-nav-key="customers"]:hover .oms-nav-icon circle:nth-child(2) {
-    animation: oms-icon-user-bob 0.46s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+    animation: oms-icon-user-bob 0.68s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
   }
   .oms-nav-item[data-nav-key="customers"]:hover .oms-nav-icon path:nth-child(3),
   .oms-nav-item[data-nav-key="customers"]:hover .oms-nav-icon path:nth-child(4) {
-    animation: oms-icon-user-bob 0.46s cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
+    animation: oms-icon-user-bob 0.68s cubic-bezier(0.22, 1, 0.36, 1) 130ms both;
   }
 
-  /* 8. 设备资产（服务器）：上下机箱 LED 指示灯交替闪烁 */
+  /* 8. 设备资产（服务器）：上下机箱 LED 醒目交替闪烁 + 顶箱跃动 */
   .oms-nav-item[data-nav-key="devices"]:hover .oms-nav-icon line:nth-child(3) {
-    animation: oms-icon-led-blink 0.65s ease-in-out 2 both;
+    filter: drop-shadow(0 0 2.5px currentColor);
+    animation: oms-icon-led-blink 0.72s ease-in-out 2 both;
   }
   .oms-nav-item[data-nav-key="devices"]:hover .oms-nav-icon line:nth-child(4) {
-    animation: oms-icon-led-blink 0.65s ease-in-out 0.18s 2 both;
+    filter: drop-shadow(0 0 2.5px currentColor);
+    animation: oms-icon-led-blink 0.72s ease-in-out 0.22s 2 both;
   }
   .oms-nav-item[data-nav-key="devices"]:hover .oms-nav-icon rect:nth-child(1) {
-    animation: oms-icon-user-bob 0.45s ease-out both;
+    animation: oms-icon-user-bob 0.64s ease-out both;
   }
 
-  /* 9. 维保方目录（大楼）：楼层窗户自下而上依次点亮 */
+  /* 9. 维保方目录（大楼）：楼层窗户自下而上醒目点亮 */
   .oms-nav-item[data-nav-key="maintenance-parties"]:hover .oms-nav-icon path:nth-child(7) {
-    animation: oms-icon-window-glow 0.48s ease-out 0ms both;
+    animation: oms-icon-window-glow 0.64s ease-out 0ms both;
   }
   .oms-nav-item[data-nav-key="maintenance-parties"]:hover .oms-nav-icon path:nth-child(6) {
-    animation: oms-icon-window-glow 0.48s ease-out 70ms both;
+    animation: oms-icon-window-glow 0.64s ease-out 100ms both;
   }
   .oms-nav-item[data-nav-key="maintenance-parties"]:hover .oms-nav-icon path:nth-child(5) {
-    animation: oms-icon-window-glow 0.48s ease-out 140ms both;
+    animation: oms-icon-window-glow 0.64s ease-out 200ms both;
   }
   .oms-nav-item[data-nav-key="maintenance-parties"]:hover .oms-nav-icon path:nth-child(4) {
-    animation: oms-icon-window-glow 0.48s ease-out 210ms both;
+    animation: oms-icon-window-glow 0.64s ease-out 300ms both;
   }
 
-  /* 10. 假勤管理（日历+时钟）：日历轻摇 + 指针绕表盘中心旋转一圈 */
+  /* 10. 假勤管理（日历+时钟）：日历明显轻摇 + 指针绕表盘中心完整旋转一圈 */
   .oms-nav-item[data-nav-key="attendance"]:hover .oms-nav-icon path:nth-child(5) {
     transform-box: view-box;
     transform-origin: 16px 16px;
-    animation: oms-icon-clock-spin 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: oms-icon-clock-spin 0.95s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
   .oms-nav-item[data-nav-key="attendance"]:hover .oms-nav-icon path:nth-child(1) {
-    animation: oms-icon-clipboard-nod 0.5s ease-out both;
+    animation: oms-icon-clipboard-nod 0.72s ease-out both;
   }
 
-  /* 11. 智能报表（星芒）：主星旋亮 + 小星错峰闪烁 */
+  /* 11. 智能报表（星芒）：主星半圈旋亮发光 + 小星强烈闪烁 */
   .oms-nav-item[data-nav-key="smart-report"]:hover .oms-nav-icon path:nth-child(1) {
-    filter: drop-shadow(0 0 3px currentColor);
-    animation: oms-icon-sparkle-turn 0.58s cubic-bezier(0.22, 1, 0.36, 1) both;
+    filter: drop-shadow(0 0 5.5px currentColor);
+    animation: oms-icon-sparkle-turn 0.82s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
   .oms-nav-item[data-nav-key="smart-report"]:hover .oms-nav-icon path:nth-child(2),
   .oms-nav-item[data-nav-key="smart-report"]:hover .oms-nav-icon path:nth-child(3) {
     transform-box: view-box;
     transform-origin: 20px 5px;
-    animation: oms-icon-sparkle-twinkle 0.55s ease-in-out both;
+    filter: drop-shadow(0 0 3px currentColor);
+    animation: oms-icon-sparkle-twinkle 0.75s ease-in-out both;
   }
   .oms-nav-item[data-nav-key="smart-report"]:hover .oms-nav-icon path:nth-child(4),
   .oms-nav-item[data-nav-key="smart-report"]:hover .oms-nav-icon path:nth-child(5) {
     transform-box: view-box;
     transform-origin: 4px 18px;
-    animation: oms-icon-sparkle-twinkle 0.55s ease-in-out 0.16s both;
+    filter: drop-shadow(0 0 3px currentColor);
+    animation: oms-icon-sparkle-twinkle 0.75s ease-in-out 0.22s both;
   }
 
-  /* 12. 成员与角色（用户+小齿轮）：小齿轮绕 (18,15) 转动 */
+  /* 12. 成员与角色（用户+小齿轮）：小齿轮绕 (18,15) 大幅旋转 180° */
   .oms-nav-item[data-nav-key="users"]:hover .oms-nav-icon circle:nth-child(1),
   .oms-nav-item[data-nav-key="users"]:hover .oms-nav-icon path:nth-child(n+4) {
     transform-box: view-box;
     transform-origin: 18px 15px;
-    animation: oms-icon-gear-spin 0.58s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    animation: oms-icon-gear-spin 0.82s cubic-bezier(0.34, 1.56, 0.64, 1) both;
   }
 
-  /* 13. 操作审计（盾牌）：守护轻弹 + 柔光晕染 */
+  /* 13. 操作审计（盾牌）：守护醒目跃起 + 主题色光晕 */
   .oms-nav-item[data-nav-key="audit-logs"]:hover .oms-nav-icon {
-    filter: drop-shadow(0 0 3.5px currentColor);
-    animation: oms-icon-shield-pulse 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+    filter: drop-shadow(0 0 6px currentColor);
+    animation: oms-icon-shield-pulse 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
-  /* 14. 系统设置（齿轮）：弹性顺时针旋转 90° */
+  /* 14. 系统设置（齿轮）：弹性顺时针旋转 180° */
   .oms-nav-item[data-nav-key="settings"]:hover .oms-nav-icon {
-    animation: oms-icon-gear-spin 0.56s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    animation: oms-icon-gear-spin 0.82s cubic-bezier(0.34, 1.56, 0.64, 1) both;
   }
 }
 
