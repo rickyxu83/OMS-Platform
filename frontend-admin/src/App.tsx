@@ -20,6 +20,7 @@ const MrFormPage = lazy(() => import("@/packages/mr/MrFormPage").then((module) =
 const MrPrintPage = lazy(() => import("@/packages/mr/MrPrintPage").then((module) => ({ default: module.MrPrintPage })))
 const InspectionSchedules = lazy(() => import("@/pages/InspectionSchedules").then((module) => ({ default: module.InspectionSchedules })))
 const Customers = lazy(() => import("@/pages/Customers").then((module) => ({ default: module.Customers })))
+const ErpExplorer = lazy(() => import("@/pages/ErpExplorer"))
 const Devices = lazy(() => import("@/pages/Devices").then((module) => ({ default: module.Devices })))
 const MaintenanceParties = lazy(() => import("@/pages/MaintenanceParties").then((module) => ({ default: module.MaintenanceParties })))
 const Timesheets = lazy(() => import("@/pages/Timesheets").then((module) => ({ default: module.Timesheets })))
@@ -38,6 +39,8 @@ const ROUTE_ACCESS_PERMISSIONS: Record<string, string[]> = {
   mr: ["mr.view"],
   "inspection-schedules": ["inspection.view"],
   customers: ["customer.view"],
+  // ERP 速查：业务/工程师/内勤均可只读查询（库存/采购/出货），绑定管理另限角色
+  erp: ["customer.view", "order.engineer.own", "dashboard.view"],
   devices: ["device.view"],
   "maintenance-parties": ["maintenance-party.view"],
   timesheets: ["timesheet.view"],
@@ -348,6 +351,14 @@ export default function App() {
             element={
               <ProtectedAdminPage allowPermissions={ROUTE_ACCESS_PERMISSIONS.customers}>
                 <Customers />
+              </ProtectedAdminPage>
+            }
+          />
+          <Route
+            path="/erp"
+            element={
+              <ProtectedAdminPage allowPermissions={ROUTE_ACCESS_PERMISSIONS.erp}>
+                <ErpExplorer />
               </ProtectedAdminPage>
             }
           />

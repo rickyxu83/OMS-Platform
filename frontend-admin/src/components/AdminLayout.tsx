@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   ListTodo,
   ClipboardPenLine,
+  Database,
   FileText,
   FileSignature,
   ClipboardCheck,
@@ -124,6 +125,7 @@ const STRINGS: Record<AppLang, {
       mr: "订购申请（MR）",
       "inspection-schedules": "巡检计划",
       customers: "客户档案",
+      erp: "ERP 速查",
       devices: "设备资产",
       "maintenance-parties": "维保方目录",
       attendance: "假勤管理（内测）",
@@ -183,6 +185,7 @@ const STRINGS: Record<AppLang, {
       mr: "訂購申請（MR）",
       "inspection-schedules": "巡檢計畫",
       customers: "客戶檔案",
+      erp: "ERP 速查",
       devices: "設備資產",
       "maintenance-parties": "維保方目錄",
       attendance: "假勤管理（內測）",
@@ -233,6 +236,7 @@ const NAV_CONFIG: Array<{ groupKey: string; items: NavConfigItem[] }> = [
     groupKey: "assets",
     items: [
       { labelKey: "customers", icon: Users, path: "customers", requiredPermissions: ["customer.view"] },
+      { labelKey: "erp", icon: Database, path: "erp", requiredPermissions: ["customer.view", "order.engineer.own", "dashboard.view"] },
       { labelKey: "devices", icon: Server, path: "devices", requiredPermissions: ["device.view"] },
       { labelKey: "maintenance-parties", icon: Building2, path: "maintenance-parties", requiredPermissions: ["maintenance-party.view"] },
     ],
@@ -281,6 +285,7 @@ const MOBILE_NAV_LABELS: Record<"zh-CN" | "zh-TW", Record<string, string>> = {
     mr: "MR",
     "inspection-schedules": "巡检",
     customers: "客户",
+    erp: "ERP 速查",
     devices: "设备",
     "maintenance-parties": "维保方",
     attendance: "假勤",
@@ -297,6 +302,7 @@ const MOBILE_NAV_LABELS: Record<"zh-CN" | "zh-TW", Record<string, string>> = {
     mr: "MR",
     "inspection-schedules": "巡檢",
     customers: "客戶",
+    erp: "ERP 速查",
     devices: "設備",
     "maintenance-parties": "維保方",
     attendance: "假勤",
@@ -372,6 +378,8 @@ function displayUserName(user: Record<string, any> | null | undefined) {
 }
 
 const IS_TEST_SERVER = String(import.meta.env.VITE_APP_ENVIRONMENT || "").toLowerCase() === "test";
+const ENV_LABEL = String(import.meta.env.VITE_ENV_LABEL || "").trim();
+const TEST_ENV_LABEL = ENV_LABEL || "测试开发服务器";
 
 export function AdminLayout({ children }: AdminLayoutProps) {
   const navigate = useNavigate();
@@ -801,8 +809,8 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                   data-testid="sidebar-collapse-toggle"
                   onClick={toggleSidebarCollapse}
                   className="h-9 w-9 text-amber-950 hover:bg-amber-200/70"
-                  aria-label="展开侧边栏（测试开发服务器）"
-                  title="展开侧边栏 · 测试开发服务器"
+                  aria-label={`展开侧边栏（${TEST_ENV_LABEL}）`}
+                  title={`展开侧边栏 · ${TEST_ENV_LABEL}`}
                 >
                   <PanelLeftOpen className="h-4 w-4" />
                 </Button>
@@ -811,7 +819,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                   <div className="flex min-w-0 items-center gap-2.5 max-lg:gap-1.5">
                     <TriangleAlert className="h-5 w-5 shrink-0 max-lg:h-4 max-lg:w-4" aria-hidden="true" />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold leading-tight max-lg:text-[12.5px]">测试开发服务器</p>
+                      <p className="truncate text-sm font-bold leading-tight max-lg:text-[12.5px]">{TEST_ENV_LABEL}</p>
                       <p className="truncate text-[11px] font-medium leading-snug text-amber-900/90 max-lg:text-[10px]">
                         仅供测试，请勿录入正式业务数据
                       </p>
@@ -1290,6 +1298,19 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       <div className="relative z-[1] flex-1 flex flex-col min-w-0 overflow-hidden bg-transparent">
         {/* 手机端顶部安全区占位：独立于滚动容器之外，确保页面顶部内容与 sticky 工具条都不被刘海/灵动岛/系统顶栏遮挡；桌面隐藏，env=0 时高度为 0 */}
         <div aria-hidden="true" className="oms-mobile-safe-top shrink-0 lg:hidden" />
+
+        {ENV_LABEL ? (
+          <div
+            role="status"
+            data-testid="env-topbar-banner"
+            className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-400/80 bg-amber-100/95 px-3 py-1 text-xs font-medium text-amber-950"
+          >
+            <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+            <span className="truncate font-bold">{ENV_LABEL}</span>
+            <span className="hidden text-amber-800/70 sm:inline">·</span>
+            <span className="hidden truncate text-amber-900/90 sm:inline">仅供开发与整合测试，已禁用邮件与定时任务</span>
+          </div>
+        ) : null}
 
         {/* Page Content：key 随 pathname 变化触发进入动画，PUSH 右滑入、POP（返回）左滑入 */}
         {/* 注意：子容器必须用 min-h-full 而非固定 h-full，否则超高页面溢出出子容器后，滚动容器底部 padding 会失效导致最底按钮被底栏遮挡 */}

@@ -47,6 +47,7 @@ import { Skeleton } from "@/components/Skeleton";
 import { formatCount, formatDate } from "@/lib/format";
 import { useUrlParam } from "@/lib/use-url-param";
 import { EmptyState } from "@/components/EmptyState";
+import ErpCustomerPanel from "@/components/ErpCustomerPanel";
 import { ResponsiveCard, ResponsiveList } from "@/components/ResponsiveList";
 import { toast } from "sonner";
 
@@ -2331,6 +2332,11 @@ export function Customers() {
                     </DetailDrawerSection>
                   </DetailDrawerAside>
                 </DetailDrawerSplit>
+
+                {/* ERP 档案对照（M1）：绑定仅映射不覆盖，并排展示镜像档案 */}
+                {detailTarget ? (
+                  <ErpCustomerPanel omsCustomerId={detailTarget.id} omsName={detailTarget.name} />
+                ) : null}
 
                 <DetailDrawerFooter>
                   <Button variant="outline" onClick={() => setDetailTarget(null)}>
