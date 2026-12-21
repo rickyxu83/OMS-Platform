@@ -134,6 +134,7 @@ async function listAlign(req, res) {
     items: rows.map((r) => ({
       ...r,
       erpAddress: safeParse(r.erpRawJson)?.CUS_ADD1 || null,
+      erpRaw: safeParse(r.erpRawJson),
       erpRawJson: undefined,
     })),
   })
