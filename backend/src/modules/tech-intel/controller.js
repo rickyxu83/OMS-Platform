@@ -13,6 +13,11 @@ const { badRequest, notFound } = require('../../utils/http-error')
 async function list(req, res) {
   const result = await listTechIntel({
     limit: req.query.limit,
+    page: req.query.page,
+    pageSize: req.query.pageSize,
+    sortBy: String(req.query.sortBy || '').trim(),
+    sortDir: String(req.query.sortDir || '').trim(),
+    preset: String(req.query.preset || '').trim(),
     severity: String(req.query.severity || '').trim(),
     category: String(req.query.category || '').trim(),
     vendor: String(req.query.vendor || '').trim(),
