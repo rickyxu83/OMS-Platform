@@ -13,7 +13,7 @@ import ErpAlignDrawer from "@/components/ErpAlignDrawer";
  * - 库存默认仅看有货（零库存 21k 行没意义）；料号一键查采购/出货历史；出货一键查客户档案
  */
 
-type TabKey = "customers" | "inventory" | "purchase" | "shipment";
+type TabKey = "customers" | "inventory" | "purchase" | "shipment" | "employees";
 
 const TABS: Array<{ key: TabKey; label: string; hint: string }> = [
   { key: "customers", label: "查客户", hint: "全量 ERP 客户（876 家），可按需引入 OMS；点出货里的客户编号可联动查回这里" },
@@ -21,12 +21,13 @@ const TABS: Array<{ key: TabKey; label: string; hint: string }> = [
   { key: "purchase", label: "查采购", hint: "采购明细级：单号/供应商/料号/数量/单价/到货情况" },
   { key: "shipment", label: "查出货", hint: "出货明细级：单号/客户/料号/数量/单价；点客户编号联动查客户" },
 ];
+const EMP_TAB = { key: "employees" as TabKey, label: "员工工号", hint: "COM_SEC 员工镜像 ↔ OMS 用户按姓名自动匹配工号；唯一匹配可一键绑定，匹配不上手填兜底" };
 
 const STATUS_DOT: Record<string, string> = {
   green: "bg-emerald-500", yellow: "bg-amber-500", red: "bg-rose-500", disabled: "bg-muted-foreground/40",
 };
 const TABLE_LABEL: Record<string, string> = {
-  erp_raw_customers: "客户", erp_raw_inventory: "库存", erp_raw_purchase: "采购", erp_raw_shipment: "出货",
+  erp_raw_customers: "客户", erp_raw_inventory: "库存", erp_raw_purchase: "采购", erp_raw_shipment: "出货", erp_raw_employees: "员工",
 };
 
 function fmtDate(v: any) {
@@ -63,6 +64,13 @@ export default function ErpExplorer() {
   const [alignOpen, setAlignOpen] = useState(false);
   const [onlyInStock, setOnlyInStock] = useState(true);
   const [importingNo, setImportingNo] = useState<string | null>(null);
+  // 员工工号匹配（仅 canManage 可见此 tab）
+  const [empData, setEmpData] = useState<any>(null);
+  const [empLoading, setEmpLoading] = useState(false);
+  const [empApplying, setEmpApplying] = useState(false);
+  const [empInputs, setEmpInputs] = useState<Record<number, string>>({});
+  const [empSaving, setEmpSaving] = useState<number | null>(null);
+  const tabs = canManage ? [...TABS, EMP_TAB] : TABS;
 
   const loadHealth = useCallback(async () => {
     try {
@@ -91,8 +99,21 @@ export default function ErpExplorer() {
   }, []);
 
   useEffect(() => { void loadHealth(); }, [loadHealth]);
-  // tab 切换保留关键字（联动查询需要），库存沿用有货过滤
-  useEffect(() => { void loadItems(tab, keyword, 1, onlyInStock); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [tab]);
+
+  const loadEmpMatch = useCallback(async () => {
+    setEmpLoading(true);
+    try {
+      const res: any = await api.get("/erp/employee-match");
+      setEmpData(res);
+    } catch (err: any) {
+      toast.error(err?.message || "加载工号匹配失败");
+      setEmpData(null);
+    } finally { setEmpLoading(false); }
+  }, []);
+
+  useEffect(() => { if (tab === "employees") void loadEmpMatch(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [tab]);
+  // tab 切换保留关键字（联动查询需要），库存沿用有货过滤；员工工号 tab 走独立加载
+  useEffect(() => { if (tab !== "employees") void loadItems(tab, keyword, 1, onlyInStock); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [tab]);
 
   /** 业务联动：带关键字跳目标 tab（料号→采购/出货历史；客户编号→客户档案） */
   const goLinked = (target: TabKey, kw: string) => {
@@ -110,8 +131,29 @@ export default function ErpExplorer() {
     finally { setImportingNo(null); }
   };
 
+  const handleApplyMatch = async () => {
+    setEmpApplying(true);
+    try {
+      const res: any = await api.post("/erp/employee-match/apply", {});
+      toast.success(`自动绑定完成：新增 ${res?.applied ?? 0} 人`);
+      await loadEmpMatch();
+    } catch (err: any) { toast.error(err?.message || "自动绑定失败"); }
+    finally { setEmpApplying(false); }
+  };
+
+  const handleBind = async (userId: number, empno: string) => {
+    setEmpSaving(userId);
+    try {
+      await api.post("/erp/employee-match/bind", { userId, empno });
+      toast.success(empno ? `已绑定工号 ${empno}` : "已解绑");
+      setEmpInputs((prev) => ({ ...prev, [userId]: "" }));
+      await loadEmpMatch();
+    } catch (err: any) { toast.error(err?.message || "绑定失败"); }
+    finally { setEmpSaving(null); }
+  };
+
   const worstStatus = health.some((t) => t.status === "red") ? "red" : health.some((t) => t.status === "yellow") ? "yellow" : "green";
-  const activeTab = TABS.find((t) => t.key === tab)!;
+  const activeTab = tabs.find((t) => t.key === tab)!;
 
   return (
     <div className="space-y-4">
@@ -126,7 +168,7 @@ export default function ErpExplorer() {
               <Sparkles className="h-3.5 w-3.5" />客户对齐管理
             </Button>
           ) : null}
-          <Button variant="outline" size="sm" className="gap-1" onClick={() => { void loadHealth(); void loadItems(tab, keyword, page, onlyInStock); }}>
+          <Button variant="outline" size="sm" className="gap-1" onClick={() => { void loadHealth(); if (tab === "employees") void loadEmpMatch(); else void loadItems(tab, keyword, page, onlyInStock); }}>
             <RefreshCw className="h-3.5 w-3.5" />刷新
           </Button>
         </div>
@@ -151,7 +193,7 @@ export default function ErpExplorer() {
       </div>
 
       <div className="flex gap-1 rounded-lg border bg-card p-1">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button key={t.key} type="button" data-testid={`erp-tab-${t.key}`} onClick={() => setTab(t.key)}
             className={`flex-1 rounded-md px-3 py-2 text-sm font-medium transition-colors ${tab === t.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}>
             {t.label}
@@ -159,6 +201,7 @@ export default function ErpExplorer() {
         ))}
       </div>
 
+      {tab !== "employees" ? (
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void loadItems(tab, keyword, 1, onlyInStock); }}>
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -173,6 +216,82 @@ export default function ErpExplorer() {
         ) : null}
         <Button type="submit" disabled={loading}>{loading ? "查询中…" : "查询"}</Button>
       </form>
+      ) : null}
+
+      {tab === "employees" ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span>镜像员工 <b>{empData?.employeeRows ?? "-"}</b> 行（截至 {fmtTime(empData?.dataAsOf)}）</span>
+              <span className="text-emerald-700">已绑定 <b>{empData?.summary?.bound ?? "-"}</b></span>
+              <span className="text-primary">唯一匹配待绑 <b>{empData?.summary?.unique ?? "-"}</b></span>
+              <span className="text-amber-700">多候选 <b>{empData?.summary?.multiple ?? "-"}</b></span>
+              <span className="text-muted-foreground">无匹配 <b>{empData?.summary?.none ?? "-"}</b></span>
+              {(empData?.summary?.boundUnknown ?? 0) > 0 ? <span className="text-rose-600">已绑但镜像查无 <b>{empData.summary.boundUnknown}</b></span> : null}
+            </div>
+            <Button size="sm" className="gap-1" disabled={empApplying || empLoading || !(empData?.summary?.unique > 0)} onClick={() => void handleApplyMatch()}>
+              {empApplying ? "绑定中…" : `一键绑定唯一匹配（${empData?.summary?.unique ?? 0} 人）`}
+            </Button>
+          </div>
+          <div className="overflow-x-auto rounded-lg border">
+            <table className="w-full text-sm">
+              <thead className="bg-table-header text-xs"><tr>
+                <th className="px-3 py-2 text-left font-medium">OMS 账号</th><th className="px-3 py-2 text-left font-medium">姓名</th>
+                <th className="px-3 py-2 text-left font-medium">角色</th><th className="px-3 py-2 text-left font-medium">ERP 工号</th>
+                <th className="px-3 py-2 text-left font-medium">匹配状态 / 候选</th><th className="px-3 py-2 text-left font-medium">操作</th>
+              </tr></thead>
+              <tbody>
+                {(empData?.items || []).map((it: any) => (
+                  <tr key={it.id} className="border-t hover:bg-table-row-hover">
+                    <td className="px-3 py-2 font-mono text-xs">{it.username}</td>
+                    <td className="px-3 py-2">{it.realName}</td>
+                    <td className="px-3 py-2 text-xs text-muted-foreground">{it.role}</td>
+                    <td className={`px-3 py-2 font-mono text-xs ${it.erpEmpno ? "font-semibold text-emerald-700" : "text-muted-foreground"}`}>
+                      {it.erpEmpno || "-"}
+                      {it.matchStatus === "bound" && it.boundEmp ? <span className="ml-1 font-sans text-[10px] font-normal text-muted-foreground">{it.boundEmp.name}·{it.boundEmp.deptName || it.boundEmp.deptNo || ""}</span> : null}
+                    </td>
+                    <td className="px-3 py-2 text-xs">
+                      {it.matchStatus === "bound" ? <span className="text-emerald-700">已绑定</span> : null}
+                      {it.matchStatus === "bound_unknown" ? <span className="text-rose-600">已绑 {it.erpEmpno}，但 COM_SEC 镜像查无此工号</span> : null}
+                      {it.matchStatus === "unique" ? (
+                        <span className="text-primary">唯一匹配：{it.candidates[0].empno} {it.candidates[0].name}（{it.candidates[0].deptName || it.candidates[0].deptNo || "-"}）</span>
+                      ) : null}
+                      {it.matchStatus === "multiple" ? (
+                        <span className="text-amber-700">
+                          {it.candidates.length} 个候选：
+                          <select className="ml-1 rounded border px-1 py-0.5 text-xs" value={empInputs[it.id] || ""} onChange={(e) => setEmpInputs((prev) => ({ ...prev, [it.id]: e.target.value }))}>
+                            <option value="">选择工号…</option>
+                            {it.candidates.map((c: any) => <option key={c.empno} value={c.empno}>{c.empno} {c.name}（{c.deptName || c.deptNo || "-"}）</option>)}
+                          </select>
+                        </span>
+                      ) : null}
+                      {it.matchStatus === "none" ? <span className="text-muted-foreground">ERP 无同名员工</span> : null}
+                    </td>
+                    <td className="px-3 py-2">
+                      {it.matchStatus === "unique" ? (
+                        <Button size="sm" variant="outline" className="h-7 text-xs" disabled={empSaving === it.id} onClick={() => void handleBind(it.id, it.candidates[0].empno)}>绑定</Button>
+                      ) : null}
+                      {it.matchStatus === "multiple" ? (
+                        <Button size="sm" variant="outline" className="h-7 text-xs" disabled={empSaving === it.id || !empInputs[it.id]} onClick={() => void handleBind(it.id, empInputs[it.id])}>绑定</Button>
+                      ) : null}
+                      {it.matchStatus === "none" ? (
+                        <span className="flex items-center gap-1">
+                          <Input value={empInputs[it.id] || ""} onChange={(e) => setEmpInputs((prev) => ({ ...prev, [it.id]: e.target.value.toUpperCase() }))} placeholder="手填工号" className="h-7 w-24 text-xs" />
+                          <Button size="sm" variant="outline" className="h-7 text-xs" disabled={empSaving === it.id || !empInputs[it.id]} onClick={() => void handleBind(it.id, empInputs[it.id])}>绑定</Button>
+                        </span>
+                      ) : null}
+                      {(it.matchStatus === "bound" || it.matchStatus === "bound_unknown") ? (
+                        <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground" disabled={empSaving === it.id} onClick={() => void handleBind(it.id, "")}>解绑</Button>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {empLoading ? <div className="py-6 text-center text-sm text-muted-foreground">加载中…</div> : null}
+          </div>
+        </div>
+      ) : null}
 
       {tab === "customers" ? (
         <div className="overflow-x-auto rounded-lg border">
@@ -305,8 +424,9 @@ export default function ErpExplorer() {
         </div>
       ) : null}
 
-      {!items.length && !loading ? <div className="py-6 text-center text-sm text-muted-foreground">无数据{tab === "inventory" && onlyInStock ? "（当前仅显示有货料件，可取消勾选看全部）" : "，请调整关键字"}</div> : null}
+      {tab !== "employees" && !items.length && !loading ? <div className="py-6 text-center text-sm text-muted-foreground">无数据{tab === "inventory" && onlyInStock ? "（当前仅显示有货料件，可取消勾选看全部）" : "，请调整关键字"}</div> : null}
 
+      {tab !== "employees" ? (
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span>共 {total} 条 · 第 {page} / {Math.max(1, Math.ceil(total / pageSize))} 页</span>
         <div className="flex gap-1.5">
@@ -314,6 +434,7 @@ export default function ErpExplorer() {
           <Button variant="outline" size="sm" className="h-7 text-xs" disabled={page * pageSize >= total || loading} onClick={() => void loadItems(tab, keyword, page + 1, onlyInStock)}>下一页</Button>
         </div>
       </div>
+      ) : null}
 
       <ErpAlignDrawer open={alignOpen} onClose={() => setAlignOpen(false)} />
     </div>

@@ -28,7 +28,7 @@ async function health(_req, res) {
        ON r.table_name = latest.table_name AND r.run_at = latest.maxRunAt`,
   )
   const tables = []
-  for (const table of ['erp_raw_customers', 'erp_raw_inventory', 'erp_raw_purchase', 'erp_raw_shipment']) {
+  for (const table of ['erp_raw_customers', 'erp_raw_inventory', 'erp_raw_purchase', 'erp_raw_shipment', 'erp_raw_employees']) {
     const run = runs.find((r) => r.tableName === table) || null
     const [{ rowCount }] = await query(`SELECT COUNT(*) AS rowCount FROM ${table}`)
     const [{ lastSyncedAt }] = await query(`SELECT MAX(last_synced_at) AS lastSyncedAt FROM ${table}`)
@@ -229,6 +229,123 @@ function safeParse(text) {
   try { return JSON.parse(text) } catch { return null }
 }
 
+// ============ 工号自动匹配（徐 2026-12-21：COM_SEC 镜像同步 → OMS 用户按姓名匹配工号，匹配不上手填兜底） ============
+
+/** 姓名归一：ERP ENAME 常夹全/半角空格（如 "蒋  诚"），比对时全部剔除 */
+function normEmpName(v) {
+  return String(v || '').replace(/[\s　]+/g, '')
+}
+
+/** 员工镜像读取：raw_json 解析（采集器已剔除 PASSWD） */
+async function loadEmployeeMirror() {
+  const rows = await query(
+    'SELECT raw_json AS rawJson, last_synced_at AS lastSyncedAt FROM erp_raw_employees',
+  )
+  const emps = []
+  for (const r of rows) {
+    const raw = safeParse(r.rawJson)
+    if (!raw || !raw.EMPNO) continue
+    emps.push({
+      empno: String(raw.EMPNO).trim(),
+      name: String(raw.ENAME || '').trim(),
+      deptNo: raw.EDEP_NO || null,
+      deptName: raw.DEP_NAME || null,
+      email: raw.EMAIL || null,
+      lastSyncedAt: r.lastSyncedAt,
+    })
+  }
+  return emps
+}
+
+/** 按归一化姓名分组的候选表 */
+function groupEmpsByName(emps) {
+  const byName = new Map()
+  for (const e of emps) {
+    const key = normEmpName(e.name)
+    if (!key) continue
+    const list = byName.get(key) || []
+    list.push(e)
+    byName.set(key, list)
+  }
+  return byName
+}
+
+const EMPNO_PATTERN = /^[A-Z0-9]{1,6}$/
+
+/** OMS 在职用户 × 工号匹配视图（与 apply 共用同一套计算） */
+async function buildEmployeeMatch() {
+  const emps = await loadEmployeeMirror()
+  const byName = groupEmpsByName(emps)
+  const users = await query(
+    `SELECT id, username, real_name AS realName, role, erp_empno AS erpEmpno
+     FROM users WHERE status = 'active' ORDER BY id`,
+  )
+  const items = users.map((u) => {
+    const bound = u.erpEmpno || null
+    const boundEmp = bound ? emps.find((e) => e.empno === bound) || null : null
+    const candidates = bound ? [] : byName.get(normEmpName(u.realName)) || []
+    let matchStatus
+    if (bound) matchStatus = boundEmp ? 'bound' : 'bound_unknown'
+    else if (candidates.length === 1) matchStatus = 'unique'
+    else if (candidates.length > 1) matchStatus = 'multiple'
+    else matchStatus = 'none'
+    return {
+      id: u.id, username: u.username, realName: u.realName, role: u.role,
+      erpEmpno: bound, boundEmp, matchStatus,
+      candidates: bound ? [] : candidates,
+    }
+  })
+  const summary = { total: items.length, bound: 0, unique: 0, multiple: 0, none: 0, boundUnknown: 0 }
+  for (const it of items) {
+    if (it.matchStatus === 'bound') summary.bound++
+    else if (it.matchStatus === 'bound_unknown') summary.boundUnknown++
+    else summary[it.matchStatus]++
+  }
+  return { items, summary, dataAsOf: emps[0]?.lastSyncedAt || null, employeeRows: emps.length }
+}
+
+/** 匹配清单（只读）：已绑/唯一匹配/多候选/无候选 */
+async function listEmployeeMatch(_req, res) {
+  await ensureErpIntegrationSchema()
+  res.json(await buildEmployeeMatch())
+}
+
+/** 一键自动绑定：仅填 erp_empno 为空且姓名唯一匹配的用户（多候选/无候选不动，手填兜底） */
+async function applyEmployeeMatch(_req, res) {
+  await ensureErpIntegrationSchema()
+  const { items } = await buildEmployeeMatch()
+  let applied = 0
+  for (const it of items) {
+    if (it.matchStatus !== 'unique') continue
+    const empno = it.candidates[0].empno
+    if (!EMPNO_PATTERN.test(empno)) continue
+    const result = await query(
+      'UPDATE users SET erp_empno = :empno WHERE id = :id AND erp_empno IS NULL',
+      { empno, id: it.id },
+    )
+    if (Number(result.affectedRows || 0) > 0) applied++
+  }
+  const after = await buildEmployeeMatch()
+  res.json({ ok: true, applied, summary: after.summary })
+}
+
+/** 手动绑定/解绑单个用户（兜底；工号必须存在于 COM_SEC 镜像） */
+async function bindEmployee(req, res) {
+  await ensureErpIntegrationSchema()
+  const userId = Number(req.body?.userId)
+  if (!userId) throw badRequest('userId 不合法')
+  const empno = String(req.body?.empno || '').trim().toUpperCase()
+  const users = await query('SELECT id FROM users WHERE id = :id LIMIT 1', { id: userId })
+  if (!users[0]) throw notFound('用户不存在')
+  if (empno) {
+    if (!EMPNO_PATTERN.test(empno)) throw badRequest('ERP 工号须为 1~6 位字母数字（如 D00281）')
+    const emps = await loadEmployeeMirror()
+    if (!emps.some((e) => e.empno === empno)) throw badRequest('工号不存在于 ERP 员工镜像（COM_SEC），请核对')
+  }
+  await query('UPDATE users SET erp_empno = :empno WHERE id = :id', { empno: empno || null, id: userId })
+  res.json({ ok: true })
+}
+
 /** 客户详情「ERP 档案对照」：按 OMS 客户 id 查绑定 + 镜像档案（自包含 ensure，不侵入 customers 模块） */
 async function customerBinding(req, res) {
   await ensureErpIntegrationSchema()
@@ -261,4 +378,7 @@ module.exports = {
   runAlign,
   reviewAlign,
   customerBinding,
+  listEmployeeMatch,
+  applyEmployeeMatch,
+  bindEmployee,
 }

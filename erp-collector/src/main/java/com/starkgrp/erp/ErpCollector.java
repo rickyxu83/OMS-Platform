@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class ErpCollector {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<String> ALLOWED_TARGETS = Set.of(
-            "erp_raw_customers", "erp_raw_inventory", "erp_raw_purchase", "erp_raw_shipment");
+            "erp_raw_customers", "erp_raw_inventory", "erp_raw_purchase", "erp_raw_shipment", "erp_raw_employees");
 
     record TableConf(String source, String sourceSql, String target, List<String> pk, String nameColumn) {
         String businessKey(Map<String, Object> row) {

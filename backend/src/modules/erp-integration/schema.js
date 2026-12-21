@@ -21,8 +21,9 @@ async function ensureErpIntegrationSchema() {
     KEY idx_erp_raw_customers_name (cus_name(100))
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
 
-  // 库存/采购/出货通用镜像：business_key 由采集器按配置主键列拼接
-  for (const table of ['erp_raw_inventory', 'erp_raw_purchase', 'erp_raw_shipment']) {
+  // 库存/采购/出货/员工通用镜像：business_key 由采集器按配置主键列拼接
+  // erp_raw_employees = COM_SEC 员工镜像（工号自动匹配底座；采集器 sourceSql 已剔除 PASSWD 并列带 COM_DEP 部门名）
+  for (const table of ['erp_raw_inventory', 'erp_raw_purchase', 'erp_raw_shipment', 'erp_raw_employees']) {
     await query(`CREATE TABLE IF NOT EXISTS ${table} (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
       business_key VARCHAR(192) NOT NULL COMMENT '业务主键（采集器按配置主键列拼接）',
