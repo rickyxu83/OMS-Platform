@@ -946,7 +946,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                           }`}
                         >
                           <div className={`flex min-w-0 items-center ${isCollapsedRail ? "relative justify-center" : "gap-2.5 max-lg:gap-2"}`}>
-                            <Icon className={`h-[17px] w-[17px] shrink-0 max-lg:h-4 max-lg:w-4 transition-opacity ${isActive ? "opacity-100" : "opacity-75 group-hover:opacity-100"}`} />
+                            <Icon className={`oms-nav-icon h-[17px] w-[17px] shrink-0 max-lg:h-4 max-lg:w-4 ${isActive ? "opacity-100" : "opacity-75"}`} />
                             {!isCollapsedRail ? (
                               <span className="truncate text-[13.5px] leading-snug max-lg:text-[13.5px]">{text}</span>
                             ) : null}

@@ -1143,6 +1143,44 @@
   color: var(--sidebar-accent-foreground);
 }
 
+/* 左侧导航图标悬停微动效：参考 Muse App 左栏手感，仅做 transform/opacity/color 过渡，不影响布局 */
+.oms-nav-icon {
+  transform-origin: center;
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease,
+    color 0.18s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .oms-nav-item:hover .oms-nav-icon {
+    opacity: 1;
+    color: var(--oms-accent-bar, var(--primary));
+    transform: translateX(1.5px) scale(1.12);
+  }
+
+  .oms-nav-item[data-active="true"]:hover .oms-nav-icon {
+    transform: translateX(1px) scale(1.06);
+  }
+
+  .oms-sidebar[data-collapsed="true"] .oms-nav-item:hover .oms-nav-icon {
+    transform: scale(1.14);
+  }
+
+  .oms-sidebar[data-collapsed="true"] .oms-nav-item[data-active="true"]:hover .oms-nav-icon {
+    transform: scale(1.08);
+  }
+}
+
+.oms-nav-item:active .oms-nav-icon {
+  transform: scale(0.96);
+  transition-duration: 0.1s;
+}
+
+:root[data-page-effect="royal-obsidian"] .oms-nav-item:hover .oms-nav-icon {
+  color: #c4b5fd;
+}
+
 /* 左侧 3px 主题色竖线点缀：选中态常驻，鼠标悬停任意菜单项时随鼠标平滑显现 */
 .oms-nav-item::before {
   content: "";
@@ -1397,8 +1435,14 @@
   .oms-mobile-drawer-backdrop,
   .oms-nav-item,
   .oms-nav-item::before,
+  .oms-nav-icon,
   .oms-tab-indicator,
   [data-effect-card="interactive"] {
     transition: none !important;
+  }
+
+  .oms-nav-item:hover .oms-nav-icon,
+  .oms-nav-item:active .oms-nav-icon {
+    transform: none !important;
   }
 }
