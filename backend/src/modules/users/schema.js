@@ -71,7 +71,7 @@ async function ensureUserLoginColumns() {
      FROM information_schema.columns
      WHERE table_schema = DATABASE()
        AND table_name = 'users'
-       AND column_name IN ('email', 'login_alias', 'last_login_at', 'locked_until', 'assistant_user_id', 'page_effect')`,
+       AND column_name IN ('email', 'login_alias', 'last_login_at', 'locked_until', 'assistant_user_id', 'page_effect', 'sidebar_collapsed')`,
   )
   const columns = new Set(rows.map((row) => row.columnName))
 
@@ -95,6 +95,11 @@ async function ensureUserLoginColumns() {
   // 页面风格偏好（2026-12-18 徐需求：主题跟随账号跨设备同步，不再只存 localStorage）
   if (!columns.has('page_effect')) {
     await query('ALTER TABLE users ADD COLUMN page_effect VARCHAR(32) NULL')
+  }
+
+  // 左侧菜单栏收缩/展开偏好（2026-12-21 徐需求：账号级跨设备同步，localStorage 兜底）
+  if (!columns.has('sidebar_collapsed')) {
+    await query('ALTER TABLE users ADD COLUMN sidebar_collapsed TINYINT(1) NULL')
   }
 
   const indexRows = await query(
