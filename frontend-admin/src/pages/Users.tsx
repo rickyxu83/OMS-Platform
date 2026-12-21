@@ -37,6 +37,7 @@ interface User {
   role?: string;
   status?: string;
   phone?: string;
+  erpEmpno?: string;
   email?: string;
   lastLoginAt?: string;
   createdAt?: string;
@@ -574,8 +575,8 @@ export function Users() {
                           </Badge>
                         </div>
                         <div className="min-w-0">
-                          <div className="text-xs text-muted-foreground">联系方式</div>
-                          <div className="text-sm truncate">{user.phone || "-"}</div>
+                          <div className="text-xs text-muted-foreground">ERP 工号</div>
+                          <div className="text-sm truncate font-mono">{user.erpEmpno || "-"}</div>
                           <div className="text-xs text-muted-foreground truncate" title={user.loginAlias ? `可用别名登录：${user.loginAlias}` : "未设置别名"}>{user.loginAlias ? `可用别名登录：${user.loginAlias}` : "未设置别名"}</div>
                         </div>
                         <div className="min-w-0">

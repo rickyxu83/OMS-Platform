@@ -21,7 +21,7 @@ const TABS: Array<{ key: TabKey; label: string; hint: string }> = [
   { key: "purchase", label: "查采购", hint: "采购明细级：单号/供应商/料号/数量/单价/到货情况" },
   { key: "shipment", label: "查出货", hint: "出货明细级：单号/客户/料号/数量/单价；点客户编号联动查客户" },
 ];
-const EMP_TAB = { key: "employees" as TabKey, label: "员工工号", hint: "COM_SEC 员工镜像 ↔ OMS 用户按姓名自动匹配工号；唯一匹配可一键绑定，匹配不上手填兜底" };
+const EMP_TAB = { key: "employees" as TabKey, label: "员工工号", hint: "COM_SEC 员工镜像 ↔ OMS 用户姓名自动匹配：唯一匹配自动绑定，多候选/无匹配在此手工处理" };
 
 const STATUS_DOT: Record<string, string> = {
   green: "bg-emerald-500", yellow: "bg-amber-500", red: "bg-rose-500", disabled: "bg-muted-foreground/40",
@@ -67,7 +67,6 @@ export default function ErpExplorer() {
   // 员工工号匹配（仅 canManage 可见此 tab）
   const [empData, setEmpData] = useState<any>(null);
   const [empLoading, setEmpLoading] = useState(false);
-  const [empApplying, setEmpApplying] = useState(false);
   const [empInputs, setEmpInputs] = useState<Record<number, string>>({});
   const [empSaving, setEmpSaving] = useState<number | null>(null);
   const tabs = canManage ? [...TABS, EMP_TAB] : TABS;
@@ -129,16 +128,6 @@ export default function ErpExplorer() {
       toast.success(`已引入为 OMS 客户（${res?.code || cusNo}）`);
     } catch (err: any) { toast.error(err?.message || "引入失败"); }
     finally { setImportingNo(null); }
-  };
-
-  const handleApplyMatch = async () => {
-    setEmpApplying(true);
-    try {
-      const res: any = await api.post("/erp/employee-match/apply", {});
-      toast.success(`自动绑定完成：新增 ${res?.applied ?? 0} 人`);
-      await loadEmpMatch();
-    } catch (err: any) { toast.error(err?.message || "自动绑定失败"); }
-    finally { setEmpApplying(false); }
   };
 
   const handleBind = async (userId: number, empno: string) => {
@@ -224,14 +213,12 @@ export default function ErpExplorer() {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <span>镜像员工 <b>{empData?.employeeRows ?? "-"}</b> 行（截至 {fmtTime(empData?.dataAsOf)}）</span>
               <span className="text-emerald-700">已绑定 <b>{empData?.summary?.bound ?? "-"}</b></span>
-              <span className="text-primary">唯一匹配待绑 <b>{empData?.summary?.unique ?? "-"}</b></span>
+              <span className="text-primary">待人工处理 <b>{(empData?.summary?.multiple ?? 0) + (empData?.summary?.none ?? 0)}</b></span>
               <span className="text-amber-700">多候选 <b>{empData?.summary?.multiple ?? "-"}</b></span>
               <span className="text-muted-foreground">无匹配 <b>{empData?.summary?.none ?? "-"}</b></span>
               {(empData?.summary?.boundUnknown ?? 0) > 0 ? <span className="text-rose-600">已绑但镜像查无 <b>{empData.summary.boundUnknown}</b></span> : null}
             </div>
-            <Button size="sm" className="gap-1" disabled={empApplying || empLoading || !(empData?.summary?.unique > 0)} onClick={() => void handleApplyMatch()}>
-              {empApplying ? "绑定中…" : `一键绑定唯一匹配（${empData?.summary?.unique ?? 0} 人）`}
-            </Button>
+            <div className="text-muted-foreground">唯一匹配已自动绑定；多候选/无匹配请在右侧手工选择或填工号</div>
           </div>
           <div className="overflow-x-auto rounded-lg border">
             <table className="w-full text-sm">

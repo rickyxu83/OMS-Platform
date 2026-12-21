@@ -518,7 +518,7 @@ export function MySettingsDialog({
 
     setSavingProfile(true);
     try {
-      await api.put("/users/me", { loginAlias: normalizedAlias || null, erpEmpno: erpEmpno.trim() || null, erpZone: erpZone.trim() || null });
+      await api.put("/users/me", { loginAlias: normalizedAlias || null, erpZone: erpZone.trim() || null });
       if (canSetAssistant) await api.put("/mr/assistant-setting", { assistantUserId });
       setPreferredWorkspace(user?.id, preferredWorkspace);
       await refreshUser();
@@ -957,11 +957,11 @@ export function MySettingsDialog({
                       <Label htmlFor="settings-erp-empno" className="text-xs">ERP 工号</Label>
                       <Input
                         id="settings-erp-empno"
-                        value={erpEmpno}
-                        onChange={(event) => setErpEmpno(event.target.value.toUpperCase())}
-                        placeholder="如 D00281（生成 CTL 号用）"
-                        className="h-10"
-                        maxLength={6}
+                        value={erpEmpno || "未匹配"}
+                        readOnly
+                        disabled
+                        title="由 ERP 员工镜像按姓名自动匹配，不可自行修改；多候选或未匹配请联系管理员"
+                        className="h-10 bg-muted/50"
                       />
                     </div>
                     <div className="space-y-1">

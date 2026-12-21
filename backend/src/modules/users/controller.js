@@ -10,6 +10,7 @@ const { buildLikeSearch } = require('../../utils/chinese')
 const { validateSignature } = require('../../utils/signature')
 const { ALL_ROLES } = require('../../permissions/catalog')
 const { ensureUserLoginColumns } = require('./schema')
+const { autoBindUniqueEmployees } = require('../erp-integration/employee-match')
 
 const engineerRoles = new Set(['engineer', 'engineering_supervisor'])
 const salespersonRoles = new Set(['sales', 'sales_supervisor'])
@@ -186,10 +187,12 @@ function validatePassword(password) {
 
 async function list(req, res) {
   await ensureUserLoginColumns()
+  // 成员列表展示工号列：先惰性自动绑定唯一匹配（镜像缺失静默降级，不影响列表）
+  await autoBindUniqueEmployees()
   const { role, status = 'active', keyword = '' } = req.query
   const keywordSearch = buildLikeSearch(keyword)
   const rows = await query(
-    `SELECT ${publicColumns}
+    `SELECT ${publicColumns}, erp_empno
      FROM users
      WHERE (:role IS NULL OR role = :role)
        AND (:status IS NULL OR status = :status)
@@ -396,6 +399,8 @@ async function syncAttendanceProfileName(userId, realName) {
 
 async function me(req, res) {
   await ensureUserLoginColumns()
+  // 惰性自动绑定唯一匹配工号（徐 2026-12-21：个人设置只读显示，不靠手动绑）；镜像缺失静默降级
+  await autoBindUniqueEmployees()
   const rows = await query(`SELECT ${privateColumns} FROM users WHERE id = :id LIMIT 1`, { id: req.user.id })
   if (!rows[0]) {
     throw notFound('用户不存在')

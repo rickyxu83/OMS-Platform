@@ -21,7 +21,6 @@ router.post('/align/:id', requireErpManager, controller.reviewAlign)
 
 // 工号自动匹配（COM_SEC 镜像 → OMS 用户姓名匹配；管理员/运营负责人）
 router.get('/employee-match', requireErpManager, controller.listEmployeeMatch)
-router.post('/employee-match/apply', requireErpManager, controller.applyEmployeeMatch)
 router.post('/employee-match/bind', requireErpManager, controller.bindEmployee)
 
 module.exports = router
