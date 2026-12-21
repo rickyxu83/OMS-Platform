@@ -2093,7 +2093,7 @@
   :is(button:not(.oms-nav-item):not(:disabled):not([aria-disabled="true"]), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide.lucide-send:not(.animate-spin) :is(path, line) {
     transform-box: view-box;
     transform-origin: 12px 12px;
-    animation: oms-ui-plane-fly 1.25s linear 0ms both;
+    animation: oms-ui-plane-fly 0.95s linear 0ms both;
   }
   :is(button:not(.oms-nav-item):not(:disabled), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide-external-link {
     animation: oms-ui-launch-ne 0.86s cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
