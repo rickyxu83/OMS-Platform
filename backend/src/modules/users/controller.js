@@ -14,7 +14,7 @@ const { ensureUserLoginColumns } = require('./schema')
 const engineerRoles = new Set(['engineer', 'engineering_supervisor'])
 const salespersonRoles = new Set(['sales', 'sales_supervisor'])
 const publicColumns = 'id, username, real_name, phone, email, login_alias, role, assistant_user_id, status, avatar_path, must_change_password, engineer_signature, last_login_at, created_at, updated_at'
-const privateColumns = `${publicColumns}, page_effect, erp_empno`
+const privateColumns = `${publicColumns}, page_effect, erp_empno, erp_zone`
 const allowedRoles = new Set(ALL_ROLES)
 const allowedStatuses = new Set(['active', 'disabled'])
 const uploadRoot = path.isAbsolute(env.uploadDir) ? env.uploadDir : path.resolve(env.rootDir, env.uploadDir)
@@ -168,6 +168,7 @@ function userPayload(row) {
     lastLoginAt: row.last_login_at,
     pageEffect: row.page_effect || null,
     erpEmpno: row.erp_empno || '',
+    erpZone: row.erp_zone || '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -404,7 +405,7 @@ async function me(req, res) {
 
 async function updateMe(req, res) {
   await ensureUserLoginColumns()
-  const { currentPassword = '', newPassword = '', engineerSignature = null, loginAlias, pageEffect, erpEmpno } = req.body || {}
+  const { currentPassword = '', newPassword = '', engineerSignature = null, loginAlias, pageEffect, erpEmpno, erpZone } = req.body || {}
   const rows = await query('SELECT id, password_hash, role, email, login_alias, must_change_password FROM users WHERE id = :id LIMIT 1', { id: req.user.id })
   const user = rows[0]
   if (!user) {
@@ -467,8 +468,16 @@ async function updateMe(req, res) {
     params.erpEmpno = normalized || null
   }
 
-  if (!updates.length) {
-    res.status(204).end()
+  if (erpZone !== undefined) {
+    const normalized = String(erpZone || '').trim().toUpperCase()
+    if (normalized && !/^[A-Z0-9]{1,4}$/.test(normalized)) {
+      throw badRequest('ERP 部门区码须为 1~4 位字母数字（如 FA / BA / GA）')
+    }
+    updates.push('erp_zone = :erpZone')
+    params.erpZone = normalized || null
+  }
+
+  if (!updates.length) {    res.status(204).end()
     return
   }
 

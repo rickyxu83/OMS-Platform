@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useNavigate, useParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, BellRing, CopyPlus, Download, Eye, File, FileDown, FileSpreadsheet, FileText, ImageIcon, Loader2, MoreHorizontal, Paperclip, Pencil, Plus, Save, Search, Send, ShieldCheck, Trash2, Undo2, Upload, X, Zap } from 'lucide-react'
 import { toast } from 'sonner'
+import { api } from '@/services/api'
 import { SHOW_MR_QUOTE_V2 } from '@/lib/feature-flags'
 import { Button } from '@/components/ui/button'
 import { DatePicker } from '@/components/ui/date-picker'
@@ -411,6 +412,7 @@ export function MrFormPage() {
   const [busy, setBusy] = useState(false)
   const [erpCtlOpen, setErpCtlOpen] = useState(false)
   const [erpCtl, setErpCtl] = useState({ currency: 'N', zone: '', projectDesc: '', des: '' })
+  const [erpZoneDefault, setErpZoneDefault] = useState('')
   const [reminding, setReminding] = useState(false)
   const [lastRemindedAt, setLastRemindedAt] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -926,6 +928,8 @@ const [pdfPreview, setPdfPreview] = useState<{ file: QuotationFile; data: Uint8A
     if (!String(calculated.ctrlNo || '').trim()) {
       setErpCtl((prev) => ({ ...prev, projectDesc: prev.projectDesc || `${calculated.customerName || ''} MR#${id}` }))
       setErpCtlOpen(true)
+      // 部门区码取个人默认（users.erp_zone），弹窗只剩案别+案名
+      api.get('/users/me').then((data: any) => setErpZoneDefault(String(data?.user?.erpZone || ''))).catch(() => {})
       return
     }
     await doSubmit()
@@ -951,12 +955,12 @@ const [pdfPreview, setPdfPreview] = useState<{ file: QuotationFile; data: Uint8A
   }
 
   const confirmErpCtl = async () => {
-    if (!erpCtl.currency || !erpCtl.zone.trim()) {
-      setError('请填写案别与部门区码（ERP 部门别，如 FA）')
+    if (!erpCtl.currency) {
+      setError('请选择案别')
       return
     }
     setErpCtlOpen(false)
-    await doSubmit({ currency: erpCtl.currency, zone: erpCtl.zone.trim(), projectDesc: erpCtl.projectDesc.trim(), des: erpCtl.des.trim() })
+    await doSubmit({ currency: erpCtl.currency, projectDesc: erpCtl.projectDesc.trim() })
   }
 
 
@@ -2021,16 +2025,14 @@ const allowedPricingModes = constants.pricingModes.filter((mode) => activeCompan
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">部门区码（ERP 部门别，如 FA / BA / GA，必填）</label>
-              <Input value={erpCtl.zone} onChange={(e) => setErpCtl((p) => ({ ...p, zone: e.target.value.toUpperCase() }))} placeholder="FA" maxLength={4} />
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">部门区码（自动带个人默认）</label>
+              <div className="rounded-md border border-border/60 bg-muted/30 px-2.5 py-2 text-xs">
+                {erpZoneDefault ? `${erpZoneDefault}（我的设置默认）` : '未配置——请先到「我的设置」填 ERP 默认部门区码'}
+              </div>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">案名</label>
-              <Input value={erpCtl.projectDesc} onChange={(e) => setErpCtl((p) => ({ ...p, projectDesc: e.target.value }))} placeholder="客户简称 + 项目" />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">案名补充说明（可空）</label>
-              <Input value={erpCtl.des} onChange={(e) => setErpCtl((p) => ({ ...p, des: e.target.value }))} />
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">案件名称</label>
+              <Input value={erpCtl.projectDesc} onChange={(e) => setErpCtl((p) => ({ ...p, projectDesc: e.target.value }))} placeholder="品项 + 系统 + 数量（如：存储扩容系统1套）" />
             </div>
             <p className="text-xs text-muted-foreground">客户 / 金额 / 客户 P/O / 收款条件 / 合约编号自动取 MR 当前内容；客户须已绑定 ERP 编号，业务员与打单人员取「我的设置」里的 ERP 工号。</p>
           </div>

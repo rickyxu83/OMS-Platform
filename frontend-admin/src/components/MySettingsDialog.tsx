@@ -104,6 +104,7 @@ export function MySettingsDialog({
   const [activeTab, setActiveTab] = useState<SettingsTab>("account");
   const [loginAlias, setLoginAlias] = useState("");
   const [erpEmpno, setErpEmpno] = useState("");
+  const [erpZone, setErpZone] = useState("");
   const [preferredWorkspace, setPreferredWorkspaceState] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -310,6 +311,7 @@ export function MySettingsDialog({
     api.get("/users/me").then((data) => {
       setEngineerSignature(String(data?.user?.engineerSignature || ""));
       setErpEmpno(String(data?.user?.erpEmpno || ""));
+      setErpZone(String(data?.user?.erpZone || ""));
     }).catch(() => {});
   }, [open]);
 
@@ -516,7 +518,7 @@ export function MySettingsDialog({
 
     setSavingProfile(true);
     try {
-      await api.put("/users/me", { loginAlias: normalizedAlias || null, erpEmpno: erpEmpno.trim() || null });
+      await api.put("/users/me", { loginAlias: normalizedAlias || null, erpEmpno: erpEmpno.trim() || null, erpZone: erpZone.trim() || null });
       if (canSetAssistant) await api.put("/mr/assistant-setting", { assistantUserId });
       setPreferredWorkspace(user?.id, preferredWorkspace);
       await refreshUser();
@@ -960,6 +962,17 @@ export function MySettingsDialog({
                         placeholder="如 D00281（生成 CTL 号用）"
                         className="h-10"
                         maxLength={6}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="settings-erp-zone" className="text-xs">ERP 默认部门区码</Label>
+                      <Input
+                        id="settings-erp-zone"
+                        value={erpZone}
+                        onChange={(event) => setErpZone(event.target.value.toUpperCase())}
+                        placeholder="如 FA / BA（生成 CTL 号用）"
+                        className="h-10"
+                        maxLength={4}
                       />
                     </div>
                     <div className="space-y-1">

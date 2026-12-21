@@ -88,16 +88,18 @@ async function generateCtlForMr(mrId, operator, extra = {}) {
   // 工号映射：业务员（MR 业务负责人，缺省建单人）+ 打单人员（当前操作人）
   const salesId = mr.sales_owner_id || mr.created_by || operator.id
   const salesRows = await query('SELECT erp_empno AS empno FROM users WHERE id = :id LIMIT 1', { id: salesId })
-  const opRows = await query('SELECT erp_empno AS empno FROM users WHERE id = :id LIMIT 1', { id: operator.id })
+  const opRows = await query('SELECT erp_empno AS empno, erp_zone AS zone FROM users WHERE id = :id LIMIT 1', { id: operator.id })
   if (!salesRows[0]?.empno) throw badRequest('业务员未配置 ERP 工号：请该业务员在「我的设置」填写 ERP 工号')
   if (!opRows[0]?.empno) throw badRequest('你还未配置 ERP 工号：请在「我的设置」填写 ERP 工号')
 
   if (!String(extra.currency || '').trim()) throw badRequest('缺少案别（ERP 案别 J/N/F/A/B/M）')
-  if (!String(extra.zone || '').trim()) throw badRequest('缺少部门区码（ERP 部门别）')
+  // 部门区码：弹窗显式值 → 操作人个人默认（users.erp_zone，我的设置可配）
+  const zone = String(extra.zone || '').trim() || String(opRows[0].zone || '').trim()
+  if (!zone) throw badRequest('缺少部门区码：请先在「我的设置」配置默认部门区码（如 FA / BA / GA）')
 
   const payload = {
     CURRENCY: String(extra.currency).trim(),
-    ZONE: String(extra.zone).trim(),
+    ZONE: zone,
     CUST: erpCust?.CUS_SN || mr.customer_name,
     EMPNO: opRows[0].empno,
     SALES: salesRows[0].empno,

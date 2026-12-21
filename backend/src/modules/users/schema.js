@@ -71,7 +71,7 @@ async function ensureUserLoginColumns() {
      FROM information_schema.columns
      WHERE table_schema = DATABASE()
        AND table_name = 'users'
-       AND column_name IN ('email', 'login_alias', 'last_login_at', 'locked_until', 'assistant_user_id', 'page_effect', 'erp_empno')`,
+       AND column_name IN ('email', 'login_alias', 'last_login_at', 'locked_until', 'assistant_user_id', 'page_effect', 'erp_empno', 'erp_zone')`,
   )
   const columns = new Set(rows.map((row) => row.columnName))
 
@@ -100,6 +100,11 @@ async function ensureUserLoginColumns() {
   // ERP 工号映射（2026-12-21 徐拍板 CTL 回写：业务员 SALES/打单人员 EMPNO 取此工号，FK 到 COM_SEC）
   if (!columns.has('erp_empno')) {
     await query('ALTER TABLE users ADD COLUMN erp_empno VARCHAR(6) NULL')
+  }
+
+  // ERP 默认部门区码（2026-12-21 徐：部门做进个人设定，MR 提交弹窗只剩案别+案名）
+  if (!columns.has('erp_zone')) {
+    await query('ALTER TABLE users ADD COLUMN erp_zone VARCHAR(4) NULL')
   }
 
   const indexRows = await query(
