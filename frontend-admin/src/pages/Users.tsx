@@ -38,6 +38,7 @@ interface User {
   status?: string;
   phone?: string;
   erpEmpno?: string;
+  erpZone?: string;
   email?: string;
   lastLoginAt?: string;
   createdAt?: string;
@@ -131,6 +132,7 @@ export function Users() {
     phone: "",
     email: "",
     status: "active",
+    erpZone: "",
   });
   const canCreateUsers = hasPermission("user.create");
   const canEditUsers = hasPermission("user.edit");
@@ -272,6 +274,7 @@ export function Users() {
       phone: "",
       email: "",
       status: "active",
+      erpZone: "",
     });
     setDialogOpen(true);
   }
@@ -287,6 +290,7 @@ export function Users() {
       phone: user.phone || "",
       email: user.email || "",
       status: user.status || "active",
+      erpZone: user.erpZone || "",
     });
     setDialogOpen(true);
   }
@@ -323,6 +327,7 @@ export function Users() {
         role: form.role,
         phone: form.phone.trim() || null,
         status: form.status,
+        erpZone: form.erpZone.trim() || null,
       };
       if (form.password) payload.password = form.password;
       if (editingUserId) {
@@ -703,6 +708,18 @@ export function Users() {
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   placeholder="联系电话（可选）"
+                />
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <Label>ERP 部门区码</Label>
+                  <HelpTooltip label="正常由绑定工号的 ERP 部门自动带出（个人设置只读显示）；这里仅用于特殊部门归集等例外调整，留空清除后下次自动带出会重填。" />
+                </div>
+                <Input
+                  value={form.erpZone}
+                  onChange={(e) => setForm({ ...form, erpZone: e.target.value.toUpperCase() })}
+                  placeholder="自动带出（如 FA / BA），例外才改"
+                  maxLength={4}
                 />
               </div>
               <div className="space-y-2">

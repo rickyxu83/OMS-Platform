@@ -89,13 +89,13 @@ async function generateCtlForMr(mrId, operator, extra = {}) {
   const salesId = mr.sales_owner_id || mr.created_by || operator.id
   const salesRows = await query('SELECT erp_empno AS empno FROM users WHERE id = :id LIMIT 1', { id: salesId })
   const opRows = await query('SELECT erp_empno AS empno, erp_zone AS zone FROM users WHERE id = :id LIMIT 1', { id: operator.id })
-  if (!salesRows[0]?.empno) throw badRequest('业务员未配置 ERP 工号：请该业务员在「我的设置」填写 ERP 工号')
-  if (!opRows[0]?.empno) throw badRequest('你还未配置 ERP 工号：请在「我的设置」填写 ERP 工号')
+  if (!salesRows[0]?.empno) throw badRequest('业务员未匹配 ERP 工号（姓名在 ERP 员工表不唯一或不存在）：请管理员在「ERP 速查 → 员工工号」处理')
+  if (!opRows[0]?.empno) throw badRequest('你的账号未匹配 ERP 工号（姓名在 ERP 员工表不唯一或不存在）：请联系管理员在「ERP 速查 → 员工工号」处理')
 
   if (!String(extra.currency || '').trim()) throw badRequest('缺少案别（ERP 案别 J/N/F/A/B/M）')
-  // 部门区码：弹窗显式值 → 操作人个人默认（users.erp_zone，我的设置可配）
+  // 部门区码：弹窗显式值 → 操作人 erp_zone（由绑定工号的部门自动带出，仅管理员可改特殊值）
   const zone = String(extra.zone || '').trim() || String(opRows[0].zone || '').trim()
-  if (!zone) throw badRequest('缺少部门区码：请先在「我的设置」配置默认部门区码（如 FA / BA / GA）')
+  if (!zone) throw badRequest('你的 ERP 部门区码未识别（工号未绑定或部门无有效区码）：请联系管理员')
 
   const payload = {
     CURRENCY: String(extra.currency).trim(),

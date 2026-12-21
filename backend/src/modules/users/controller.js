@@ -192,7 +192,7 @@ async function list(req, res) {
   const { role, status = 'active', keyword = '' } = req.query
   const keywordSearch = buildLikeSearch(keyword)
   const rows = await query(
-    `SELECT ${publicColumns}, erp_empno
+    `SELECT ${publicColumns}, erp_empno, erp_zone
      FROM users
      WHERE (:role IS NULL OR role = :role)
        AND (:status IS NULL OR status = :status)
@@ -289,12 +289,18 @@ async function create(req, res) {
 async function update(req, res) {
   await ensureUserLoginColumns()
   const { id } = req.params
-  const { username, realName, phone, email, loginAlias, role, status, password } = req.body || {}
+  const { username, realName, phone, email, loginAlias, role, status, password, erpZone } = req.body || {}
   const accountEmail = email || username ? normalizeEmail(email || username) : ''
   const normalizedAlias = loginAlias === undefined ? undefined : normalizeAlias(loginAlias)
   const normalizedPhone = normalizeOptionalPhone(phone)
   // 请求体未携带 phone 时不覆盖(否则仅改角色/状态的调用会把手机号清空);显式传空串才表示清除
   const setPhone = phone !== undefined
+  // erpZone：管理员给特殊部门手工改区码（自动带出只填 NULL 不覆盖）；显式传值才更新，传空串清除
+  const setErpZone = erpZone !== undefined
+  const normalizedErpZone = setErpZone ? String(erpZone || '').trim().toUpperCase() : undefined
+  if (setErpZone && normalizedErpZone && !/^[A-Z0-9]{1,4}$/.test(normalizedErpZone)) {
+    throw badRequest('ERP 部门区码须为 1~4 位字母数字（如 FA / BA / GA）')
+  }
   assertUserInput({ role, status })
 
   const existing = await query('SELECT id, role, email, login_alias FROM users WHERE id = :id LIMIT 1', { id })
@@ -327,6 +333,7 @@ async function update(req, res) {
            login_alias = :loginAlias,
            role = COALESCE(:role, role),
            status = COALESCE(:status, status),
+           erp_zone = CASE WHEN :setErpZone = 1 THEN :erpZone ELSE erp_zone END,
            password_hash = :passwordHash,
            must_change_password = 1,
            failed_login_count = 0,
@@ -342,6 +349,8 @@ async function update(req, res) {
         loginAlias: normalizedAlias === undefined ? existing[0].login_alias || null : normalizedAlias || null,
         role: role || null,
         status: status || null,
+        setErpZone: setErpZone ? 1 : 0,
+        erpZone: setErpZone ? normalizedErpZone || null : null,
         passwordHash,
       },
     )
@@ -356,7 +365,8 @@ async function update(req, res) {
            email = :email,
            login_alias = :loginAlias,
            role = COALESCE(:role, role),
-           status = COALESCE(:status, status)
+           status = COALESCE(:status, status),
+           erp_zone = CASE WHEN :setErpZone = 1 THEN :erpZone ELSE erp_zone END
        WHERE id = :id`,
       {
         id,
@@ -368,6 +378,8 @@ async function update(req, res) {
         loginAlias: normalizedAlias === undefined ? existing[0].login_alias || null : normalizedAlias || null,
         role: role || null,
         status: status || null,
+        setErpZone: setErpZone ? 1 : 0,
+        erpZone: setErpZone ? normalizedErpZone || null : null,
       },
     )
   }
@@ -410,7 +422,7 @@ async function me(req, res) {
 
 async function updateMe(req, res) {
   await ensureUserLoginColumns()
-  const { currentPassword = '', newPassword = '', engineerSignature = null, loginAlias, pageEffect, erpEmpno, erpZone } = req.body || {}
+  const { currentPassword = '', newPassword = '', engineerSignature = null, loginAlias, pageEffect } = req.body || {}
   const rows = await query('SELECT id, password_hash, role, email, login_alias, must_change_password FROM users WHERE id = :id LIMIT 1', { id: req.user.id })
   const user = rows[0]
   if (!user) {
@@ -464,24 +476,8 @@ async function updateMe(req, res) {
     params.pageEffect = normalized
   }
 
-  if (erpEmpno !== undefined) {
-    const normalized = String(erpEmpno || '').trim().toUpperCase()
-    if (normalized && !/^[A-Z0-9]{1,6}$/.test(normalized)) {
-      throw badRequest('ERP 工号须为 1~6 位字母数字（如 D00281）')
-    }
-    updates.push('erp_empno = :erpEmpno')
-    params.erpEmpno = normalized || null
-  }
-
-  if (erpZone !== undefined) {
-    const normalized = String(erpZone || '').trim().toUpperCase()
-    if (normalized && !/^[A-Z0-9]{1,4}$/.test(normalized)) {
-      throw badRequest('ERP 部门区码须为 1~4 位字母数字（如 FA / BA / GA）')
-    }
-    updates.push('erp_zone = :erpZone')
-    params.erpZone = normalized || null
-  }
-
+  // erpEmpno/erpZone 不再接受个人修改（徐 2026-12-21：工号自动匹配+区码自动带出，个人设置只读展示；
+  // 例外处理走管理员：工号在「ERP 速查→员工工号」绑定，区码在成员管理编辑）
   if (!updates.length) {    res.status(204).end()
     return
   }

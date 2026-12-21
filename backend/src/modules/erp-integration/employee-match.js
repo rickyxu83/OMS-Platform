@@ -81,8 +81,39 @@ async function buildEmployeeMatch() {
 let lastAutoBindAt = 0
 const AUTO_BIND_MIN_INTERVAL_MS = 30_000
 
+/** 部门号 → 部门区码：取前两位字母（DA1/DA2/DA3→DA，ZA1→ZA；COM_CTL 实际口径以两位为准） */
+function deriveZoneFromDeptNo(deptNo) {
+  const m = String(deptNo || '').toUpperCase().match(/^[A-Z]{2}/)
+  return m ? m[0] : null
+}
+
 /**
- * 自动绑定唯一匹配（erp_empno 为空 + 姓名唯一匹配才填；多候选/无匹配/已绑定不动）。
+ * 已绑工号但 erp_zone 为空的在职用户：按镜像员工部门自动带出区码（徐 2026-12-21：能自动带出就带出）。
+ * 只填 NULL 不覆盖——管理员手工改的特殊区码（如支援部门归集）不动。
+ */
+async function ensureDerivedZones() {
+  const emps = await loadEmployeeMirror()
+  const byEmpno = new Map(emps.map((e) => [e.empno, e]))
+  const users = await query(
+    `SELECT id, erp_empno AS erpEmpno FROM users
+     WHERE status = 'active' AND erp_empno IS NOT NULL AND erp_zone IS NULL`,
+  )
+  let applied = 0
+  for (const u of users) {
+    const emp = byEmpno.get(u.erpEmpno)
+    const zone = emp ? deriveZoneFromDeptNo(emp.deptNo) : null
+    if (!zone) continue
+    const result = await query(
+      'UPDATE users SET erp_zone = :zone WHERE id = :id AND erp_zone IS NULL',
+      { zone, id: u.id },
+    )
+    if (Number(result.affectedRows || 0) > 0) applied++
+  }
+  return applied
+}
+
+/**
+ * 自动绑定唯一匹配 + 区码自动带出（erp_empno/erp_zone 只填空不覆盖）。
  * 读取路径上惰性调用（成员列表、个人设置、员工工号页），30 秒节流；镜像表不存在等异常静默吞掉。
  */
 async function autoBindUniqueEmployees() {
@@ -102,6 +133,7 @@ async function autoBindUniqueEmployees() {
       )
       if (Number(result.affectedRows || 0) > 0) applied++
     }
+    await ensureDerivedZones()
     return applied
   } catch {
     return 0
@@ -113,5 +145,7 @@ module.exports = {
   loadEmployeeMirror,
   buildEmployeeMatch,
   autoBindUniqueEmployees,
+  deriveZoneFromDeptNo,
+  ensureDerivedZones,
   EMPNO_PATTERN,
 }

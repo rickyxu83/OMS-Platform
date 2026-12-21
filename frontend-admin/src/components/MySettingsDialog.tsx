@@ -518,7 +518,7 @@ export function MySettingsDialog({
 
     setSavingProfile(true);
     try {
-      await api.put("/users/me", { loginAlias: normalizedAlias || null, erpZone: erpZone.trim() || null });
+      await api.put("/users/me", { loginAlias: normalizedAlias || null });
       if (canSetAssistant) await api.put("/mr/assistant-setting", { assistantUserId });
       setPreferredWorkspace(user?.id, preferredWorkspace);
       await refreshUser();
@@ -968,11 +968,11 @@ export function MySettingsDialog({
                       <Label htmlFor="settings-erp-zone" className="text-xs">ERP 默认部门区码</Label>
                       <Input
                         id="settings-erp-zone"
-                        value={erpZone}
-                        onChange={(event) => setErpZone(event.target.value.toUpperCase())}
-                        placeholder="如 FA / BA（生成 CTL 号用）"
-                        className="h-10"
-                        maxLength={4}
+                        value={erpZone || "未匹配"}
+                        readOnly
+                        disabled
+                        title="由绑定工号的 ERP 部门自动带出，不可自行修改；特殊部门归集请联系管理员调整"
+                        className="h-10 bg-muted/50"
                       />
                     </div>
                     <div className="space-y-1">
