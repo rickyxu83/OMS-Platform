@@ -2085,10 +2085,10 @@
     animation: oms-ui-dot-wave 0.85s cubic-bezier(0.22, 1, 0.36, 1) 220ms both;
   }
 
-  /* 发送（纸飞机严格限定在图标自身 24x24 隐形方框内，沿弧线透视绕行：右上俯冲飞出、左下仰角飞回） / 外链 / 播放 / 退出 */
+  /* 发送（纸飞机严格限定在图标自身隐形圆框内，沿弧线透视绕行：右上弧边没入、左下弧边飞回） / 外链 / 播放 / 退出 */
   :is(button:not(.oms-nav-item):not(:disabled):not([aria-disabled="true"]), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)) svg.lucide.lucide-send:not(.animate-spin) {
     overflow: hidden;
-    clip-path: inset(0);
+    clip-path: circle(52% at 50% 50%);
   }
   :is(button:not(.oms-nav-item):not(:disabled):not([aria-disabled="true"]), a:not(.oms-nav-item), [role="button"]:not(.oms-nav-item)):hover svg.lucide.lucide-send:not(.animate-spin) :is(path, line) {
     transform-box: view-box;
