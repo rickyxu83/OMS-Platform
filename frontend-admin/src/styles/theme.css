@@ -2265,14 +2265,13 @@
 .oms-workbench-shell tbody tr:focus-within {
   position: relative;
   z-index: 1; /* 抬到相邻行之上，阴影不被下一行盖住 */
-  background-color: color-mix(in oklab, var(--primary) 5%, var(--popover));
+  /* hover 背景微变：用主题既有 hover 底色（Gmail 已读淡灰蓝底映射） */
+  background-color: var(--table-row-hover, #f2f6fc);
+  /* Gmail 真实光晕：仅中性灰两档阴影（明暗层次），不随主题色系、无描边（描边才像加粗线条） */
   box-shadow:
-    inset 1px 0 0 var(--border, #dadce0),
-    inset -1px 0 0 var(--border, #dadce0),
-    inset 0 1px 0 var(--border, #dadce0),
-    0 1px 2px 0 color-mix(in oklab, var(--primary) 22%, transparent),
-    0 1px 3px 1px color-mix(in oklab, var(--primary) 12%, transparent),
-    0 -1px 3px 1px color-mix(in oklab, var(--primary) 12%, transparent);
+    0 1px 2px 0 rgba(60, 64, 67, 0.30),
+    0 1px 3px 1px rgba(60, 64, 67, 0.15),
+    0 -1px 3px 1px rgba(60, 64, 67, 0.10);
 }
 
 /* 选中行底色（Gmail #c2dbff → 主题主色 18% 淡染），与 hover 光晕可叠加区分 */
