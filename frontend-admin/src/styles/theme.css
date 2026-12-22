@@ -2206,3 +2206,107 @@
     filter: none !important;
   }
 }
+
+/* ============================================================================
+ * Gmail 列表整套设计（2026-12-22 徐规格 oms-gmail-table-spec）
+ * 行分隔线 1px、行高 40px 紧凑、hover 整行浮起光晕、选中底色、操作显形、
+ * 键盘 focus 同光晕、触屏常显、reduced-motion 去过渡；全部走主题语义变量
+ * ============================================================================ */
+[data-slot="table-container"] table,
+.oms-workbench-shell table {
+  /* 规格技术坑：collapse 下 tr box-shadow 不渲染/被裁 → separate + spacing 0，分隔线移到 td border-bottom */
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+/* 行高 40px 紧凑 + 单元格左右内边距一致 + 文字单行省略 */
+[data-slot="table-row"],
+.oms-workbench-shell tbody tr {
+  height: 40px;
+  transition: box-shadow 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+.oms-workbench-shell tbody td {
+  padding-left: 8px;
+  padding-right: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 行间仅一条细分隔线（td border-bottom），无竖线无斑马纹 */
+.oms-workbench-shell tbody td {
+  border-bottom: 1px solid var(--border, #e0e0e0);
+}
+/* 表头：细下边线、字重字号弱于正文、hover 不发光（选择器仅 tbody，表头天然排除） */
+.oms-workbench-shell thead th {
+  border-bottom: 1px solid var(--border, #e0e0e0);
+  font-weight: 500;
+  font-size: 12px;
+}
+
+/* 未读/待处理行：字重加粗（底色区分沿用各页现有状态色，不生造状态） */
+[data-slot="table-row"][data-unread="true"],
+.oms-workbench-shell tbody tr.unread,
+.oms-workbench-shell tbody tr[data-unread="true"] {
+  font-weight: 600;
+}
+
+/* 光标：仅整行可点（cursor-pointer / role=button）时 pointer；行内按钮/链接保持各自光标 */
+.oms-workbench-shell tbody tr.cursor-pointer,
+.oms-workbench-shell tbody tr[role="button"] {
+  cursor: pointer;
+}
+
+/* hover / 键盘 focus 整行浮起光晕（Gmail 精确 style，主题变量适配） */
+[data-slot="table-row"]:hover,
+[data-slot="table-row"]:focus-visible,
+[data-slot="table-row"]:focus-within,
+.oms-workbench-shell tbody tr:hover,
+.oms-workbench-shell tbody tr:focus-visible,
+.oms-workbench-shell tbody tr:focus-within {
+  position: relative;
+  z-index: 1; /* 抬到相邻行之上，阴影不被下一行盖住 */
+  /* hover 背景微变：用主题既有 hover 底色（Gmail 已读淡灰蓝底映射） */
+  background-color: var(--table-row-hover, #f2f6fc);
+  /* Gmail 真实光晕：仅中性灰两档阴影（明暗层次），不随主题色系、无描边（描边才像加粗线条） */
+  box-shadow:
+    0 1px 2px 0 rgba(60, 64, 67, 0.30),
+    0 1px 3px 1px rgba(60, 64, 67, 0.15),
+    0 -1px 3px 1px rgba(60, 64, 67, 0.10);
+}
+
+/* 选中行底色（Gmail #c2dbff → 主题主色 18% 淡染），与 hover 光晕可叠加区分 */
+[data-slot="table-row"][data-state="selected"],
+.oms-workbench-shell tbody tr[data-state="selected"],
+.oms-workbench-shell tbody tr.selected {
+  background-color: color-mix(in oklab, var(--primary) 18%, var(--popover));
+}
+
+/* 行尾操作按钮与复选框：平时 35% 淡显，hover 行或键盘 focus-within 显形（opacity 不挤动布局） */
+.oms-workbench-shell tbody tr td:last-child :is(button, [role="button"], a),
+.oms-workbench-shell tbody tr input[type="checkbox"] {
+  opacity: 0.35;
+  transition: opacity 0.15s ease;
+}
+.oms-workbench-shell tbody tr:hover td:last-child :is(button, [role="button"], a),
+.oms-workbench-shell tbody tr:focus-within td:last-child :is(button, [role="button"], a),
+.oms-workbench-shell tbody tr:hover input[type="checkbox"],
+.oms-workbench-shell tbody tr:focus-within input[type="checkbox"] {
+  opacity: 1;
+}
+/* 触屏无 hover：操作按钮与复选框常显，不得只能靠 hover 触达 */
+@media (hover: none) {
+  .oms-workbench-shell tbody tr td:last-child :is(button, [role="button"], a),
+  .oms-workbench-shell tbody tr input[type="checkbox"] {
+    opacity: 1;
+  }
+}
+
+/* prefers-reduced-motion：去掉过渡（与图标动画同口径） */
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="table-row"],
+  .oms-workbench-shell tbody tr,
+  .oms-workbench-shell tbody tr td:last-child :is(button, [role="button"], a),
+  .oms-workbench-shell tbody tr input[type="checkbox"] {
+    transition: none !important;
+  }
+}
