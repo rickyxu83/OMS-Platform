@@ -2269,8 +2269,10 @@
   box-shadow:
     inset 1px 0 0 var(--border, #dadce0),
     inset -1px 0 0 var(--border, #dadce0),
+    inset 0 1px 0 var(--border, #dadce0),
     0 1px 2px 0 color-mix(in oklab, var(--primary) 22%, transparent),
-    0 1px 3px 1px color-mix(in oklab, var(--primary) 12%, transparent);
+    0 1px 3px 1px color-mix(in oklab, var(--primary) 12%, transparent),
+    0 -1px 3px 1px color-mix(in oklab, var(--primary) 12%, transparent);
 }
 
 /* 选中行底色（Gmail #c2dbff → 主题主色 18% 淡染），与 hover 光晕可叠加区分 */
