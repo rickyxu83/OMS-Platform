@@ -2217,17 +2217,17 @@
 }
 [data-slot="table-row"],
 .oms-workbench-shell tbody tr {
-  /* 平时即铺淡色上下边线（Gmail 式先填充），hover 只让光晕渐亮（无硬框突兀感） */
+  /* Gmail 式 hairline：上下细线始终 8% 淡色（不随 hover 加深，避免线条显粗） */
   box-shadow:
-    0 1px 0 0 color-mix(in oklab, var(--primary) 10%, transparent),
-    0 -1px 0 0 color-mix(in oklab, var(--primary) 10%, transparent);
-  transition: box-shadow 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+    0 1px 0 0 color-mix(in oklab, var(--primary) 8%, transparent),
+    0 -1px 0 0 color-mix(in oklab, var(--primary) 8%, transparent);
+  transition: box-shadow 0.25s ease, background-color 0.25s ease, color 0.25s ease;
 }
 [data-slot="table-row"]:hover,
 .oms-workbench-shell tbody tr:hover {
   box-shadow:
-    0 1px 0 0 color-mix(in oklab, var(--primary) 35%, transparent),
-    0 -1px 0 0 color-mix(in oklab, var(--primary) 35%, transparent),
-    0 3px 14px color-mix(in oklab, var(--primary) 25%, transparent),
-    0 0 26px color-mix(in oklab, var(--primary) 30%, transparent);
+    0 1px 0 0 color-mix(in oklab, var(--primary) 8%, transparent),
+    0 -1px 0 0 color-mix(in oklab, var(--primary) 8%, transparent),
+    0 2px 8px color-mix(in oklab, var(--primary) 12%, transparent),
+    0 0 24px color-mix(in oklab, var(--primary) 10%, transparent);
 }
