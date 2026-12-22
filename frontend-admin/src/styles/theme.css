@@ -2206,3 +2206,23 @@
     filter: none !important;
   }
 }
+
+/* ============================================================================
+ * 表格行悬停光晕（2026-12-21 徐：Gmail 推广行外框光晕）
+ * 行整体外框柔光（区别于原有底色 hover），主色随主题联动（--primary-soft）
+ * ============================================================================ */
+[data-slot="table-container"] table,
+.oms-workbench-shell table {
+  border-collapse: separate; /* tr 外框阴影在 border-collapse: collapse 下不生效 */
+}
+[data-slot="table-row"],
+.oms-workbench-shell tbody tr {
+  transition: box-shadow 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+[data-slot="table-row"]:hover,
+.oms-workbench-shell tbody tr:hover {
+  box-shadow:
+    0 0 0 1px var(--primary-soft, rgba(88, 43, 139, 0.18)),
+    0 2px 10px var(--primary-soft, rgba(88, 43, 139, 0.18)),
+    0 0 18px var(--primary-soft, rgba(88, 43, 139, 0.18));
+}
