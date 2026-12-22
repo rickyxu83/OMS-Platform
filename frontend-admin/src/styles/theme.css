@@ -2208,26 +2208,67 @@
 }
 
 /* ============================================================================
- * 表格行悬停光晕（2026-12-21 徐：Gmail 推广行外框光晕）
- * 行整体外框柔光（区别于原有底色 hover），主色随主题联动（--primary-soft）
+ * Gmail 列表整套设计（2026-12-22 徐：行光晕精确 style + 列表全套）
+ * 行分隔线 1px、hover 背景、未读加粗、行高 40px 紧凑、hover 显示操作按钮、
+ * 选中行背景、复选框 hover 显形、hover 整行浮起（内描边+浮起阴影+z-index+背景变亮）
+ * 主题色适配（color-mix primary 半透明），只行 hover 不改布局
  * ============================================================================ */
 [data-slot="table-container"] table,
 .oms-workbench-shell table {
   border-collapse: separate; /* tr 外框阴影在 border-collapse: collapse 下不生效 */
 }
+
+/* 行分隔线 1px（Gmail #e0e0e0 → 主题 border 淡色）+ 行高 40px 紧凑 */
 [data-slot="table-row"],
 .oms-workbench-shell tbody tr {
-  /* Gmail 式 hairline：上下细线始终 8% 淡色（不随 hover 加深，避免线条显粗） */
-  box-shadow:
-    0 1px 0 0 color-mix(in oklab, var(--primary) 8%, transparent),
-    0 -1px 0 0 color-mix(in oklab, var(--primary) 8%, transparent);
-  transition: box-shadow 0.25s ease, background-color 0.25s ease, color 0.25s ease;
+  height: 40px;
+  box-shadow: 0 1px 0 0 var(--border, #e0e0e0);
+  transition: box-shadow 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
+
+/* 未读行加粗 */
+[data-slot="table-row"][data-unread="true"],
+.oms-workbench-shell tbody tr.unread,
+.oms-workbench-shell tbody tr[data-unread="true"] {
+  font-weight: 600;
+}
+
+/* hover 整行浮起（Gmail 精确 style：inset 左右 1px 内描边 + 两层浮起阴影 + z-index + 背景变亮） */
 [data-slot="table-row"]:hover,
 .oms-workbench-shell tbody tr:hover {
+  position: relative;
+  z-index: 1;
+  /* hover 背景 #f2f6fc → 主题主色 5% 淡染（比默认面更亮） */
+  background-color: color-mix(in oklab, var(--primary) 5%, var(--popover));
   box-shadow:
-    0 1px 0 0 color-mix(in oklab, var(--primary) 8%, transparent),
-    0 -1px 0 0 color-mix(in oklab, var(--primary) 8%, transparent),
-    0 2px 8px color-mix(in oklab, var(--primary) 12%, transparent),
-    0 0 24px color-mix(in oklab, var(--primary) 10%, transparent);
+    inset 1px 0 0 color-mix(in oklab, var(--primary) 25%, transparent),
+    inset -1px 0 0 color-mix(in oklab, var(--primary) 25%, transparent),
+    0 1px 0 0 var(--border, #e0e0e0),
+    0 1px 2px 0 color-mix(in oklab, var(--primary) 22%, transparent),
+    0 1px 3px 1px color-mix(in oklab, var(--primary) 12%, transparent);
+}
+
+/* 选中行背景（Gmail #c2dbff → 主题主色 18% 淡蓝染） */
+[data-slot="table-row"][data-state="selected"],
+.oms-workbench-shell tbody tr[data-state="selected"],
+.oms-workbench-shell tbody tr.selected {
+  background-color: color-mix(in oklab, var(--primary) 18%, var(--popover));
+}
+
+/* hover 显示操作按钮（末列操作按钮平时 35% 淡显，hover 全显） */
+.oms-workbench-shell tbody tr td:last-child :is(button, [role="button"], a) {
+  opacity: 0.35;
+  transition: opacity 0.15s ease;
+}
+.oms-workbench-shell tbody tr:hover td:last-child :is(button, [role="button"], a) {
+  opacity: 1;
+}
+
+/* 复选框 hover 显形（平时 35% 淡显，hover 全显） */
+.oms-workbench-shell tbody tr input[type="checkbox"] {
+  opacity: 0.35;
+  transition: opacity 0.15s ease;
+}
+.oms-workbench-shell tbody tr:hover input[type="checkbox"] {
+  opacity: 1;
 }
