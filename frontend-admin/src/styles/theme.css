@@ -2217,12 +2217,17 @@
 }
 [data-slot="table-row"],
 .oms-workbench-shell tbody tr {
-  transition: box-shadow 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+  /* 平时即铺淡色上下边线（Gmail 式先填充），hover 只让光晕渐亮（无硬框突兀感） */
+  box-shadow:
+    0 1px 0 0 color-mix(in oklab, var(--primary) 10%, transparent),
+    0 -1px 0 0 color-mix(in oklab, var(--primary) 10%, transparent);
+  transition: box-shadow 0.2s ease, background-color 0.2s ease, color 0.2s ease;
 }
 [data-slot="table-row"]:hover,
 .oms-workbench-shell tbody tr:hover {
   box-shadow:
-    0 0 0 1.5px color-mix(in oklab, var(--primary) 45%, transparent),
-    0 3px 14px color-mix(in oklab, var(--primary) 35%, transparent),
-    0 0 26px color-mix(in oklab, var(--primary) 40%, transparent);
+    0 1px 0 0 color-mix(in oklab, var(--primary) 35%, transparent),
+    0 -1px 0 0 color-mix(in oklab, var(--primary) 35%, transparent),
+    0 3px 14px color-mix(in oklab, var(--primary) 25%, transparent),
+    0 0 26px color-mix(in oklab, var(--primary) 30%, transparent);
 }
