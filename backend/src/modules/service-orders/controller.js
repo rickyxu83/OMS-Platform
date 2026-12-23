@@ -1459,14 +1459,16 @@ async function replaceOrderEngineers(connection, orderId, engineerIds, joinedBy)
   }
 }
 
-async function listOrderEngineers(orderIds) {
+async function listOrderEngineers(orderIds, { includeSignature = true } = {}) {
   if (!orderIds.length) return new Map()
   const params = orderIds.reduce((values, id, index) => {
     values[`orderId${index}`] = id
     return values
   }, {})
+  // 签名图是 base64 大字段（单张数百 KB）：列表接口不返回（列表 UI 不用），详情/单条场景才带出
+  const signatureColumn = includeSignature ? ', u.engineer_signature' : ', NULL AS engineer_signature'
   const rows = await query(
-    `SELECT soe.service_order_id, u.id, u.real_name, u.username, u.phone, u.email, u.engineer_signature
+    `SELECT soe.service_order_id, u.id, u.real_name, u.username, u.phone, u.email${signatureColumn}
      FROM service_order_engineers soe
      JOIN users u ON u.id = soe.engineer_id
      WHERE soe.service_order_id IN (${orderIds.map((_, index) => `:orderId${index}`).join(',')})
@@ -1487,8 +1489,8 @@ async function listOrderEngineers(orderIds) {
   }, new Map())
 }
 
-async function attachEngineers(rows) {
-  const engineersByOrder = await listOrderEngineers(rows.map((row) => row.id))
+async function attachEngineers(rows, options) {
+  const engineersByOrder = await listOrderEngineers(rows.map((row) => row.id), options)
   return rows.map((row) => ({
     ...row,
     engineers:
@@ -1592,7 +1594,7 @@ async function markExpiredSignatureRequest(row, connection = null) {
   row.status = 'expired'
 }
 
-async function attachReports(rows) {
+async function attachReports(rows, { includeSignature = true } = {}) {
   const orderIds = rows.map((row) => Number(row.id)).filter(Boolean)
   if (!orderIds.length) return rows
   const found = idParams(orderIds, 'orderId')
@@ -1614,6 +1616,8 @@ async function attachReports(rows) {
   const reportMap = reportsByOrder.reduce((groups, row) => {
     groups.set(Number(row.service_order_id), {
       ...row,
+      // 客户签名图同为 base64 大字段：列表接口不返回（列存在时才可能携带，统一置空）
+      customer_signature: includeSignature ? row.customer_signature : null,
       workEntries: workEntriesByOrder.get(Number(row.service_order_id)) || [],
     })
     return groups
@@ -1806,7 +1810,8 @@ async function list(req, res) {
   }
 
   res.json({
-    items: (await attachReports(await attachEngineers(rows))).map((row) => orderPayload(row, req.user)),
+    // 列表不携带签名图 base64 大字段（engineerSignature/customerSignature；实测 limit=3 响应 1.85MB → 几十 KB），详情接口不变
+    items: (await attachReports(await attachEngineers(rows, { includeSignature: false }), { includeSignature: false })).map((row) => orderPayload(row, req.user)),
     total: Number(countRows[0].total),
     page: normalizedPage,
     pageSize: normalizedPageSize,
@@ -1914,7 +1919,7 @@ async function statsOverview(req, res) {
       monthEngineerVisits: Number(engineerRows[0]?.total || 0),
     },
     trend,
-    recent: (await attachEngineers(recentRows)).map((row) => orderPayload(row, req.user)),
+    recent: (await attachEngineers(recentRows, { includeSignature: false })).map((row) => orderPayload(row, req.user)),
   })
 }
 
