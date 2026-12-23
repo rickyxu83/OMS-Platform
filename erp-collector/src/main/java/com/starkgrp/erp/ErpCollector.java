@@ -190,6 +190,7 @@ public final class ErpCollector {
         server.createContext("/writeback/ctl", ErpCollector::handleCtlWriteback);
         server.createContext("/writeback/void", ErpCollector::handleCtlVoid);
         server.createContext("/writeback/cal", ErpCollector::handleCalWriteback);
+        server.createContext("/writeback/customer", ErpCollector::handleCustomerWriteback);
         server.start();
         System.out.println("[erp-writer] CTL 回写服务监听 :" + port + "（仅内网）");
         Thread.currentThread().join();
@@ -527,6 +528,137 @@ public final class ErpCollector {
             }
         }
         String sql = "INSERT INTO STARK.CSV_CAL_MAS (" + String.join(",", cols) + ") VALUES (" + String.join(",", values) + ")";
+        try (Statement st = oracle.createStatement()) {
+            st.executeUpdate(sql);
+        }
+    }
+
+    // ============ CUS_CUS_MAS 新客户建档（OMS 一键同步新客户：桶由 OMS 后端挑定，writer 桶内取号+撞号重试） ============
+
+    /** CUS_CUS_MAS 可写列白名单；CUS_NBR 桶内取号生成不接受外部值；CUS_TYPE 有 FK→CUS_CUS_CAT，未提供不落列 */
+    private static final Set<String> CUS_WRITABLE_COLUMNS = Set.of(
+            "CUS_SN", "CUS_FN", "CUS_ADD1", "CUS_ADD2", "CUS_CONN", "CUS_CPOSI",
+            "CUS_TEL1", "CUS_TEL2", "CUS_FAX1", "CUS_FAX2", "CUS_TAXNO", "CUS_TYPE", "MEMO");
+
+    /** GBK 字节上限（ZHS16GBK VARCHAR2(n) 按字节计；超长拒绝不静默截断，防烂档案——调研 docs/erp-customer-sync.md） */
+    private static final Map<String, Integer> CUS_COLUMN_BYTES = Map.ofEntries(
+            Map.entry("CUS_SN", 10), Map.entry("CUS_FN", 50), Map.entry("CUS_ADD1", 100),
+            Map.entry("CUS_ADD2", 100), Map.entry("CUS_CONN", 10), Map.entry("CUS_CPOSI", 10),
+            Map.entry("CUS_TEL1", 25), Map.entry("CUS_TEL2", 25), Map.entry("CUS_FAX1", 25),
+            Map.entry("CUS_FAX2", 25), Map.entry("CUS_TAXNO", 18), Map.entry("CUS_TYPE", 6),
+            Map.entry("MEMO", 100));
+
+    private static int gbkBytes(String s) {
+        return s.getBytes(java.nio.charset.Charset.forName("GBK")).length;
+    }
+
+    private static void handleCustomerWriteback(com.sun.net.httpserver.HttpExchange ex) throws java.io.IOException {
+        try {
+            if (!"POST".equals(ex.getRequestMethod())) {
+                respond(ex, 405, "{\"error\":\"only POST\"}");
+                return;
+            }
+            Map<String, Object> body = JSON.readValue(ex.getRequestBody().readAllBytes(), Map.class);
+            String cusNbr = writeCustomer(body);
+            respond(ex, 200, JSON.writeValueAsString(Map.of("ok", true, "cusNbr", cusNbr)));
+        } catch (Exception e) {
+            respond(ex, 500, JSON.writeValueAsString(Map.of("error", String.valueOf(e.getMessage()))));
+        }
+    }
+
+    /**
+     * 桶内取号+插入同一事务，主键冲突（ORA-00001）自动重试最多 5 次。
+     * 编号 = bucket（R/P+2~3 字母，如 RJL）+ 两位流水 01~99（桶内数字后缀 MAX+1）；
+     * S_CSV_MAS 客服客户档由触发器 T_CUS_CUS_MAS 自动建档，审计由 T_CUS_CUS_MAS_AUDIT 自动留痕，不用额外写。
+     */
+    private static String writeCustomer(Map<String, Object> body) throws Exception {
+        String bucket = Objects.toString(body.get("bucket"), "").trim().toUpperCase();
+        if (!bucket.matches("[A-Z]{3,4}")) {
+            throw new IllegalArgumentException("bucket 不合法（R/P+2~3 字母）");
+        }
+        for (String required : List.of("CUS_SN", "CUS_FN")) {
+            if (Objects.toString(body.get(required), "").isBlank()) {
+                throw new IllegalArgumentException("必填字段缺失：" + required);
+            }
+        }
+        // 超长拦验（GBK 字节；不静默截断防烂档案）
+        for (Map.Entry<String, Integer> e : CUS_COLUMN_BYTES.entrySet()) {
+            Object v = body.get(e.getKey());
+            if (v == null) continue;
+            String text = Objects.toString(v, "");
+            if (!text.isBlank() && gbkBytes(text) > e.getValue()) {
+                throw new IllegalArgumentException("字段超长：" + e.getKey() + "（上限 " + e.getValue() + " GBK 字节）");
+            }
+        }
+        try (Connection oracle = openOracle(requireEnv("ERP_JDBC_URL"), true)) {
+            oracle.setReadOnly(false); // 写路径：覆盖读路径的 readOnly hint
+            oracle.setAutoCommit(false);
+            for (int attempt = 1; attempt <= 5; attempt++) {
+                String cusNbr = nextCusNbr(oracle, bucket);
+                try {
+                    insertCustomer(oracle, cusNbr, body);
+                    oracle.commit();
+                    System.out.println("[erp-writer] 已生成 CUS_NBR=" + cusNbr + "（第 " + attempt + " 次取号）");
+                    return cusNbr;
+                } catch (SQLException e) {
+                    oracle.rollback();
+                    // ORA-00001 主键冲突：重取号重试；其他错误直接抛
+                    if (e.getErrorCode() != 1 || attempt == 5) throw e;
+                    System.err.println("[erp-writer] 客户取号冲突重试 " + attempt + "：" + cusNbr);
+                }
+            }
+            throw new IllegalStateException("客户取号重试耗尽");
+        }
+    }
+
+    /** 桶内取号：LIKE 下划线是通配符，用 SUBSTR 精确匹配桶后取数字后缀 MAX+1；无数字段的历史杂号自动跳过 */
+    private static String nextCusNbr(Connection oracle, String bucket) throws SQLException {
+        int seq = 0;
+        try (PreparedStatement ps = oracle.prepareStatement(
+                "SELECT SUBSTR(CUS_NBR, ?) FROM STARK.CUS_CUS_MAS WHERE SUBSTR(CUS_NBR, 1, ?) = ?")) {
+            ps.setInt(1, bucket.length() + 1);
+            ps.setInt(2, bucket.length());
+            ps.setString(3, bucket);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String suffix = rs.getString(1);
+                    if (suffix != null && suffix.matches("\\d{1,2}")) {
+                        seq = Math.max(seq, Integer.parseInt(suffix));
+                    }
+                }
+            }
+        }
+        if (seq >= 99) throw new IllegalStateException("桶 " + bucket + " 已满（99）");
+        return bucket + String.format("%02d", seq + 1);
+    }
+
+    private static void insertCustomer(Connection oracle, String cusNbr, Map<String, Object> body) throws SQLException {
+        List<String> cols = new ArrayList<>();
+        List<String> values = new ArrayList<>();
+        cols.add("CUS_NBR");
+        values.add(sqlLiteral(cusNbr));
+        for (String key : body.keySet()) {
+            if (!CUS_WRITABLE_COLUMNS.contains(key)) continue;
+            Object raw = body.get(key);
+            if (raw == null) continue; // null 不落列（保持数据库默认）
+            String text = Objects.toString(raw, "");
+            if (text.isBlank()) continue; // 空串不落列（保持 NULL）
+            cols.add(key);
+            values.add(sqlLiteral(text));
+        }
+        cols.add("CUS_STATUS");
+        values.add("'1'"); // 1=在用（调研：停用=2 全为 2007 前老档案）
+        if (!Objects.toString(body.get("KEYIN_EMPNO"), "").isBlank()) {
+            cols.add("KEYIN_EMPNO");
+            values.add(sqlLiteral(body.get("KEYIN_EMPNO")));
+        }
+        // KEYIN_DATE/CREATE_DATE：CST 墙钟（同 CAL 回写口径，不用 SYSDATE——DB 服务器时钟口径已踩过偏差）
+        String now = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new java.util.Date());
+        cols.add("KEYIN_DATE");
+        values.add("TO_DATE(" + sqlLiteral(now) + ", 'YYYY-MM-DD HH24:MI:SS')");
+        cols.add("CREATE_DATE");
+        values.add("TO_DATE(" + sqlLiteral(now) + ", 'YYYY-MM-DD HH24:MI:SS')");
+        String sql = "INSERT INTO STARK.CUS_CUS_MAS (" + String.join(",", cols) + ") VALUES (" + String.join(",", values) + ")";
         try (Statement st = oracle.createStatement()) {
             st.executeUpdate(sql);
         }

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link2, Link2Off } from "lucide-react";
+import { Link2, Link2Off, UploadCloud } from "lucide-react";
+import { toast } from "sonner";
 import { api } from "@/services/api";
+import { useAuth } from "@/contexts/AuthContext";
 
 /**
  * 客户详情「ERP 档案对照」区块（M1 spec v2）：
@@ -9,6 +11,14 @@ import { api } from "@/services/api";
 export default function ErpCustomerPanel({ omsCustomerId, omsName }: { omsCustomerId: number | string; omsName?: string }) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const { user } = useAuth();
+  const canSync = user?.role === "admin" || user?.role === "operations_director";
+
+  const loadBinding = () =>
+    api.get(`/erp/customer-binding/${omsCustomerId}`)
+      .then((res) => setData(res))
+      .catch(() => setData(null));
 
   useEffect(() => {
     let cancelled = false;
@@ -19,6 +29,20 @@ export default function ErpCustomerPanel({ omsCustomerId, omsName }: { omsCustom
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [omsCustomerId]);
+
+  /** 一键同步新客户到 ERP：自动挑桶取号撞号重试，成功后自动绑定 */
+  const syncToErp = async () => {
+    setSyncing(true);
+    try {
+      const res: any = await api.post(`/erp/customers/${omsCustomerId}/create-in-erp`, {});
+      toast.success(`已同步 ERP：客户编号 ${res.cusNbr}（桶 ${res.bucket}），已自动绑定`);
+      await loadBinding();
+    } catch (err: any) {
+      toast.error(err?.message || "同步 ERP 失败");
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   if (loading) return <div className="px-4 py-3 text-xs text-muted-foreground">ERP 档案读取中…</div>;
   if (!data) return null;
@@ -41,7 +65,20 @@ export default function ErpCustomerPanel({ omsCustomerId, omsName }: { omsCustom
         {data.bound ? <span className="font-mono font-normal">（{data.erpCustomerNo}）</span> : null}
       </div>
       {!data.bound ? (
-        <div className="text-xs text-muted-foreground">未绑定 ERP 客户。可在「ERP 速查 → 客户对齐管理」中绑定，绑定仅建立映射，不会改动 OMS 现有字段{omsName ? `（${omsName}）` : ""}。</div>
+        <div className="space-y-2">
+          <div className="text-xs text-muted-foreground">未绑定 ERP 客户。可在「ERP 速查 → 客户对齐管理」中绑定，绑定仅建立映射，不会改动 OMS 现有字段{omsName ? `（${omsName}）` : ""}。</div>
+          {canSync ? (
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={syncToErp}
+              className="inline-flex items-center gap-1.5 rounded-md border border-primary/40 px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10 disabled:opacity-50"
+            >
+              <UploadCloud className="h-3.5 w-3.5" />
+              {syncing ? "同步中…" : "一键同步到 ERP（新客户自动取号）"}
+            </button>
+          ) : null}
+        </div>
       ) : !raw ? (
         <div className="text-xs text-amber-700">已绑定 {data.erpCustomerNo}，但镜像层暂无该客户档案（等待下次同步）。</div>
       ) : (

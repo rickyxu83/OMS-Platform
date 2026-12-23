@@ -15,6 +15,8 @@ router.get('/shipment', controller.searchShipment)
 
 // 按需引入与对齐绑定（写 OMS，不写 ERP）
 router.post('/customers/import', requireErpManager, controller.importCustomer)
+// 新客户一键同步 ERP（自动挑桶取号撞号重试；写 ERP 经 writer sidecar，仅测试库）
+router.post('/customers/:omsCustomerId/create-in-erp', requireErpManager, controller.createCustomerInErp)
 router.get('/align', controller.listAlign)
 router.post('/align/run', requireErpManager, controller.runAlign)
 router.post('/align/:id', requireErpManager, controller.reviewAlign)

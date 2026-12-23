@@ -6,6 +6,7 @@ const { customerNameKey } = require('../../utils/chinese')
 const { ensureErpIntegrationSchema } = require('./schema')
 const { nextCustomerCode } = require('../customers/controller')
 const { buildEmployeeMatch, autoBindUniqueEmployees, loadEmployeeMirror, EMPNO_PATTERN } = require('./employee-match')
+const { deriveBaseName, suggestBuckets, deriveShortName, validateCustomerFields } = require('./lib/customer-create')
 
 const RAW_TABLES = new Set(['erp_raw_inventory', 'erp_raw_purchase', 'erp_raw_shipment'])
 
@@ -278,6 +279,136 @@ async function customerBinding(req, res) {
   })
 }
 
+// ===== 新客户一键同步 ERP（自动挑桶取号撞号重试；徐 2026-12-23） =====
+
+function writerBaseUrl() {
+  return process.env.ERP_WRITER_URL || 'http://erp-writer:8080'
+}
+
+async function writerPost(path, body) {
+  const resp = await fetch(`${writerBaseUrl()}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(20000),
+  })
+  const result = await resp.json().catch(() => ({}))
+  if (!resp.ok) {
+    const err = new Error(result.error || `writer HTTP ${resp.status}`)
+    err.writerError = true
+    throw err
+  }
+  return result
+}
+
+/** 挑桶：先按核心名前两字在镜像里找同集团既有桶（如京隆独墅湖厂→RJL），找不到再按拼音声母生桶 */
+async function pickBucketCandidates(omsCustomerName) {
+  const base = deriveBaseName(omsCustomerName)
+  const candidates = []
+  const prefix = base.slice(0, 2)
+  if (prefix.length >= 2) {
+    const rows = await query(
+      "SELECT raw_json AS rawJson FROM erp_raw_customers WHERE cus_name LIKE :prefix ESCAPE '\\' LIMIT 50",
+      { prefix: `${prefix.replace(/[\\%_]/g, (m) => `\\${m}`)}%` },
+    )
+    const freq = new Map()
+    for (const row of rows) {
+      let raw = null
+      try {
+        raw = JSON.parse(row.rawJson)
+      } catch {
+        continue
+      }
+      const match = String(raw?.CUS_NBR || '').match(/^([A-Z]{3,4})\d{1,2}$/)
+      if (match) freq.set(match[1], (freq.get(match[1]) || 0) + 1)
+    }
+    const sorted = [...freq.entries()].sort((a, b) => b[1] - a[1])
+    if (sorted[0]) candidates.push(sorted[0][0])
+  }
+  for (const bucket of suggestBuckets(omsCustomerName)) {
+    if (!candidates.includes(bucket)) candidates.push(bucket)
+  }
+  return candidates
+}
+
+/**
+ * POST /customers/:omsCustomerId/create-in-erp
+ * OMS 新客户一键同步 ERP：自动挑桶（同集团既有桶优先→拼音声母生桶）→ writer 桶内取号撞号重试
+ * → 成功后自动绑定 erp_customer_no + 补写镜像（完工回写预检立即可见）。
+ */
+async function createCustomerInErp(req, res) {
+  const omsId = Number(req.params.omsCustomerId || 0)
+  if (!omsId) throw badRequest('缺少客户 id')
+  const rows = await query(
+    `SELECT id, name, address, contact_name AS contactName, contact_phone AS contactPhone,
+            sales_delivery_address AS deliveryAddress, remark, erp_customer_no AS erpCustomerNo
+     FROM customers WHERE id = :id LIMIT 1`,
+    { id: omsId },
+  )
+  const customer = rows[0]
+  if (!customer) throw notFound('客户不存在')
+  if (customer.erpCustomerNo) throw badRequest(`客户已绑定 ERP 编号 ${customer.erpCustomerNo}，无需同步`)
+
+  // 长度拦验（GBK 字节，不静默截断防烂档案——调研 docs/erp-customer-sync.md §7）
+  const errors = validateCustomerFields(customer)
+  if (errors.length) throw badRequest(errors.join('；'))
+
+  const operatorEmpno = req.user?.erp_empno || null
+  const body = {
+    CUS_SN: deriveShortName(customer.name),
+    CUS_FN: customer.name,
+    CUS_ADD1: customer.address || null,
+    CUS_ADD2: customer.deliveryAddress || null,
+    CUS_CONN: customer.contactName || null,
+    CUS_TEL1: customer.contactPhone || null,
+    MEMO: customer.remark || null,
+    KEYIN_EMPNO: operatorEmpno,
+  }
+  const candidates = await pickBucketCandidates(customer.name)
+  if (!candidates.length) throw badRequest('无法从客户名推导编号桶，请检查客户名称')
+
+  let cusNbr = null
+  let usedBucket = null
+  let lastError = null
+  for (const bucket of candidates) {
+    try {
+      const result = await writerPost('/writeback/customer', { ...body, bucket })
+      cusNbr = result.cusNbr
+      usedBucket = bucket
+      break
+    } catch (error) {
+      lastError = error
+      if (String(error.message || '').includes('已满')) continue // 桶满：换下一个候选桶
+      throw error
+    }
+  }
+  if (!cusNbr) throw badRequest(`ERP 取号失败：${lastError?.message || '无可用桶'}`)
+
+  // 自动绑定 + 补写镜像（完工回写预检读镜像，等采集器 15 分钟太慢）
+  const now = new Date()
+  await query('UPDATE customers SET erp_customer_no = :cusNbr, erp_synced_at = :syncedAt WHERE id = :id', {
+    cusNbr,
+    syncedAt: now,
+    id: omsId,
+  })
+  const rawJson = JSON.stringify({
+    CUS_NBR: cusNbr,
+    CUS_SN: body.CUS_SN,
+    CUS_FN: body.CUS_FN,
+    CUS_ADD1: body.CUS_ADD1,
+    CUS_TEL1: body.CUS_TEL1,
+  })
+  const rowHash = require('crypto').createHash('sha256').update(rawJson).digest('hex')
+  await query(
+    `INSERT INTO erp_raw_customers (cus_no, cus_name, raw_json, row_hash, last_synced_at)
+     VALUES (:cusNo, :cusName, :rawJson, :rowHash, :syncedAt)
+     ON DUPLICATE KEY UPDATE cus_name = VALUES(cus_name), raw_json = VALUES(raw_json),
+       row_hash = VALUES(row_hash), last_synced_at = VALUES(last_synced_at)`,
+    { cusNo: cusNbr, cusName: body.CUS_FN, rawJson, rowHash, syncedAt: now },
+  )
+  res.json({ ok: true, cusNbr, bucket: usedBucket, triedBuckets: candidates })
+}
+
 module.exports = {
   health,
   searchCustomers,
@@ -289,6 +420,7 @@ module.exports = {
   runAlign,
   reviewAlign,
   customerBinding,
+  createCustomerInErp,
   listEmployeeMatch,
   bindEmployee,
 }
