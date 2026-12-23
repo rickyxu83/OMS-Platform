@@ -1,0 +1,13 @@
+{
+  "name": "oms-erp-mirror-service",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ERP 镜像层独立查询服务（镜像与 OMS 解耦准备：未来镜像放公司内网、云端 OMS 经 VPN 实时查）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "mysql2": "^3.11.0"
+  }
+}

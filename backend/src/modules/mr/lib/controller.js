@@ -5,6 +5,8 @@ const multer = require('multer')
 const XLSX = require('xlsx')
 const env = require('../../../config/env')
 const { generateCtlForMr, voidCtlInErpIfNeeded } = require('../../erp-integration/ctl-writeback')
+const { enqueueOutbox } = require('../../erp-integration/outbox')
+const { isTransientErpError } = require('../../erp-integration/lib/erp-error')
 
 /** 报价识别解析器版本：识别逻辑/输出格式变更时 +1，旧缓存自动失效。 */
 const RECOGNITION_PARSER_VERSION = 3
@@ -903,17 +905,42 @@ async function submit(req, res) {
   const assistantIds = await assistantIdsFor(req.user)
   // 徐 2026-12-21：control number 是 MR 审批前置——ctrl_no 留空则先回写 ERP 生成填回再进审批；
   // 手动填已有号走老流程不回写；驳回重提 ctlno 不变（generateCtlForMr 幂等复用）。
-  // 回写独立于提交事务（外部 HTTP 不入 MySQL 事务），回写失败则中止提交。
+  // 回写独立于提交事务（外部 HTTP 不入 MySQL 事务）。
+  // 徐 2026-12-23：链路类故障（连不上 ERP/writer 超时）MR 停「待生成控制号」不进审批，
+  // 恢复后 outbox 自动生成控制号、回填、再自动进审批，用户不重填；确定性失败照旧中止提交。
   const preRows = await query('SELECT ctrl_no AS ctrlNo FROM mr_orders WHERE id = :id LIMIT 1', { id: req.params.id })
   if (preRows[0] && !String(preRows[0].ctrlNo || '').trim()) {
-    await generateCtlForMr(Number(req.params.id), req.user, req.body?.erpCtl || {})
+    try {
+      await generateCtlForMr(Number(req.params.id), req.user, req.body?.erpCtl || {})
+    } catch (err) {
+      if (isTransientErpError(err)) {
+        await enqueueOutbox('ctl_generate', Number(req.params.id), { operatorId: req.user.id, extra: req.body?.erpCtl || {} }, req.user.id)
+        await query(
+          `UPDATE mr_orders SET status = 'pending_ctl', updated_by = :userId
+           WHERE id = :id AND status IN ('draft','rejected')`,
+          { id: req.params.id, userId: req.user.id },
+        )
+        console.warn(`[erp] MR#${req.params.id} CTL 生成链路暂不可用，停「待生成控制号」入队: ${err?.message}`)
+        return res.json({
+          ...(await loadDetail(req.params.id, req.user)),
+          erpSync: { status: 'queued', message: 'ERP 链路暂不可用：MR 已保存为「待生成控制号」，链路恢复后自动生成控制号并进入审批' },
+        })
+      }
+      throw err
+    }
   }
+  await enterApproval(Number(req.params.id), req.user, assistantIds)
+  res.json(await loadDetail(req.params.id, req.user))
+}
+
+/** 提交进入审批（原 submit 事务体；供 submit 与 outbox 恢复后自动推进共用） */
+async function enterApproval(mrId, user, assistantIds) {
   await transaction(async (connection) => {
-    const locked = await loadLockedOrder(connection, req.params.id)
-    if (!canEdit(locked, req.user, assistantIds)) throw forbidden('当前状态或身份不允许提交该 MR 申请')
+    const locked = await loadLockedOrder(connection, mrId)
+    if (!canEdit(locked, user, assistantIds)) throw forbidden('当前状态或身份不允许提交该 MR 申请')
     if (locked.status === 'in_review') throw badRequest('请先保存修改，再通过助理会签推进流程')
     const detailValue = await loadCalculatedOrder(connection, locked)
-    await resolveSubmissionCustomer(connection, detailValue, req.user)
+    await resolveSubmissionCustomer(connection, detailValue, user)
     const errors = validateSubmission(detailValue, detailValue.items)
     // spec 019：选了「有合同」则必须有合约附件（未盖章 contract 或已盖章 contract_signed 均可——
     // 撤回重提场景可能只剩盖章件，未盖章件在助理上传盖章件时已自动删除）
@@ -921,7 +948,7 @@ async function submit(req, res) {
     if (Number(detailValue.hasContract) === 1) {
       const [contractFiles] = await connection.execute(
         `SELECT quote_role FROM files WHERE owner_type = 'mr_order' AND owner_id = :id AND quote_role IN ('contract', 'contract_signed')`,
-        { id: req.params.id },
+        { id: mrId },
       )
       hasContractFile = contractFiles.length > 0
       if (!hasContractFile) errors.push({ field: 'contractFile', message: '选择了「有合同」，请在「合同与罚则」栏位上传合约附件' })
@@ -931,30 +958,49 @@ async function submit(req, res) {
     await resolveStepAssignee(connection, detailValue, 'assistant', { required: true })
     await resolveStepAssignee(connection, detailValue, 'sales', { required: true })
     const steps = computeApprovalSteps(detailValue, detailValue.items)
-    const [cycleRows] = await connection.execute('SELECT COALESCE(MAX(cycle), 0) + 1 AS next_cycle FROM mr_approvals WHERE mr_id = :id', { id: req.params.id })
+    const [cycleRows] = await connection.execute('SELECT COALESCE(MAX(cycle), 0) + 1 AS next_cycle FROM mr_approvals WHERE mr_id = :id', { id: mrId })
     const cycle = Number(cycleRows[0].next_cycle)
     for (const step of steps) {
       await connection.execute(
         `INSERT INTO mr_approvals (mr_id, cycle, seq, step_key, step_label)
          VALUES (:mrId, :cycle, :seq, :key, :label)`,
-        { mrId: req.params.id, cycle, ...step },
+        { mrId, cycle, ...step },
       )
     }
     await connection.execute(
       `UPDATE mr_orders SET status = 'in_review', submitted_at = NOW(), fill_date = CURDATE(), approved_at = NULL,
        rejected_at = NULL, reject_reason = NULL, return_target = NULL, withdrawn_at = NULL, withdraw_reason = NULL,
        updated_by = :userId WHERE id = :id`,
-      { id: req.params.id, userId: req.user.id },
+      { id: mrId, userId: user.id },
     )
     const [submissionDates] = await connection.execute('SELECT CURDATE() AS fill_date')
     detailValue.fillDate = submissionDates[0].fill_date
     const snapshot = { ...detailValue, totals: totals(detailValue, detailValue.items), approvalSteps: steps }
-    await saveSubmissionBaseline(connection, detailValue, cycle, snapshot, req.user.id)
-    await activateCurrentStep(connection, detailValue, cycle, detailValue.createdBy || req.user.id)
+    await saveSubmissionBaseline(connection, detailValue, cycle, snapshot, user.id)
+    await activateCurrentStep(connection, detailValue, cycle, detailValue.createdBy || user.id)
     // spec 019：有合同的 MR 提交后，邮件通知与签核待办合并为一封（附件带未盖章合约），
     // 不再单独发 contract_seal 邮件；盖章件已有的（撤回重提）不重复通知
   })
-  res.json(await loadDetail(req.params.id, req.user))
+}
+
+/** outbox ctl_generate 恢复后自动进审批：仅 MR 仍停「待生成控制号」时推进（防用户期间撤回/改单被意外提交） */
+async function enterApprovalAfterCtl(mrId, operatorId) {
+  await ensureTables()
+  const userRows = await query(
+    'SELECT id, username, email, login_alias, real_name, role, status FROM users WHERE id = :id LIMIT 1',
+    { id: operatorId },
+  )
+  const user = userRows[0]
+  if (!user) throw new Error(`操作人不存在：${operatorId}`)
+  if (user.status !== 'active') throw new Error(`操作人已停用：${user.username}`)
+  const rows = await query('SELECT status FROM mr_orders WHERE id = :id LIMIT 1', { id: mrId })
+  if (rows[0]?.status !== 'pending_ctl') {
+    console.log(`[erp] MR#${mrId} 状态=${rows[0]?.status}，非 pending_ctl，跳过自动进审批`)
+    return
+  }
+  const assistantIds = await assistantIdsFor(user)
+  await enterApproval(mrId, user, assistantIds)
+  console.log(`[erp] MR#${mrId} 控制号回填完成，已自动进入审批`)
 }
 
 async function decide(req, res, action) {
@@ -3023,6 +3069,7 @@ module.exports = {
   create,
   update,
   submit,
+  enterApprovalAfterCtl,
   approve,
   reject,
   reassignSalesOwner,

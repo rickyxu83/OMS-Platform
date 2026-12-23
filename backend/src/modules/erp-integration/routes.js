@@ -17,6 +17,14 @@ router.get('/shipment', controller.searchShipment)
 router.post('/customers/import', requireErpManager, controller.importCustomer)
 // 新客户一键同步 ERP（自动挑桶取号撞号重试；写 ERP 经 writer sidecar，仅测试库）
 router.post('/customers/:omsCustomerId/create-in-erp', requireErpManager, controller.createCustomerInErp)
+
+// ERP 待同步队列（Outbox）管理面：状态可见 + 人工重放
+router.get('/outbox', requireErpManager, controller.listOutboxApi)
+router.post('/outbox/replay-failed', requireErpManager, controller.replayAllFailedOutboxApi)
+router.post('/outbox/:id/replay', requireErpManager, controller.replayOutboxApi)
+
+// 镜像服务健康探测（镜像与 OMS 解耦准备：独立 mirror-service 接口边界可观测）
+router.get('/mirror-health', requireErpManager, controller.mirrorHealthApi)
 router.get('/align', controller.listAlign)
 router.post('/align/run', requireErpManager, controller.runAlign)
 router.post('/align/:id', requireErpManager, controller.reviewAlign)

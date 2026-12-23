@@ -7,6 +7,7 @@ const { ensureErpIntegrationSchema } = require('./schema')
 const { nextCustomerCode } = require('../customers/controller')
 const { buildEmployeeMatch, autoBindUniqueEmployees, loadEmployeeMirror, EMPNO_PATTERN } = require('./employee-match')
 const { deriveBaseName, suggestBuckets, deriveShortName, validateCustomerFields } = require('./lib/customer-create')
+const outbox = require('./outbox')
 
 const RAW_TABLES = new Set(['erp_raw_inventory', 'erp_raw_purchase', 'erp_raw_shipment'])
 
@@ -301,16 +302,39 @@ async function writerPost(path, body) {
   return result
 }
 
+function mirrorBaseUrl() {
+  return String(process.env.ERP_MIRROR_URL || '').trim()
+}
+
+/** 镜像客户前缀查询：设了 ERP_MIRROR_URL 走独立镜像服务（解耦准备，徐 2026-12-23），否则直连镜像表回退 */
+async function mirrorQueryCustomersRaw(prefix) {
+  const base = mirrorBaseUrl()
+  if (base) {
+    try {
+      const resp = await fetch(`${base}/mirror/customers?keyword=${encodeURIComponent(prefix)}&limit=50`, {
+        signal: AbortSignal.timeout(8000),
+      })
+      if (resp.ok) {
+        const data = await resp.json().catch(() => ({}))
+        return (Array.isArray(data.items) ? data.items : []).map((item) => ({ rawJson: item.rawJson }))
+      }
+      console.warn(`[erp] mirror-service ${base} HTTP ${resp.status}，回退直连镜像表`)
+    } catch (err) {
+      console.warn(`[erp] mirror-service ${base} 不可达（${err?.message}），回退直连镜像表`)
+    }
+  }
+  return query('SELECT raw_json AS rawJson FROM erp_raw_customers WHERE cus_name LIKE :prefix LIMIT 50', {
+    prefix: `${prefix}%`,
+  })
+}
+
 /** 挑桶：先按核心名前两字在镜像里找同集团既有桶（如京隆独墅湖厂→RJL），找不到再按拼音声母生桶 */
 async function pickBucketCandidates(omsCustomerName) {
   const base = deriveBaseName(omsCustomerName)
   const candidates = []
   const prefix = base.slice(0, 2).replace(/[%_\\]/g, '')
   if (prefix.length >= 2) {
-    const rows = await query(
-      'SELECT raw_json AS rawJson FROM erp_raw_customers WHERE cus_name LIKE :prefix LIMIT 50',
-      { prefix: `${prefix}%` },
-    )
+    const rows = await mirrorQueryCustomersRaw(prefix)
     const freq = new Map()
     for (const row of rows) {
       let raw = null
@@ -409,6 +433,39 @@ async function createCustomerInErp(req, res) {
   res.json({ ok: true, cusNbr, bucket: usedBucket, triedBuckets: candidates })
 }
 
+// ===== ERP 待同步队列管理面（徐 2026-12-23）：状态可见 + 人工重放 =====
+
+async function listOutboxApi(req, res) {
+  const status = ['pending', 'running', 'success', 'failed'].includes(req.query.status) ? req.query.status : null
+  const limit = Math.min(Number(req.query.limit) || 50, 200)
+  res.json(await outbox.listOutbox({ status, limit }))
+}
+
+async function replayOutboxApi(req, res) {
+  const result = await outbox.replayOutboxTask(Number(req.params.id || 0))
+  if (!result.replayed) throw badRequest('任务不存在或不在 failed 状态（success 不允许重放防重复写 ERP）')
+  res.json({ ok: true })
+}
+
+async function replayAllFailedOutboxApi(req, res) {
+  res.json({ ok: true, replayed: await outbox.replayAllFailed() })
+}
+
+/** 镜像服务健康探测（解耦准备可观测面）：direct=未配置 ERP_MIRROR_URL 走旧直连路径，http=经独立镜像服务 */
+async function mirrorHealthApi(req, res) {
+  const base = mirrorBaseUrl()
+  if (!base) {
+    return res.json({ mode: 'direct', reachable: true, note: '未配置 ERP_MIRROR_URL，镜像查询直连 MySQL（旧路径）' })
+  }
+  try {
+    const resp = await fetch(`${base}/health`, { signal: AbortSignal.timeout(5000) })
+    const detail = await resp.json().catch(() => ({}))
+    res.json({ mode: 'http', url: base, reachable: resp.ok, detail })
+  } catch (err) {
+    res.json({ mode: 'http', url: base, reachable: false, error: String(err?.message || err) })
+  }
+}
+
 module.exports = {
   health,
   searchCustomers,
@@ -421,6 +478,10 @@ module.exports = {
   reviewAlign,
   customerBinding,
   createCustomerInErp,
+  listOutboxApi,
+  replayOutboxApi,
+  replayAllFailedOutboxApi,
+  mirrorHealthApi,
   listEmployeeMatch,
   bindEmployee,
 }

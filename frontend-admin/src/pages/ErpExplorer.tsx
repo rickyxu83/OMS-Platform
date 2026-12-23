@@ -13,7 +13,7 @@ import ErpAlignDrawer from "@/components/ErpAlignDrawer";
  * - 库存默认仅看有货（零库存 21k 行没意义）；料号一键查采购/出货历史；出货一键查客户档案
  */
 
-type TabKey = "customers" | "inventory" | "purchase" | "shipment" | "employees";
+type TabKey = "customers" | "inventory" | "purchase" | "shipment" | "employees" | "outbox";
 
 const TABS: Array<{ key: TabKey; label: string; hint: string }> = [
   { key: "customers", label: "查客户", hint: "全量 ERP 客户（876 家），可按需引入 OMS；点出货里的客户编号可联动查回这里" },
@@ -22,6 +22,7 @@ const TABS: Array<{ key: TabKey; label: string; hint: string }> = [
   { key: "shipment", label: "查出货", hint: "出货明细级：单号/客户/料号/数量/单价；点客户编号联动查客户" },
 ];
 const EMP_TAB = { key: "employees" as TabKey, label: "员工工号", hint: "COM_SEC 员工镜像 ↔ OMS 用户姓名自动匹配：唯一匹配自动绑定，多候选/无匹配在此手工处理" };
+const OUTBOX_TAB = { key: "outbox" as TabKey, label: "同步队列", hint: "ERP 链路中断时提交成功的回写任务在此排队，恢复自动重试回填；连续失败可人工重放" };
 
 const STATUS_DOT: Record<string, string> = {
   green: "bg-emerald-500", yellow: "bg-amber-500", red: "bg-rose-500", disabled: "bg-muted-foreground/40",
@@ -69,7 +70,35 @@ export default function ErpExplorer() {
   const [empLoading, setEmpLoading] = useState(false);
   const [empInputs, setEmpInputs] = useState<Record<number, string>>({});
   const [empSaving, setEmpSaving] = useState<number | null>(null);
-  const tabs = canManage ? [...TABS, EMP_TAB] : TABS;
+  const tabs = canManage ? [...TABS, EMP_TAB, OUTBOX_TAB] : TABS;
+  // ERP 待同步队列（仅 canManage 可见此 tab）
+  const [outbox, setOutbox] = useState<{ items: any[]; stats: Record<string, number> }>({ items: [], stats: {} });
+  const [outboxLoading, setOutboxLoading] = useState(false);
+  const [outboxBusy, setOutboxBusy] = useState<number | "all" | null>(null);
+  const loadOutbox = useCallback(async () => {
+    setOutboxLoading(true);
+    try {
+      const res: any = await api.get("/erp/outbox");
+      setOutbox({ items: Array.isArray(res?.items) ? res.items : [], stats: res?.stats || {} });
+    } catch {
+      setOutbox({ items: [], stats: {} });
+    } finally {
+      setOutboxLoading(false);
+    }
+  }, []);
+  const replayOutbox = async (id: number | "all") => {
+    setOutboxBusy(id);
+    try {
+      const res: any = id === "all" ? await api.post("/erp/outbox/replay-failed", {}) : await api.post(`/erp/outbox/${id}/replay`, {});
+      toast.success(id === "all" ? `已重放 ${res?.replayed ?? 0} 个失败任务，约 30 秒内自动重试` : "已重放，约 30 秒内自动重试");
+      await loadOutbox();
+    } catch (err: any) {
+      toast.error(err?.message || "重放失败");
+    } finally {
+      setOutboxBusy(null);
+    }
+  };
+  useEffect(() => { if (tab === "outbox") void loadOutbox(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [tab]);
 
   const loadHealth = useCallback(async () => {
     try {
@@ -190,7 +219,7 @@ export default function ErpExplorer() {
         ))}
       </div>
 
-      {tab !== "employees" ? (
+      {tab !== "employees" && tab !== "outbox" ? (
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void loadItems(tab, keyword, 1, onlyInStock); }}>
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -411,9 +440,9 @@ export default function ErpExplorer() {
         </div>
       ) : null}
 
-      {tab !== "employees" && !items.length && !loading ? <div className="py-6 text-center text-sm text-muted-foreground">无数据{tab === "inventory" && onlyInStock ? "（当前仅显示有货料件，可取消勾选看全部）" : "，请调整关键字"}</div> : null}
+      {tab !== "employees" && tab !== "outbox" && !items.length && !loading ? <div className="py-6 text-center text-sm text-muted-foreground">无数据{tab === "inventory" && onlyInStock ? "（当前仅显示有货料件，可取消勾选看全部）" : "，请调整关键字"}</div> : null}
 
-      {tab !== "employees" ? (
+      {tab !== "employees" && tab !== "outbox" ? (
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span>共 {total} 条 · 第 {page} / {Math.max(1, Math.ceil(total / pageSize))} 页</span>
         <div className="flex gap-1.5">
@@ -423,7 +452,65 @@ export default function ErpExplorer() {
       </div>
       ) : null}
 
+      {tab === "outbox" ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {(["pending", "running", "success", "failed"] as const).map((s) => (
+              <span key={s} className={`rounded-md border px-2 py-1 font-medium ${s === "failed" && (outbox.stats.failed || 0) > 0 ? "border-rose-200 bg-rose-50 text-rose-700" : s === "pending" && (outbox.stats.pending || 0) > 0 ? "border-sky-200 bg-sky-50 text-sky-700" : "text-muted-foreground"}`}>
+                {{ pending: "待同步", running: "同步中", success: "已同步", failed: "失败" }[s]} {outbox.stats[s] || 0}
+              </span>
+            ))}
+            <span className="flex-1" />
+            {(outbox.stats.failed || 0) > 0 ? (
+              <Button variant="outline" size="sm" className="h-7 text-xs" disabled={outboxBusy !== null} onClick={() => void replayOutbox("all")}>
+                {outboxBusy === "all" ? "重放中…" : `重放全部失败（${outbox.stats.failed}）`}
+              </Button>
+            ) : null}
+            <Button variant="outline" size="sm" className="h-7 text-xs" disabled={outboxLoading} onClick={() => void loadOutbox()}>刷新</Button>
+          </div>
+          {!outbox.items.length && !outboxLoading ? (
+            <div className="py-6 text-center text-sm text-muted-foreground">暂无同步任务（ERP 链路中断时提交成功的回写任务会在此排队）</div>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border">
+              <table className="w-full text-xs">
+                <thead><tr className="border-b bg-muted/50 text-left">
+                  <th className="px-3 py-2 font-medium">任务</th><th className="px-3 py-2 font-medium">单据</th>
+                  <th className="px-3 py-2 font-medium">状态</th><th className="px-3 py-2 font-medium">次数</th>
+                  <th className="px-3 py-2 font-medium">下次重试</th><th className="px-3 py-2 font-medium">结果/错误</th>
+                  <th className="px-3 py-2 font-medium">操作</th>
+                </tr></thead>
+                <tbody>
+                  {outbox.items.map((it: any) => (
+                    <tr key={it.id} className="border-b last:border-0">
+                      <td className="px-3 py-2 font-mono">#{it.id} {{ cal_complete: "完工回写", ctl_generate: "控制号", ctl_void: "作废同步" }[it.taskType as string] || it.taskType}</td>
+                      <td className="px-3 py-2">{it.taskType === "cal_complete" ? `工单 #${it.refId}` : `MR #${it.refId}`}</td>
+                      <td className="px-3 py-2">
+                        <span className={`rounded border px-1.5 py-0.5 ${it.status === "failed" ? "border-rose-200 bg-rose-50 text-rose-700" : it.status === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : it.status === "running" ? "border-amber-200 bg-amber-50 text-amber-700" : "border-sky-200 bg-sky-50 text-sky-700"}`}>
+                          {{ pending: "待同步", running: "同步中", success: "已同步", failed: "失败" }[it.status as string] || it.status}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2">{it.attempts}/{it.maxAttempts}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{it.status === "pending" && it.nextRetryAt ? new Date(it.nextRetryAt).toLocaleString("zh-CN", { hour12: false }) : "-"}</td>
+                      <td className="max-w-[260px] truncate px-3 py-2" title={it.lastError || ""}>{it.resultRef ? `单号 ${it.resultRef}` : it.lastError || "-"}</td>
+                      <td className="px-3 py-2">
+                        {it.status === "failed" ? (
+                          <Button variant="outline" size="sm" className="h-7 text-xs" disabled={outboxBusy !== null} onClick={() => void replayOutbox(it.id)}>
+                            {outboxBusy === it.id ? "…" : "重放"}
+                          </Button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {tab !== "outbox" ? (
       <ErpAlignDrawer open={alignOpen} onClose={() => setAlignOpen(false)} />
+      ) : null}
     </div>
   );
 }

@@ -2503,8 +2503,13 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
         toast.success(`服务记录已提交，已同步 ERP（ERP报修单号 ${erpSync.calNbr}）`);
         setPreviewOrder(null);
         navigate("/service-report", { replace: true });
+      } else if (erpSync?.status === "queued") {
+        // 链路类故障（连不上 ERP）：提交成功入队待同步，恢复后自动回填 ERP 报修单号，工程师无感
+        toast.info("服务记录已提交，待同步 ERP（链路恢复后自动同步，报修单号将自动回填）");
+        setPreviewOrder(null);
+        navigate("/service-report", { replace: true });
       } else if (erpSync?.status === "failed") {
-        // 工单已提交成功但 ERP 同步失败：留在本页显示原因，修正后重按提交走更新路径重试
+        // 确定性失败（数据类）：留在本页显示原因，修正后重按提交走更新路径重试
         setError(`服务记录已提交，但 ERP 同步失败：${erpSync.error || "未知原因"}`);
       } else {
         toast.success("服务记录已提交");

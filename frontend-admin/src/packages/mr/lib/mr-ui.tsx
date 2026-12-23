@@ -12,6 +12,7 @@ import type { MrStatus } from '../types'
 
 export const STATUS_LABELS: Record<string, string> = {
   draft: '草稿',
+  pending_ctl: '待生成控制号',
   in_review: '签核中',
   approved: '已通过',
   rejected: '已驳回',
@@ -20,6 +21,7 @@ export const STATUS_LABELS: Record<string, string> = {
 
 const STATUS_CLASSES: Record<string, string> = {
   draft: 'border-border bg-muted text-muted-foreground',
+  pending_ctl: 'border-sky-200 bg-sky-100 text-sky-800',
   in_review: 'border-amber-200 bg-amber-100 text-amber-800',
   approved: 'border-emerald-200 bg-emerald-100 text-emerald-800',
   rejected: 'border-red-200 bg-red-100 text-red-800',

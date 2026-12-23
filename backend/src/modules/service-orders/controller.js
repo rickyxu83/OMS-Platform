@@ -12,6 +12,8 @@ const { queueSalesServiceOrderNotification, deleteSalesNotificationsForOrderIds 
 const { queueInstallSupervisorNotification, deleteInstallSupervisorNotificationsForOrderIds } = require('../../services/install-supervisor-notifications')
 const { generateTimesheetWorkSummary } = require('./work-summary')
 const { writebackCalComplete, precheckCalWriteback } = require('../erp-integration/cal-writeback')
+const { enqueueOutbox } = require('../erp-integration/outbox')
+const { isTransientErpError } = require('../erp-integration/lib/erp-error')
 const { buildServiceRecordPdf, buildServiceRecordsPdf, serviceRecordPdfFilename } = require('./service-record-pdf')
 const { nextCustomerCode } = require('../customers/controller')
 const { ensureFilePurposeColumn } = require('../files/controller')
@@ -2990,12 +2992,19 @@ async function createSelfReport(req, res) {
   if (created.status === 'submitted') {
     // CAL 完工回写（同 transition 口径）：自报告完工提交同步写 ERP；
     // 失败不阻断已落库提交，erpSync 随响应回传前端展示（成功带单号/失败带原因），重试走更新路径
+    // 失败分流（徐 2026-12-23）：链路类故障入队待同步（提交成功工程师无感）；确定性失败提示原因留页重试
     try {
       const wb = await writebackCalComplete(created.id, req.user, { departureAt, actualStartAt, actualEndAt, returnAt })
       erpSync = { status: 'success', calNbr: wb.calNbr, reused: wb.reused }
     } catch (err) {
-      console.error('[cal-writeback] self-report 创建完工回写失败:', err?.message)
-      erpSync = { status: 'failed', error: err?.message || 'ERP 回写失败' }
+      if (isTransientErpError(err)) {
+        await enqueueOutbox('cal_complete', created.id, { operatorId: req.user.id, extra: { departureAt, actualStartAt, actualEndAt, returnAt } }, req.user.id)
+        console.warn(`[cal-writeback] self-report #${created.id} ERP 链路暂不可用，已入队待同步:`, err?.message)
+        erpSync = { status: 'queued' }
+      } else {
+        console.error('[cal-writeback] self-report 创建完工回写失败:', err?.message)
+        erpSync = { status: 'failed', error: err?.message || 'ERP 回写失败' }
+      }
     }
     await queueSalesServiceOrderNotificationSafely(created.id)
     await queueInstallSupervisorNotificationSafely(created.id)
@@ -4188,8 +4197,14 @@ async function updateSelfReport(req, res) {
       const wb = await writebackCalComplete(req.params.id, req.user, { departureAt, actualStartAt, actualEndAt, returnAt })
       erpSync = { status: 'success', calNbr: wb.calNbr, reused: wb.reused }
     } catch (err) {
-      console.error('[cal-writeback] self-report 更新完工回写失败:', err?.message)
-      erpSync = { status: 'failed', error: err?.message || 'ERP 回写失败' }
+      if (isTransientErpError(err)) {
+        await enqueueOutbox('cal_complete', req.params.id, { operatorId: req.user.id, extra: { departureAt, actualStartAt, actualEndAt, returnAt } }, req.user.id)
+        console.warn(`[cal-writeback] self-report #${req.params.id} ERP 链路暂不可用，已入队待同步:`, err?.message)
+        erpSync = { status: 'queued' }
+      } else {
+        console.error('[cal-writeback] self-report 更新完工回写失败:', err?.message)
+        erpSync = { status: 'failed', error: err?.message || 'ERP 回写失败' }
+      }
     }
   }
 
@@ -4385,9 +4400,19 @@ async function transition(req, res) {
     throw forbidden('无审批权限,不能审核 / 归档或重开已审核工单')
   }
 
-  // CAL 完工回写（徐 2026-12-21）：先写 ERP CSV_CAL_MAS 再落 OMS 状态；失败中止流转，重提幂等复用同号
+  // CAL 完工回写（徐 2026-12-21）：先写 ERP CSV_CAL_MAS 再落 OMS 状态；确定性失败中止流转，重提幂等复用同号；
+  // 链路类故障不阻断（徐 2026-12-23）：入队待同步，恢复后自动回写
   if (status === 'submitted' && order.status !== 'submitted') {
-    await writebackCalComplete(req.params.id, req.user)
+    try {
+      await writebackCalComplete(req.params.id, req.user)
+    } catch (err) {
+      if (isTransientErpError(err)) {
+        await enqueueOutbox('cal_complete', req.params.id, { operatorId: req.user.id, extra: {} }, req.user.id)
+        console.warn(`[cal-writeback] transition #${req.params.id} ERP 链路暂不可用，已入队待同步:`, err?.message)
+      } else {
+        throw err
+      }
+    }
   }
 
   await transaction(async (connection) => {
