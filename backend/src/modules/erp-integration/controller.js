@@ -305,11 +305,11 @@ async function writerPost(path, body) {
 async function pickBucketCandidates(omsCustomerName) {
   const base = deriveBaseName(omsCustomerName)
   const candidates = []
-  const prefix = base.slice(0, 2)
+  const prefix = base.slice(0, 2).replace(/[%_\\]/g, '')
   if (prefix.length >= 2) {
     const rows = await query(
-      "SELECT raw_json AS rawJson FROM erp_raw_customers WHERE cus_name LIKE :prefix ESCAPE '\\' LIMIT 50",
-      { prefix: `${prefix.replace(/[\\%_]/g, (m) => `\\${m}`)}%` },
+      'SELECT raw_json AS rawJson FROM erp_raw_customers WHERE cus_name LIKE :prefix LIMIT 50',
+      { prefix: `${prefix}%` },
     )
     const freq = new Map()
     for (const row of rows) {
