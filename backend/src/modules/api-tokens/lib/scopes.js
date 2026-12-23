@@ -9,6 +9,7 @@ const API_TOKEN_SCOPES = Object.freeze({
   ATTENDANCE_WITHDRAW: 'attendance:withdraw',
   DEVICES_CREATE: 'devices:create',
   DEVICES_UPDATE: 'devices:update',
+  CUSTOMERS_CREATE: 'customers:create',
 })
 
 const ALL_API_TOKEN_SCOPES = Object.freeze([
@@ -22,9 +23,11 @@ const ALL_API_TOKEN_SCOPES = Object.freeze([
   API_TOKEN_SCOPES.ATTENDANCE_WITHDRAW,
   API_TOKEN_SCOPES.DEVICES_CREATE,
   API_TOKEN_SCOPES.DEVICES_UPDATE,
+  API_TOKEN_SCOPES.CUSTOMERS_CREATE,
 ])
 
-// 第一期仅开放只读与草稿两档；orders:submit 预留在三档体系中，第二期按需解禁签发；
+// 第一期仅开放只读与草稿两档；orders:submit、customers:create 预留在全量体系中，默认禁发；
+// 2026-12-23 徐拍板：OMS_TOKEN_SUBMIT_ENABLED=true 的开发/测试环境放开全部 scope 签发且运行时跳过白名单，正式服保持本清单
 // attendance:create 为假勤「一句话请假」接入（2026-12-07 佬拍板），放行自助签发；
 // devices:create 为设备新增接入（2026-12-10 佬拍板），放行自助签发；
 // devices:update 为设备编辑接入（2026-12-10 佬拍板），放行自助签发；

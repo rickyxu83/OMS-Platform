@@ -155,6 +155,16 @@ async function writebackCalComplete(orderId, operator, extra = {}) {
   )
   const device = devRows[0] || {}
 
+  // 多序列号设备（徐 2026-12-23 拍板）：CAL_SERNO(20字节) 只写首个完整序列号，其余在 COMPLETE_DESC 注明，不静默截断
+  const serialRaw = String(device.serialNo || '').trim()
+  const serialParts = serialRaw ? serialRaw.split(/[;；，,、\n]+/).map((s) => s.trim()).filter(Boolean) : []
+  const calSerno = serialParts.length > 0 ? serialParts[0] : (serialRaw || null)
+  let completeDesc = order.internal_note || null
+  if (serialParts.length > 1) {
+    const note = `【设备共${serialParts.length}台，CAL 记首台序列号 ${serialParts[0]}；其余：${serialParts.slice(1).join('、')}】`
+    completeDesc = completeDesc ? `${completeDesc}\n${note}` : note
+  }
+
   const payload = {
     CSV_EMPNO: engEmpno,
     RC_ENGNBR: opEmpno,
@@ -168,9 +178,9 @@ async function writebackCalComplete(orderId, operator, extra = {}) {
     CSV_MOBILE: order.contact_phone || null,
     CSV_CUS_FAX: erpCust?.CUS_FAX1 || null,
     CAL_MODEL: device.model || null,
-    CAL_SERNO: device.serialNo || null,
+    CAL_SERNO: calSerno,
     QUESTION_DESC: order.issue_description || null,
-    COMPLETE_DESC: order.internal_note || null,
+    COMPLETE_DESC: completeDesc,
     COMPLETE: engEmpno,
     // D.责任工程师步骤（V_CSV_CAL_STEP seq 3）：Forms 行程网格显示行；
     // 确认时点取出发/到达（工程师开始行动），缺省提交时刻，保证 D(seq3) 不晚于 E(seq4)

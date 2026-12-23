@@ -5,7 +5,7 @@ const { ROLE_GROUPS } = require('../permissions/roles')
 const { hasAnyPermission } = require('../permissions/store')
 const { forbidden, unauthorized } = require('../utils/http-error')
 const { ensureUserLoginColumns } = require('../modules/users/schema')
-const { isApiTokenFormat, verifyApiToken, matchApiTokenScope } = require('../modules/api-tokens')
+const { isApiTokenFormat, verifyApiToken, matchApiTokenScope, API_TOKEN_SCOPES } = require('../modules/api-tokens')
 
 function cookieToken(req) {
   const cookieHeader = req.get('cookie') || ''
@@ -35,9 +35,14 @@ async function authenticate(req, res, next) {
       req.authType = 'api_token'
       req.apiToken = apiToken
 
-      const scopeCheck = matchApiTokenScope(req.method, req.originalUrl || `${req.baseUrl || ''}${req.path || ''}`, apiToken.scopes)
-      if (!scopeCheck.allowed) {
-        throw forbidden(scopeCheck.reason)
+      // 环境总开关（徐 2026-12-23 20:12 拍板）：开发/测试服设 OMS_TOKEN_SUBMIT_ENABLED=true 后，
+      // 令牌权限放到最大——跳过 scope 白名单，全部接口按令牌属主的角色权限放行（提交/建客户/审批等皆可）；
+      // 正式服不设该变量，走原白名单逻辑，任何令牌配置都无法绕过。审计日志照记（含令牌身份）。
+      if (!env.tokenSubmitEnabled) {
+        const scopeCheck = matchApiTokenScope(req.method, req.originalUrl || `${req.baseUrl || ''}${req.path || ''}`, apiToken.scopes)
+        if (!scopeCheck.allowed) {
+          throw forbidden(scopeCheck.reason)
+        }
       }
 
       next()

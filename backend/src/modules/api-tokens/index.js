@@ -19,6 +19,7 @@ const {
   createApiToken,
   verifyApiToken,
   revokeApiToken,
+  updateApiTokenScopes,
   listApiTokens,
 } = require('./lib/store')
 
@@ -41,5 +42,6 @@ module.exports = {
   createApiToken,
   verifyApiToken,
   revokeApiToken,
+  updateApiTokenScopes,
   listApiTokens,
 }

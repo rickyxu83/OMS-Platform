@@ -142,6 +142,8 @@ export function MySettingsDialog({
   };
   const [apiTokens, setApiTokens] = useState<ApiTokenItem[]>([]);
   const [apiTokenBusy, setApiTokenBusy] = useState(false);
+  // 环境总开关（2026-12-23 徐拍板）：测试环境放开令牌全量权限时后端返回 submitScopeEnabled=true
+  const [tokenSubmitEnabled, setTokenSubmitEnabled] = useState(false);
   const [newTokenName, setNewTokenName] = useState("");
   const [newTokenScopes, setNewTokenScopes] = useState<string[]>(["orders:read-submitted", "attendance:read", "orders:draft", "attendance:create", "attendance:withdraw", "devices:create", "devices:update"]);
   const [newTokenPreset, setNewTokenPreset] = useState<"readonly" | "edit" | "full" | "custom">("edit");
@@ -272,6 +274,11 @@ export function MySettingsDialog({
     "devices:create": "新增设备",
     // 设备编辑接入（2026-12-10 佬拍板）：devices:update 进 PHASE1 可签发，UI 同步放开勾选
     "devices:update": "编辑设备",
+    // 提交/建客户：仅环境总开关 OMS_TOKEN_SUBMIT_ENABLED 开启时可勾选（2026-12-23 徐拍板）
+    ...(tokenSubmitEnabled ? {
+      "orders:submit": "提交工单（触发 ERP 回写）",
+      "customers:create": "新建客户",
+    } : {}),
   };
 
   function apiTokenExpiryLabel(expiresAt?: string) {
@@ -435,7 +442,11 @@ export function MySettingsDialog({
     if (!open) return;
     let active = true;
     api.get("/api-tokens/mine")
-      .then((data) => { if (active) setApiTokens(Array.isArray(data?.items) ? data.items : []); })
+      .then((data) => {
+        if (!active) return;
+        setApiTokens(Array.isArray(data?.items) ? data.items : []);
+        setTokenSubmitEnabled(Boolean(data?.submitScopeEnabled));
+      })
       .catch(() => { if (active) setApiTokens([]); });
     return () => { active = false; };
   }, [open]);
@@ -444,6 +455,7 @@ export function MySettingsDialog({
     try {
       const data = await api.get("/api-tokens/mine");
       setApiTokens(Array.isArray(data?.items) ? data.items : []);
+      setTokenSubmitEnabled(Boolean(data?.submitScopeEnabled));
     } catch { /* 静默 */ }
   }
 
@@ -1548,6 +1560,11 @@ export function MySettingsDialog({
                     <div className="flex items-center gap-2">
                       <h3 className="text-sm font-semibold text-foreground">已签发令牌</h3>
                       <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">有效 {activeTokenCount}</span>
+                      {tokenSubmitEnabled ? (
+                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
+                          测试环境：令牌已放开全量权限（提交工单/建客户等，审计留痕）
+                        </span>
+                      ) : null}
                     </div>
                     {inactiveTokenCount > 0 ? (
                       <Button

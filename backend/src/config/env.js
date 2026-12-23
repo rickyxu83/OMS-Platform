@@ -110,4 +110,12 @@ const env = {
   },
 }
 
+// API 令牌「提交工单」权限总开关（2026-12-23 徐拍板）：默认关闭，仅测试/开发环境
+// 在 compose/.env 显式设 OMS_TOKEN_SUBMIT_ENABLED=true 才开启；正式服不设即为关，
+// 令牌侧任何配置都无法绕过（签发与运行时双重拦截）。getter 动态读取便于测试切换。
+Object.defineProperty(env, 'tokenSubmitEnabled', {
+  enumerable: true,
+  get: () => process.env.OMS_TOKEN_SUBMIT_ENABLED === 'true',
+})
+
 module.exports = env

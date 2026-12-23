@@ -258,6 +258,24 @@ async function revokeApiToken(tokenId) {
   }
 }
 
+// 更新令牌权限范围（2026-12-23 徐拍板：现有令牌不自动获得提交权限，需手动开启/关闭）
+async function updateApiTokenScopes(tokenId, scopes, { allowSubmit = false } = {}) {
+  const normalizedId = Number(tokenId)
+  if (!Number.isInteger(normalizedId) || normalizedId <= 0) {
+    throw new Error('tokenId 必须为正整数')
+  }
+  const normalizedScopes = normalizeScopes(scopes, { allowSubmit })
+  await ensureApiTokensTable()
+  await query(
+    `UPDATE api_tokens
+     SET scopes_json = :scopesJson,
+         updated_at = CURRENT_TIMESTAMP
+     WHERE id = :id AND status = 'active'`,
+    { id: normalizedId, scopesJson: JSON.stringify(normalizedScopes) },
+  )
+  return { id: normalizedId, scopes: normalizedScopes }
+}
+
 async function listApiTokens({ userId = null } = {}) {
   await ensureApiTokensTable()
   const rows = await query(
@@ -301,5 +319,6 @@ module.exports = {
   createApiToken,
   verifyApiToken,
   revokeApiToken,
+  updateApiTokenScopes,
   listApiTokens,
 }

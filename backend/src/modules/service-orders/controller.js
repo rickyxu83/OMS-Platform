@@ -3018,6 +3018,26 @@ async function createSelfReport(req, res) {
     const { syncOrderKeywordsForOrder } = require('../../services/tech-intel')
     syncOrderKeywordsForOrder(created.id).catch((err) => console.warn('[tech-intel] 工单增量关键词提取失败:', err?.message))
   })
+  // API 令牌提交显式审计（徐 2026-12-23 拍板：谁的令牌、提交哪单；POST 路径无数字 id，审计中间件 target_id 会是 0）
+  if (req.authType === 'api_token') {
+    query(
+      `INSERT INTO audit_logs (actor_id, target_type, target_id, action, detail_json)
+       VALUES (:actorId, 'service-orders', :targetId, 'create', :detailJson)`,
+      {
+        actorId: req.user.id,
+        targetId: created.id,
+        detailJson: JSON.stringify({
+          method: 'POST',
+          path: req.originalUrl,
+          authType: 'api_token',
+          apiTokenId: req.apiToken?.id || null,
+          apiTokenName: req.apiToken?.name || '',
+          orderNo: created.order_no || created.orderNo || '',
+          erpSync,
+        }),
+      },
+    ).catch((auditErr) => console.error('audit log failed', auditErr.message))
+  }
   res.status(201).json({ ...created, erpSync })
 }
 

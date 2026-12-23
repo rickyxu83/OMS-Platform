@@ -294,7 +294,128 @@ async function invoke(handler, req) {
     assert.equal(res.body.items[0].name, 'Muse 填单')
     assert.equal(res.body.items[0].status, 'active')
     assert.deepEqual(res.body.issuableScopes, ['orders:read', 'orders:draft', 'orders:delete-draft', 'orders:read-submitted', 'attendance:create', 'attendance:read', 'attendance:withdraw', 'devices:create', 'devices:update'])
+    assert.equal(res.body.submitScopeEnabled, false)
     assert.equal(res.body.defaults.ttlDays, 90)
+  }
+
+  // 5. 环境开关关闭（默认）：orders:submit / customers:create 禁发
+  {
+    delete process.env.OMS_TOKEN_SUBMIT_ENABLED
+    const { controller } = loadController({
+      dbHandler: async (sql) => {
+        if (/^CREATE TABLE IF NOT EXISTS api_tokens/.test(sql)) return []
+        if (/SELECT COUNT\(\*\) AS active_count/.test(sql)) return [{ active_count: 0 }]
+        return []
+      },
+    })
+    const { res, error } = await invoke(controller.createMine, {
+      user: { id: activeEngineer.id },
+      authType: 'session',
+      body: { name: 'X', scopes: ['orders:read', 'orders:submit'] },
+    })
+    assert.equal(res.statusCode, 200)
+    assert.ok(error)
+    assert.equal(error.status, 400)
+    assert.match(error.message, /不允许签发/)
+  }
+
+  // 6. 环境开关开启（OMS_TOKEN_SUBMIT_ENABLED=true）：orders:submit / customers:create 可签发，listMine 返回全量 issuableScopes
+  {
+    process.env.OMS_TOKEN_SUBMIT_ENABLED = 'true'
+    let insertedScopesJson = ''
+    const { controller } = loadController({
+      dbHandler: async (sql, params) => {
+        if (/^CREATE TABLE IF NOT EXISTS api_tokens/.test(sql)) return []
+        if (/SELECT COUNT\(\*\) AS active_count/.test(sql)) return [{ active_count: 0 }]
+        if (/FROM users\s+WHERE id = :userId/.test(sql)) return [activeEngineer]
+        if (/^INSERT INTO api_tokens/.test(sql)) {
+          insertedScopesJson = params.scopesJson
+          return { insertId: 8 }
+        }
+        if (/SELECT id, user_id, name, token_prefix, scopes_json, status, expires_at, created_at\s+FROM api_tokens/.test(sql)) {
+          return [{
+            id: 8,
+            user_id: activeEngineer.id,
+            name: 'Muse 全量',
+            token_prefix: 'oms_pat_mock',
+            scopes_json: insertedScopesJson,
+            status: 'active',
+            expires_at: '2099-01-01 00:00:00',
+            created_at: '2026-12-23 20:00:00',
+          }]
+        }
+        if (/FROM api_tokens t\s+JOIN users u/.test(sql)) return []
+        return undefined
+      },
+    })
+
+    const created = await invoke(controller.createMine, {
+      user: { id: activeEngineer.id },
+      authType: 'session',
+      body: { name: 'Muse 全量', scopes: ['orders:read', 'orders:submit', 'customers:create'] },
+    })
+    assert.equal(created.error, null)
+    assert.equal(created.res.statusCode, 201)
+    assert.deepEqual(created.res.body.token.scopes, ['orders:read', 'orders:submit', 'customers:create'])
+
+    const listed = await invoke(controller.listMine, { user: { id: activeEngineer.id } })
+    assert.equal(listed.error, null)
+    assert.equal(listed.res.body.submitScopeEnabled, true)
+    assert.ok(listed.res.body.issuableScopes.includes('orders:submit'))
+    assert.ok(listed.res.body.issuableScopes.includes('customers:create'))
+    delete process.env.OMS_TOKEN_SUBMIT_ENABLED
+  }
+
+  // 7. updateMine：本人有效令牌可改 scope（手动开启/关闭提交权限）；开关关闭时加 orders:submit 被拦
+  {
+    const { controller } = loadController({
+      dbHandler: async (sql) => {
+        if (/^CREATE TABLE IF NOT EXISTS api_tokens/.test(sql)) return []
+        if (/SELECT id, user_id, status FROM api_tokens/.test(sql)) return [{ id: 7, user_id: activeEngineer.id, status: 'active' }]
+        return []
+      },
+    })
+
+    delete process.env.OMS_TOKEN_SUBMIT_ENABLED
+    const denied = await invoke(controller.updateMine, {
+      user: { id: activeEngineer.id },
+      authType: 'session',
+      params: { id: '7' },
+      body: { scopes: ['orders:read', 'orders:submit'] },
+    })
+    assert.ok(denied.error)
+    assert.equal(denied.error.status, 400)
+
+    process.env.OMS_TOKEN_SUBMIT_ENABLED = 'true'
+    const okRes = await invoke(controller.updateMine, {
+      user: { id: activeEngineer.id },
+      authType: 'session',
+      params: { id: '7' },
+      body: { scopes: ['orders:read', 'orders:submit'] },
+    })
+    assert.equal(okRes.error, null)
+    assert.equal(okRes.res.body.ok, true)
+    assert.deepEqual(okRes.res.body.scopes, ['orders:read', 'orders:submit'])
+    delete process.env.OMS_TOKEN_SUBMIT_ENABLED
+  }
+
+  // 8. updateMine：他人令牌按不存在处理
+  {
+    const { controller } = loadController({
+      dbHandler: async (sql) => {
+        if (/^CREATE TABLE IF NOT EXISTS api_tokens/.test(sql)) return []
+        if (/SELECT id, user_id, status FROM api_tokens/.test(sql)) return [{ id: 9, user_id: 999, status: 'active' }]
+        return []
+      },
+    })
+    const { error } = await invoke(controller.updateMine, {
+      user: { id: activeEngineer.id },
+      authType: 'session',
+      params: { id: '9' },
+      body: { scopes: ['orders:read'] },
+    })
+    assert.ok(error)
+    assert.equal(error.status, 404)
   }
 
   console.log('api-token-controller.test.js OK')
