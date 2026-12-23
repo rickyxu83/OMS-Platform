@@ -416,6 +416,40 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     }
   });
   const isCollapsedRail = isDesktop && desktopCollapsed;
+  const sidebarSyncedUserRef = useRef<number | null>(null);
+  useEffect(() => {
+    const uid = user?.id ? Number(user.id) : null;
+    if (!uid || sidebarSyncedUserRef.current === uid) return;
+    sidebarSyncedUserRef.current = uid;
+    let cancelled = false;
+    void api.get("/users/me")
+      .then((res: any) => {
+        if (cancelled) return;
+        const remote = res?.user?.sidebarCollapsed;
+        if (typeof remote === "boolean") {
+          setDesktopCollapsed(remote);
+          try {
+            window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, remote ? "1" : "0");
+          } catch {
+            // 隐私模式下忽略
+          }
+        } else {
+          let localRaw: string | null = null;
+          try {
+            localRaw = window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY);
+          } catch {
+            // 隐私模式下忽略
+          }
+          if (localRaw === "1" || localRaw === "0") {
+            void api.put("/users/me", { sidebarCollapsed: localRaw === "1" }).catch(() => {});
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
   const toggleSidebarCollapse = () => {
     if (isDesktop) {
       setDesktopCollapsed((prev) => {
@@ -425,6 +459,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
         } catch {
           // 隐私模式下忽略
         }
+        void api.put("/users/me", { sidebarCollapsed: next }).catch(() => {});
         return next;
       });
     } else {
@@ -943,6 +978,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                         <button
                           key={item.path}
                           type="button"
+                          data-nav-key={item.path}
                           data-active={isActive ? "true" : undefined}
                           title={item.label}
                           aria-label={item.label}
@@ -954,7 +990,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                           }`}
                         >
                           <div className={`flex min-w-0 items-center ${isCollapsedRail ? "relative justify-center" : "gap-2.5 max-lg:gap-2"}`}>
-                            <Icon className={`h-[17px] w-[17px] shrink-0 max-lg:h-4 max-lg:w-4 transition-opacity ${isActive ? "opacity-100" : "opacity-75 group-hover:opacity-100"}`} />
+                            <Icon className={`oms-nav-icon h-[17px] w-[17px] shrink-0 max-lg:h-4 max-lg:w-4 ${isActive ? "opacity-100" : "opacity-75"}`} />
                             {!isCollapsedRail ? (
                               <span className="truncate text-[13.5px] leading-snug max-lg:text-[13.5px]">{text}</span>
                             ) : null}

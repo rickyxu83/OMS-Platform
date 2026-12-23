@@ -15,7 +15,7 @@ const { autoBindUniqueEmployees } = require('../erp-integration/employee-match')
 const engineerRoles = new Set(['engineer', 'engineering_supervisor'])
 const salespersonRoles = new Set(['sales', 'sales_supervisor'])
 const publicColumns = 'id, username, real_name, phone, email, login_alias, role, assistant_user_id, status, avatar_path, must_change_password, engineer_signature, last_login_at, created_at, updated_at'
-const privateColumns = `${publicColumns}, page_effect, erp_empno, erp_zone`
+const privateColumns = `${publicColumns}, page_effect, erp_empno, erp_zone, sidebar_collapsed`
 const allowedRoles = new Set(ALL_ROLES)
 const allowedStatuses = new Set(['active', 'disabled'])
 const uploadRoot = path.isAbsolute(env.uploadDir) ? env.uploadDir : path.resolve(env.rootDir, env.uploadDir)
@@ -170,6 +170,7 @@ function userPayload(row) {
     pageEffect: row.page_effect || null,
     erpEmpno: row.erp_empno || '',
     erpZone: row.erp_zone || '',
+    sidebarCollapsed: row.sidebar_collapsed === null || row.sidebar_collapsed === undefined ? null : Boolean(Number(row.sidebar_collapsed)),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -422,7 +423,7 @@ async function me(req, res) {
 
 async function updateMe(req, res) {
   await ensureUserLoginColumns()
-  const { currentPassword = '', newPassword = '', engineerSignature = null, loginAlias, pageEffect } = req.body || {}
+  const { currentPassword = '', newPassword = '', engineerSignature = null, loginAlias, pageEffect, sidebarCollapsed } = req.body || {}
   const rows = await query('SELECT id, password_hash, role, email, login_alias, must_change_password FROM users WHERE id = :id LIMIT 1', { id: req.user.id })
   const user = rows[0]
   if (!user) {
@@ -478,7 +479,17 @@ async function updateMe(req, res) {
 
   // erpEmpno/erpZone 不再接受个人修改（徐 2026-12-21：工号自动匹配+区码自动带出，个人设置只读展示；
   // 例外处理走管理员：工号在「ERP 速查→员工工号」绑定，区码在成员管理编辑）
-  if (!updates.length) {    res.status(204).end()
+
+  if (sidebarCollapsed !== undefined) {
+    if (sidebarCollapsed !== null && typeof sidebarCollapsed !== 'boolean') {
+      throw badRequest('sidebarCollapsed 不合法')
+    }
+    updates.push('sidebar_collapsed = :sidebarCollapsed')
+    params.sidebarCollapsed = sidebarCollapsed === null ? null : (sidebarCollapsed ? 1 : 0)
+  }
+
+  if (!updates.length) {
+    res.status(204).end()
     return
   }
 

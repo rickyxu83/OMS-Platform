@@ -71,7 +71,7 @@ async function ensureUserLoginColumns() {
      FROM information_schema.columns
      WHERE table_schema = DATABASE()
        AND table_name = 'users'
-       AND column_name IN ('email', 'login_alias', 'last_login_at', 'locked_until', 'assistant_user_id', 'page_effect', 'erp_empno', 'erp_zone')`,
+       AND column_name IN ('email', 'login_alias', 'last_login_at', 'locked_until', 'assistant_user_id', 'page_effect', 'erp_empno', 'erp_zone', 'sidebar_collapsed')`,
   )
   const columns = new Set(rows.map((row) => row.columnName))
 
@@ -105,6 +105,11 @@ async function ensureUserLoginColumns() {
   // ERP 默认部门区码（2026-12-21 徐：部门做进个人设定，MR 提交弹窗只剩案别+案名）
   if (!columns.has('erp_zone')) {
     await query('ALTER TABLE users ADD COLUMN erp_zone VARCHAR(4) NULL')
+  }
+
+  // 左侧菜单栏收缩/展开偏好（2026-12-21 徐需求：账号级跨设备同步，localStorage 兜底）
+  if (!columns.has('sidebar_collapsed')) {
+    await query('ALTER TABLE users ADD COLUMN sidebar_collapsed TINYINT(1) NULL')
   }
 
   const indexRows = await query(
