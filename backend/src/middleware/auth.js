@@ -98,10 +98,22 @@ function requireApiScope(...requiredScopes) {
   }
 }
 
+// 令牌全量权限模式（徐 2026-12-23 20:12 拍板）：OMS_TOKEN_SUBMIT_ENABLED=true 的开发/测试环境，
+// API 令牌视为属主全权代理，跳过角色/权限点拦截（提交/建改客户/审批等全部接口可用）；
+// 正式服不开启，下述函数行为完全不变。审计日志含 apiTokenId/apiTokenName 可追责。
+function isTokenFullAccess(req) {
+  return env.tokenSubmitEnabled && req.authType === 'api_token'
+}
+
 function requireRoles(...roles) {
   return (req, res, next) => {
     if (!req.user) {
       next(unauthorized())
+      return
+    }
+
+    if (isTokenFullAccess(req)) {
+      next()
       return
     }
 
@@ -119,6 +131,11 @@ function requirePermission(...permissions) {
     try {
       if (!req.user) {
         next(unauthorized())
+        return
+      }
+
+      if (isTokenFullAccess(req)) {
+        next()
         return
       }
 
