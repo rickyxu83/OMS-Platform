@@ -39,7 +39,7 @@ const ROUTE_ACCESS_PERMISSIONS: Record<string, string[]> = {
   mr: ["mr.view"],
   "inspection-schedules": ["inspection.view"],
   customers: ["customer.view"],
-  // ERP 速查：业务/工程师/内勤均可只读查询（库存/采购/出货），绑定管理另限角色
+  // ERP 速查：业务/工程师/内勤均可只读查询（采购/出货），绑定管理另限角色
   erp: ["customer.view", "order.engineer.own", "dashboard.view"],
   devices: ["device.view"],
   "maintenance-parties": ["maintenance-party.view"],

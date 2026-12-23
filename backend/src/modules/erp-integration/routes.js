@@ -9,7 +9,6 @@ const requireErpManager = requireRoles('admin', 'operations_director')
 // 所有已登录工作台用户可读速查（只读镜像层，零 Oracle 压力；桌面+手机）
 router.get('/health', controller.health)
 router.get('/customers', controller.searchCustomers)
-router.get('/inventory', controller.searchInventory)
 router.get('/purchase', controller.searchPurchase)
 router.get('/shipment', controller.searchShipment)
 

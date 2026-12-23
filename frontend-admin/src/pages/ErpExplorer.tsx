@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Database, RefreshCw, Search, Sparkles } from "lucide-react";
+import { Database, RefreshCw, Search, Sparkles } from "lucide-react";
 import { api } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -9,15 +9,14 @@ import ErpAlignDrawer from "@/components/ErpAlignDrawer";
 
 /**
  * ERP 速查（M1 业务化版，徐 2026-12-21：要能业务联动，不是孤立查询器）。
- * - 四 tab 全中文字段；采购/出货为「主单+明细」明细级镜像（含料号/品名/数量/单价）
- * - 库存默认仅看有货（零库存 21k 行没意义）；料号一键查采购/出货历史；出货一键查客户档案
+ * - 三 tab 全中文字段；采购/出货为「主单+明细」明细级镜像（含料号/品名/数量/单价）；出货一键查客户档案
+ * - 库存 tab 已砍（徐 2026-12-23 拍板：公司没有设备库存，ERP 库存表是料号主档+公司资产，对 OMS 无用；镜像表保留、采集停同步）
  */
 
-type TabKey = "customers" | "inventory" | "purchase" | "shipment" | "employees" | "outbox";
+type TabKey = "customers" | "purchase" | "shipment" | "employees" | "outbox";
 
 const TABS: Array<{ key: TabKey; label: string; hint: string }> = [
   { key: "customers", label: "查客户", hint: "全量 ERP 客户（876 家），可按需引入 OMS；点出货里的客户编号可联动查回这里" },
-  { key: "inventory", label: "查库存", hint: "默认仅显示有库存的料件；点料号可一键查它的采购/出货历史" },
   { key: "purchase", label: "查采购", hint: "采购明细级：单号/供应商/料号/数量/单价/到货情况" },
   { key: "shipment", label: "查出货", hint: "出货明细级：单号/客户/料号/数量/单价；点客户编号联动查客户" },
 ];
@@ -28,7 +27,7 @@ const STATUS_DOT: Record<string, string> = {
   green: "bg-emerald-500", yellow: "bg-amber-500", red: "bg-rose-500", disabled: "bg-muted-foreground/40",
 };
 const TABLE_LABEL: Record<string, string> = {
-  erp_raw_customers: "客户", erp_raw_inventory: "库存", erp_raw_purchase: "采购", erp_raw_shipment: "出货", erp_raw_employees: "员工",
+  erp_raw_customers: "客户", erp_raw_purchase: "采购", erp_raw_shipment: "出货", erp_raw_employees: "员工",
 };
 
 function fmtDate(v: any) {
@@ -63,7 +62,6 @@ export default function ErpExplorer() {
   const [enabled, setEnabled] = useState(true);
   const [loading, setLoading] = useState(false);
   const [alignOpen, setAlignOpen] = useState(false);
-  const [onlyInStock, setOnlyInStock] = useState(true);
   const [importingNo, setImportingNo] = useState<string | null>(null);
   // 员工工号匹配（仅 canManage 可见此 tab）
   const [empData, setEmpData] = useState<any>(null);
@@ -108,13 +106,12 @@ export default function ErpExplorer() {
     } catch { setHealth([]); }
   }, []);
 
-  const loadItems = useCallback(async (target: TabKey, kw: string, pageNo = 1, inStock = true) => {
+  const loadItems = useCallback(async (target: TabKey, kw: string, pageNo = 1) => {
     setLoading(true);
     try {
       const params = new URLSearchParams();
       if (kw) params.set("keyword", kw);
       params.set("page", String(pageNo));
-      if (target === "inventory" && inStock) params.set("onlyInStock", "1");
       const res: any = await api.get(`/erp/${target}?${params.toString()}`);
       setItems(Array.isArray(res?.items) ? res.items : []);
       setTotal(Number(res?.total || 0));
@@ -140,14 +137,14 @@ export default function ErpExplorer() {
   }, []);
 
   useEffect(() => { if (tab === "employees") void loadEmpMatch(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [tab]);
-  // tab 切换保留关键字（联动查询需要），库存沿用有货过滤；员工工号 tab 走独立加载
-  useEffect(() => { if (tab !== "employees") void loadItems(tab, keyword, 1, onlyInStock); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [tab]);
+  // tab 切换保留关键字（联动查询需要）；员工工号 tab 走独立加载
+  useEffect(() => { if (tab !== "employees") void loadItems(tab, keyword, 1); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [tab]);
 
   /** 业务联动：带关键字跳目标 tab（料号→采购/出货历史；客户编号→客户档案） */
   const goLinked = (target: TabKey, kw: string) => {
     setKeyword(kw);
     setTab(target);
-    void loadItems(target, kw, 1, onlyInStock);
+    void loadItems(target, kw, 1);
   };
 
   const handleImport = async (cusNo: string) => {
@@ -186,7 +183,7 @@ export default function ErpExplorer() {
               <Sparkles className="h-3.5 w-3.5" />客户对齐管理
             </Button>
           ) : null}
-          <Button variant="outline" size="sm" className="gap-1" onClick={() => { void loadHealth(); if (tab === "employees") void loadEmpMatch(); else void loadItems(tab, keyword, page, onlyInStock); }}>
+          <Button variant="outline" size="sm" className="gap-1" onClick={() => { void loadHealth(); if (tab === "employees") void loadEmpMatch(); else void loadItems(tab, keyword, page); }}>
             <RefreshCw className="h-3.5 w-3.5" />刷新
           </Button>
         </div>
@@ -220,18 +217,12 @@ export default function ErpExplorer() {
       </div>
 
       {tab !== "employees" && tab !== "outbox" ? (
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void loadItems(tab, keyword, 1, onlyInStock); }}>
+      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void loadItems(tab, keyword, 1); }}>
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={keyword} onChange={(e) => setKeyword(e.target.value)}
             placeholder={tab === "customers" ? "客户名称或编号…" : "料号/品名/单号关键字…"} className="pl-9" />
         </div>
-        {tab === "inventory" ? (
-          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs">
-            <input type="checkbox" checked={onlyInStock} onChange={(e) => { setOnlyInStock(e.target.checked); void loadItems(tab, keyword, 1, e.target.checked); }} />
-            仅看有货
-          </label>
-        ) : null}
         <Button type="submit" disabled={loading}>{loading ? "查询中…" : "查询"}</Button>
       </form>
       ) : null}
@@ -335,43 +326,6 @@ export default function ErpExplorer() {
         </div>
       ) : null}
 
-      {tab === "inventory" ? (
-        <div className="overflow-x-auto rounded-lg border">
-          <table className="w-full text-xs">
-            <thead className="bg-table-header"><tr>
-              <th className="px-2 py-2 text-left font-medium">料号 / 联动</th><th className="px-2 py-2 text-left font-medium">品名</th>
-              <th className="px-2 py-2 text-left font-medium">规格</th><th className="px-2 py-2 text-left font-medium">仓库</th>
-              <th className="px-2 py-2 text-right font-medium">库存</th><th className="px-2 py-2 text-right font-medium">已分配</th>
-              <th className="px-2 py-2 text-right font-medium">可用</th><th className="px-2 py-2 text-right font-medium">最近采购价</th>
-            </tr></thead>
-            <tbody>
-              {items.map((item) => {
-                const r = item.raw || {};
-                const qty = Number(r.INV_QTY || 0), alloc = Number(r.INV_ALLOCATE || 0);
-                return (
-                  <tr key={item.id} className="border-t hover:bg-table-row-hover">
-                    <td className="px-2 py-1.5">
-                      <div className="font-mono text-[11px]">{r.INV_ITEM_NBR}</div>
-                      <div className="mt-0.5 flex gap-1">
-                        <button type="button" className="inline-flex items-center gap-0.5 text-[10px] text-primary hover:underline" onClick={() => goLinked("purchase", r.INV_ITEM_NBR)}>采购<ArrowRight className="h-2.5 w-2.5" /></button>
-                        <button type="button" className="inline-flex items-center gap-0.5 text-[10px] text-primary hover:underline" onClick={() => goLinked("shipment", r.INV_ITEM_NBR)}>出货<ArrowRight className="h-2.5 w-2.5" /></button>
-                      </div>
-                    </td>
-                    <td className="max-w-[200px] truncate px-2 py-1.5" title={r.INV_ITEM_DESC}>{r.INV_ITEM_DESC || "-"}</td>
-                    <td className="max-w-[140px] truncate px-2 py-1.5 text-muted-foreground" title={r.INV_ITEM_SPEC}>{r.INV_ITEM_SPEC || "-"}</td>
-                    <td className="px-2 py-1.5">{r.INV_WHS_NBR || "-"}</td>
-                    <td className={`px-2 py-1.5 text-right font-semibold ${qty > 0 ? "text-emerald-700" : ""}`}>{fmtQty(r.INV_QTY)}</td>
-                    <td className="px-2 py-1.5 text-right">{fmtQty(r.INV_ALLOCATE)}</td>
-                    <td className="px-2 py-1.5 text-right font-medium">{fmtQty(qty - alloc)}</td>
-                    <td className="px-2 py-1.5 text-right">{fmtMoney(r.INV_LAST_PRICE)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
-
       {tab === "purchase" ? (
         <div className="overflow-x-auto rounded-lg border">
           <table className="w-full text-xs">
@@ -440,14 +394,14 @@ export default function ErpExplorer() {
         </div>
       ) : null}
 
-      {tab !== "employees" && tab !== "outbox" && !items.length && !loading ? <div className="py-6 text-center text-sm text-muted-foreground">无数据{tab === "inventory" && onlyInStock ? "（当前仅显示有货料件，可取消勾选看全部）" : "，请调整关键字"}</div> : null}
+      {tab !== "employees" && tab !== "outbox" && !items.length && !loading ? <div className="py-6 text-center text-sm text-muted-foreground">无数据，请调整关键字</div> : null}
 
       {tab !== "employees" && tab !== "outbox" ? (
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span>共 {total} 条 · 第 {page} / {Math.max(1, Math.ceil(total / pageSize))} 页</span>
         <div className="flex gap-1.5">
-          <Button variant="outline" size="sm" className="h-7 text-xs" disabled={page <= 1 || loading} onClick={() => void loadItems(tab, keyword, page - 1, onlyInStock)}>上一页</Button>
-          <Button variant="outline" size="sm" className="h-7 text-xs" disabled={page * pageSize >= total || loading} onClick={() => void loadItems(tab, keyword, page + 1, onlyInStock)}>下一页</Button>
+          <Button variant="outline" size="sm" className="h-7 text-xs" disabled={page <= 1 || loading} onClick={() => void loadItems(tab, keyword, page - 1)}>上一页</Button>
+          <Button variant="outline" size="sm" className="h-7 text-xs" disabled={page * pageSize >= total || loading} onClick={() => void loadItems(tab, keyword, page + 1)}>下一页</Button>
         </div>
       </div>
       ) : null}

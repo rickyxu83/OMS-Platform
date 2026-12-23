@@ -9,7 +9,8 @@ const { buildEmployeeMatch, autoBindUniqueEmployees, loadEmployeeMirror, EMPNO_P
 const { deriveBaseName, suggestBuckets, deriveShortName, validateCustomerFields } = require('./lib/customer-create')
 const outbox = require('./outbox')
 
-const RAW_TABLES = new Set(['erp_raw_inventory', 'erp_raw_purchase', 'erp_raw_shipment'])
+// 库存镜像已停同步（徐 2026-12-23 拍板：公司无设备库存，ERP 库存表=料号主档+公司资产，对 OMS 无用）；表保留不删
+const RAW_TABLES = new Set(['erp_raw_purchase', 'erp_raw_shipment'])
 
 function syncEnabled() {
   return String(process.env.ERP_SYNC_ENABLED || 'false').toLowerCase() === 'true'
@@ -31,7 +32,7 @@ async function health(_req, res) {
        ON r.table_name = latest.table_name AND r.run_at = latest.maxRunAt`,
   )
   const tables = []
-  for (const table of ['erp_raw_customers', 'erp_raw_inventory', 'erp_raw_purchase', 'erp_raw_shipment', 'erp_raw_employees']) {
+  for (const table of ['erp_raw_customers', 'erp_raw_purchase', 'erp_raw_shipment', 'erp_raw_employees']) {
     const run = runs.find((r) => r.tableName === table) || null
     const [{ rowCount }] = await query(`SELECT COUNT(*) AS rowCount FROM ${table}`)
     const [{ lastSyncedAt }] = await query(`SELECT MAX(last_synced_at) AS lastSyncedAt FROM ${table}`)
@@ -77,17 +78,11 @@ async function searchRaw(req, res, table) {
   const conditions = []
   const params = { like }
   if (keyword) conditions.push('raw_json LIKE :like')
-  // 库存：仅看有货（徐 2026-12-21 业务化：21k 行大多零库存，有货才有意义）
-  const onlyInStock = table === 'erp_raw_inventory' && String(req.query.onlyInStock || '') === '1'
-  if (onlyInStock) conditions.push("CAST(JSON_EXTRACT(raw_json,'$.INV_QTY') AS DECIMAL(18,2)) > 0")
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
-  const order = onlyInStock
-    ? "ORDER BY CAST(JSON_EXTRACT(raw_json,'$.INV_QTY') AS DECIMAL(18,2)) DESC"
-    : 'ORDER BY id DESC'
   const [{ total }] = await query(`SELECT COUNT(*) AS total FROM ${table} ${where}`, params)
   const rows = await query(
     `SELECT id, business_key AS businessKey, raw_json AS rawJson, last_synced_at AS lastSyncedAt
-     FROM ${table} ${where} ${order} LIMIT :limit OFFSET :offset`,
+     FROM ${table} ${where} ORDER BY id DESC LIMIT :limit OFFSET :offset`,
     { ...params, limit: pageSize, offset: (page - 1) * pageSize },
   )
   res.json({
@@ -469,7 +464,6 @@ async function mirrorHealthApi(req, res) {
 module.exports = {
   health,
   searchCustomers,
-  searchInventory: (req, res) => searchRaw(req, res, 'erp_raw_inventory'),
   searchPurchase: (req, res) => searchRaw(req, res, 'erp_raw_purchase'),
   searchShipment: (req, res) => searchRaw(req, res, 'erp_raw_shipment'),
   importCustomer,
