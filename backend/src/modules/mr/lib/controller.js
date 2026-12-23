@@ -937,7 +937,8 @@ async function submit(req, res) {
 async function enterApproval(mrId, user, assistantIds) {
   await transaction(async (connection) => {
     const locked = await loadLockedOrder(connection, mrId)
-    if (!canEdit(locked, user, assistantIds)) throw forbidden('当前状态或身份不允许提交该 MR 申请')
+    // pending_ctl（断线待生成控制号）允许 outbox 恢复自动推进/原提交人重提；其余状态沿用 canEdit
+    if (locked.status !== 'pending_ctl' && !canEdit(locked, user, assistantIds)) throw forbidden('当前状态或身份不允许提交该 MR 申请')
     if (locked.status === 'in_review') throw badRequest('请先保存修改，再通过助理会签推进流程')
     const detailValue = await loadCalculatedOrder(connection, locked)
     await resolveSubmissionCustomer(connection, detailValue, user)
