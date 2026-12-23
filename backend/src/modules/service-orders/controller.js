@@ -2983,13 +2983,16 @@ async function createSelfReport(req, res) {
     }
   })
 
+  let erpSync = null
   if (created.status === 'submitted') {
     // CAL 完工回写（同 transition 口径）：自报告完工提交同步写 ERP；
-    // 失败只记 erp_cal_writeback_log + console，不阻断已落库提交（ops 可经 transition 流转重触发）
+    // 失败不阻断已落库提交，erpSync 随响应回传前端展示（成功带单号/失败带原因），重试走更新路径
     try {
-      await writebackCalComplete(created.id, req.user, { departureAt, actualStartAt, actualEndAt, returnAt })
+      const wb = await writebackCalComplete(created.id, req.user, { departureAt, actualStartAt, actualEndAt, returnAt })
+      erpSync = { status: 'success', calNbr: wb.calNbr, reused: wb.reused }
     } catch (err) {
       console.error('[cal-writeback] self-report 创建完工回写失败:', err?.message)
+      erpSync = { status: 'failed', error: err?.message || 'ERP 回写失败' }
     }
     await queueSalesServiceOrderNotificationSafely(created.id)
     await queueInstallSupervisorNotificationSafely(created.id)
@@ -2998,7 +3001,7 @@ async function createSelfReport(req, res) {
     const { syncOrderKeywordsForOrder } = require('../../services/tech-intel')
     syncOrderKeywordsForOrder(created.id).catch((err) => console.warn('[tech-intel] 工单增量关键词提取失败:', err?.message))
   })
-  res.status(201).json(created)
+  res.status(201).json({ ...created, erpSync })
 }
 
 async function loadDetailItem(orderId, user, options = {}) {
@@ -4168,13 +4171,16 @@ async function updateSelfReport(req, res) {
     )
   })
 
-  // CAL 完工回写：自报告首次完工提交（此前非 submitted）同步写 ERP；
-  // 失败只记日志不阻断已落库提交，重试走 ops transition 流转（幂等复用 erp_cal_nbr）
-  if (!useElectronicCustomerSignature && order.status !== 'submitted') {
+  // CAL 完工回写：自报告完工提交同步写 ERP（重复编辑幂等复用 erp_cal_nbr，也兼作失败重试入口）；
+  // erpSync 随响应回传前端展示（成功带单号/失败带原因），失败不阻断已落库提交
+  let erpSync = null
+  if (!useElectronicCustomerSignature) {
     try {
-      await writebackCalComplete(req.params.id, req.user, { departureAt, actualStartAt, actualEndAt, returnAt })
+      const wb = await writebackCalComplete(req.params.id, req.user, { departureAt, actualStartAt, actualEndAt, returnAt })
+      erpSync = { status: 'success', calNbr: wb.calNbr, reused: wb.reused }
     } catch (err) {
       console.error('[cal-writeback] self-report 更新完工回写失败:', err?.message)
+      erpSync = { status: 'failed', error: err?.message || 'ERP 回写失败' }
     }
   }
 
@@ -4186,7 +4192,7 @@ async function updateSelfReport(req, res) {
     const { syncOrderKeywordsForOrder } = require('../../services/tech-intel')
     syncOrderKeywordsForOrder(req.params.id).catch((err) => console.warn('[tech-intel] 工单增量关键词提取失败:', err?.message))
   })
-  res.status(204).end()
+  res.json({ erpSync })
 }
 
 async function update(req, res) {

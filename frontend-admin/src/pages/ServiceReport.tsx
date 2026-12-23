@@ -2460,12 +2460,15 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
       // 若上一次提交已成功建单但后续步骤失败,复用该 id 走更新,杜绝重复建单
       const existingOrderId = id || createdOrderIdRef.current;
       let submittedOrderId = existingOrderId || currentOrder?.id || "";
+      let erpSync: { status: string; calNbr?: number; reused?: boolean; error?: string } | null = null;
       if (existingOrderId) {
         await uploadOrderFiles(existingOrderId);
-        await api.put(`/service-orders/${existingOrderId}/self-report`, payload);
+        const updated = await api.put(`/service-orders/${existingOrderId}/self-report`, payload);
+        erpSync = updated?.erpSync || null;
       } else {
         const created = await api.post("/service-orders/self-report", payload);
         submittedOrderId = created?.id || "";
+        erpSync = created?.erpSync || null;
         // 记住已建工单:此后任何步骤失败,重试都走更新而非再次 POST
         if (submittedOrderId) createdOrderIdRef.current = String(submittedOrderId);
         if (submittedOrderId) await uploadOrderFiles(submittedOrderId);
@@ -2495,9 +2498,19 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
         return;
       }
       createdOrderIdRef.current = "";
-      toast.success("服务记录已提交");
-      setPreviewOrder(null);
-      navigate("/service-report", { replace: true });
+      // ERP 完工回写结果提示（2026-12-23 徐需求：提交后显示同步结果）
+      if (erpSync?.status === "success" && erpSync.calNbr) {
+        toast.success(`服务记录已提交，已同步 ERP（CALL ${erpSync.calNbr}）`);
+        setPreviewOrder(null);
+        navigate("/service-report", { replace: true });
+      } else if (erpSync?.status === "failed") {
+        // 工单已提交成功但 ERP 同步失败：留在本页显示原因，修正后重按提交走更新路径重试
+        setError(`服务记录已提交，但 ERP 同步失败：${erpSync.error || "未知原因"}`);
+      } else {
+        toast.success("服务记录已提交");
+        setPreviewOrder(null);
+        navigate("/service-report", { replace: true });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "提交失败");
     } finally {

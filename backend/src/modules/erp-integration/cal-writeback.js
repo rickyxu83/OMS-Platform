@@ -141,6 +141,20 @@ async function writebackCalComplete(orderId, operator, extra = {}) {
   if (!engEmpno) throw badRequest('处理工程师未匹配 ERP 工号：请管理员在「ERP 速查 → 员工工号」处理')
   if (!opEmpno) throw badRequest('你的账号未匹配 ERP 工号（登记人必填）：请联系管理员在「ERP 速查 → 员工工号」处理')
 
+  // 设备型号/序列号：目标设备优先，回退工单主设备（2026-12-23 全字段审计：OMS 有的全部带上）
+  const devRows = await query(
+    `SELECT d.model, d.serial_no AS serialNo
+       FROM service_order_devices sod JOIN devices d ON d.id = sod.device_id
+      WHERE sod.service_order_id = :id
+      UNION ALL
+      SELECT d.model, d.serial_no AS serialNo
+        FROM service_orders so JOIN devices d ON d.id = so.device_id
+       WHERE so.id = :id AND so.device_id IS NOT NULL
+      LIMIT 1`,
+    { id: orderId },
+  )
+  const device = devRows[0] || {}
+
   const payload = {
     CSV_EMPNO: engEmpno,
     RC_ENGNBR: opEmpno,
@@ -152,9 +166,16 @@ async function writebackCalComplete(orderId, operator, extra = {}) {
     CSV_TEL: erpCust?.CUS_TEL1 || null,
     CSV_CONN: order.contact_name || null,
     CSV_MOBILE: order.contact_phone || null,
+    CSV_CUS_FAX: erpCust?.CUS_FAX1 || null,
+    CAL_MODEL: device.model || null,
+    CAL_SERNO: device.serialNo || null,
     QUESTION_DESC: order.issue_description || null,
     COMPLETE_DESC: order.internal_note || null,
     COMPLETE: engEmpno,
+    // D.责任工程师步骤（V_CSV_CAL_STEP seq 3）：Forms 行程网格显示行；
+    // 确认时点取出发/到达（工程师开始行动），缺省提交时刻，保证 D(seq3) 不晚于 E(seq4)
+    ENG_ENG: engEmpno,
+    ENG_DATE: fmtErpDate(departureAt || actualStartAt || order.submittedAt),
     // 完工口径（徐 2026-12-23）：ERP「完成」= 报告完工时间 actual_end_at，缺省回退提交时间
     COMPLETE_DATE: fmtErpDate(actualEndAt || order.submittedAt),
     // 行程时间：有值才落列（OUT/ARR/BACK + 对应工号列），无值保持数据库默认
@@ -163,6 +184,8 @@ async function writebackCalComplete(orderId, operator, extra = {}) {
     ...(returnAt ? { BACK_DATE: fmtErpDate(returnAt), BACK_ENG: engEmpno } : {}),
     KEYIN_DATE: fmtErpDate(),
     RECORD_DATE: fmtErpDate(),
+    // DETAIL_DATE 处理日期（历史口径 midnight 对齐，2025+ 填写率 99%）：取到达/完工/提交的服务日期
+    DETAIL_DATE: `${fmtErpDate(actualStartAt || actualEndAt || order.submittedAt).slice(0, 10)} 00:00:00`,
   }
 
   try {
