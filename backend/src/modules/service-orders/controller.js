@@ -2984,6 +2984,13 @@ async function createSelfReport(req, res) {
   })
 
   if (created.status === 'submitted') {
+    // CAL 完工回写（同 transition 口径）：自报告完工提交同步写 ERP；
+    // 失败只记 erp_cal_writeback_log + console，不阻断已落库提交（ops 可经 transition 流转重触发）
+    try {
+      await writebackCalComplete(created.id, req.user, { departureAt, actualStartAt, actualEndAt, returnAt })
+    } catch (err) {
+      console.error('[cal-writeback] self-report 创建完工回写失败:', err?.message)
+    }
     await queueSalesServiceOrderNotificationSafely(created.id)
     await queueInstallSupervisorNotificationSafely(created.id)
   }
@@ -4160,6 +4167,16 @@ async function updateSelfReport(req, res) {
       },
     )
   })
+
+  // CAL 完工回写：自报告首次完工提交（此前非 submitted）同步写 ERP；
+  // 失败只记日志不阻断已落库提交，重试走 ops transition 流转（幂等复用 erp_cal_nbr）
+  if (!useElectronicCustomerSignature && order.status !== 'submitted') {
+    try {
+      await writebackCalComplete(req.params.id, req.user, { departureAt, actualStartAt, actualEndAt, returnAt })
+    } catch (err) {
+      console.error('[cal-writeback] self-report 更新完工回写失败:', err?.message)
+    }
+  }
 
   if (!useElectronicCustomerSignature) {
     await queueSalesServiceOrderNotificationSafely(req.params.id)

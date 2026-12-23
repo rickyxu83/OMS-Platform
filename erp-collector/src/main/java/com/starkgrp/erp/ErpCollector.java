@@ -513,9 +513,9 @@ public final class ErpCollector {
             cols.add("DIVISION");
             values.add(sqlLiteral(deriveDivision(oracle, Objects.toString(body.get("CSV_EMPNO"), ""))));
         }
-        // 日期列：KEYIN_DATE/RECORD_DATE/COMPLETE_DATE 由 body 传本地墙钟（YYYY-MM-DD HH24:MI:SS）；
+        // 日期列：KEYIN_DATE/RECORD_DATE/COMPLETE_DATE/OUT_DATE/ARR_DATE/BACK_DATE 由 body 传本地墙钟（YYYY-MM-DD HH24:MI:SS）；
         // 不传则 SYSDATE（注意：DB 服务器时钟与 CST 有偏差，历史数据均为 CST 墙钟，OMS 链路一律显式传）
-        for (String dateCol : List.of("KEYIN_DATE", "RECORD_DATE", "COMPLETE_DATE")) {
+        for (String dateCol : List.of("KEYIN_DATE", "RECORD_DATE", "COMPLETE_DATE", "OUT_DATE", "ARR_DATE", "BACK_DATE")) {
             Object dv = body.get(dateCol);
             cols.add(dateCol);
             if (dv != null && !dv.toString().isBlank()) {

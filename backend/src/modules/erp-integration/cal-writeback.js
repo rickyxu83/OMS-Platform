@@ -82,7 +82,7 @@ function fmtErpDate(d) {
  * OMS 工单完工（submitted）→ ERP CSV_CAL_MAS 新单（幂等：已有 erp_cal_nbr 直接复用）。
  * 返回 { calNbr, reused }；失败抛错并记日志（transition 钩子据此中止流转）。
  */
-async function writebackCalComplete(orderId, operator) {
+async function writebackCalComplete(orderId, operator, extra = {}) {
   await ensureCalWritebackSchema()
   const rows = await query(
     `SELECT so.id, so.order_no, so.status, so.customer_id, c.name AS customer_name,
@@ -97,6 +97,19 @@ async function writebackCalComplete(orderId, operator) {
   if (!order) throw notFound('服务单不存在')
   const existing = order.erpCalNbr
   if (existing) return { calNbr: Number(existing), reused: true }
+
+  // 行程时间（出发/到达/完成/返回）：self-report 链路显式传 extra 优先，缺省取最新 service_reports 行
+  const reportRows = await query(
+    `SELECT departure_at AS departureAt, actual_start_at AS actualStartAt,
+            actual_end_at AS actualEndAt, return_at AS returnAt
+     FROM service_reports WHERE service_order_id = :id ORDER BY id DESC LIMIT 1`,
+    { id: orderId },
+  )
+  const report = reportRows[0] || {}
+  const departureAt = extra.departureAt ?? report.departureAt
+  const actualStartAt = extra.actualStartAt ?? report.actualStartAt
+  const actualEndAt = extra.actualEndAt ?? report.actualEndAt
+  const returnAt = extra.returnAt ?? report.returnAt
 
   // 客户必须已绑定 ERP 编号（M1 对齐底座）
   const custRows = await query('SELECT erp_customer_no AS erpNo FROM customers WHERE id = :id LIMIT 1', { id: order.customer_id })
@@ -142,7 +155,12 @@ async function writebackCalComplete(orderId, operator) {
     QUESTION_DESC: order.issue_description || null,
     COMPLETE_DESC: order.internal_note || null,
     COMPLETE: engEmpno,
-    COMPLETE_DATE: fmtErpDate(order.submittedAt),
+    // 完工口径（徐 2026-12-23）：ERP「完成」= 报告完工时间 actual_end_at，缺省回退提交时间
+    COMPLETE_DATE: fmtErpDate(actualEndAt || order.submittedAt),
+    // 行程时间：有值才落列（OUT/ARR/BACK + 对应工号列），无值保持数据库默认
+    ...(departureAt ? { OUT_DATE: fmtErpDate(departureAt), OUT_ENG: engEmpno } : {}),
+    ...(actualStartAt ? { ARR_DATE: fmtErpDate(actualStartAt), ARR_ENG: engEmpno } : {}),
+    ...(returnAt ? { BACK_DATE: fmtErpDate(returnAt), BACK_ENG: engEmpno } : {}),
     KEYIN_DATE: fmtErpDate(),
     RECORD_DATE: fmtErpDate(),
   }
