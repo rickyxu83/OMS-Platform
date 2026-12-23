@@ -25,6 +25,8 @@ export interface ServiceOrderDetailFile {
 export interface ServiceOrderDetailItem {
   id: string | number;
   orderNo?: string | null;
+  /** ERP 报修单号（完工回写成功后回填；三端详情基本信息区展示） */
+  erpCalNbr?: number | null;
   displayId?: string;
   displayTitle?: string;
   displayStatus?: string;

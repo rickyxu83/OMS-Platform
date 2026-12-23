@@ -571,6 +571,7 @@ export function ServiceOrderDetailDialog({
                     label={detailLabels.engineer || DEFAULT_DETAIL_LABELS.engineer}
                     value={engineerDisplay || (detailLabels.unnamedEngineer !== DEFAULT_DETAIL_LABELS.unnamedEngineer ? detailLabels.unnamedEngineer : "")}
                   />
+                  {order.erpCalNbr ? <DetailDrawerField label="ERP报修单号" value={order.erpCalNbr} tabular /> : null}
                   <DetailDrawerField
                     label={detailLabels.contactName || DEFAULT_DETAIL_LABELS.contactName}
                     value={order.contactName}

@@ -60,6 +60,8 @@ interface Summary {
 interface Order {
   id: string | number;
   orderNo?: string;
+  /** ERP 报修单号（完工回写成功后回填） */
+  erpCalNbr?: number | null;
   displayId?: string;
   displayStatus?: string;
   displayTitle?: string;
@@ -1727,6 +1729,7 @@ export function Dashboard() {
                     <DetailDrawerGrid cols={2}>
                       <DetailDrawerField label={t.detail.customerName} value={previewOrder.customerName} fullWidth={!previewOrder.contactName && !previewOrder.contactPhone} />
                       <DetailDrawerField label={t.detail.engineer} value={engineerText(previewOrder, "")} />
+                      {previewOrder.erpCalNbr ? <DetailDrawerField label="ERP报修单号" value={previewOrder.erpCalNbr} tabular /> : null}
                       <DetailDrawerField label={t.detail.contactName} value={previewOrder.contactName} />
                       {!isEmptyDetailValue(previewOrder.contactPhone) ? (
                         <DetailDrawerField
