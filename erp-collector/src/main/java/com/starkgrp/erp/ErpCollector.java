@@ -514,9 +514,11 @@ public final class ErpCollector {
             cols.add("DIVISION");
             values.add(sqlLiteral(deriveDivision(oracle, Objects.toString(body.get("CSV_EMPNO"), ""))));
         }
-        // 日期列：KEYIN_DATE/RECORD_DATE/COMPLETE_DATE/OUT_DATE/ARR_DATE/BACK_DATE/ENG_DATE 由 body 传本地墙钟（YYYY-MM-DD HH24:MI:SS）；
-        // 不传则 SYSDATE（注意：DB 服务器时钟与 CST 有偏差，历史数据均为 CST 墙钟，OMS 链路一律显式传）
-        for (String dateCol : List.of("KEYIN_DATE", "RECORD_DATE", "COMPLETE_DATE", "OUT_DATE", "ARR_DATE", "BACK_DATE", "ENG_DATE", "DETAIL_DATE")) {
+        // 日期列分两组：
+        // ① KEYIN/RECORD/COMPLETE/ENG/DETAIL 缺省 SYSDATE 兜底（OMS 链路一律显式传 CST 墙钟，兜底仅防御）；
+        // ② OUT/ARR/BACK 行程时间缺省不落列（保持 NULL）——远程/内勤工单无出发返回，
+        //    之前一律 SYSDATE 兜底导致远程单被填上提交时刻（8681 实锤，徐 2026-12-23）
+        for (String dateCol : List.of("KEYIN_DATE", "RECORD_DATE", "COMPLETE_DATE", "ENG_DATE", "DETAIL_DATE")) {
             Object dv = body.get(dateCol);
             cols.add(dateCol);
             if (dv != null && !dv.toString().isBlank()) {
@@ -526,6 +528,14 @@ public final class ErpCollector {
             } else {
                 values.add("SYSDATE");
             }
+        }
+        for (String dateCol : List.of("OUT_DATE", "ARR_DATE", "BACK_DATE")) {
+            Object dv = body.get(dateCol);
+            if (dv == null || dv.toString().isBlank()) continue; // 无值不落列
+            String text = dv.toString().replace('T', ' ');
+            if (text.length() > 19) text = text.substring(0, 19);
+            cols.add(dateCol);
+            values.add("TO_DATE(" + sqlLiteral(text) + ", 'YYYY-MM-DD HH24:MI:SS')");
         }
         String sql = "INSERT INTO STARK.CSV_CAL_MAS (" + String.join(",", cols) + ") VALUES (" + String.join(",", values) + ")";
         try (Statement st = oracle.createStatement()) {

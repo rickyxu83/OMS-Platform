@@ -88,7 +88,7 @@ async function writebackCalComplete(orderId, operator, extra = {}) {
     `SELECT so.id, so.order_no, so.status, so.customer_id, c.name AS customer_name,
             so.contact_name, so.contact_phone,
             so.issue_description, so.internal_note, so.target_engineer_id, so.assigned_engineer_id,
-            so.erp_cal_nbr AS erpCalNbr, so.submitted_at AS submittedAt
+            so.service_mode, so.erp_cal_nbr AS erpCalNbr, so.submitted_at AS submittedAt
      FROM service_orders so JOIN customers c ON c.id = so.customer_id
      WHERE so.id = :id LIMIT 1`,
     { id: orderId },
@@ -178,10 +178,10 @@ async function writebackCalComplete(orderId, operator, extra = {}) {
     ENG_DATE: fmtErpDate(departureAt || actualStartAt || order.submittedAt),
     // 完工口径（徐 2026-12-23）：ERP「完成」= 报告完工时间 actual_end_at，缺省回退提交时间
     COMPLETE_DATE: fmtErpDate(actualEndAt || order.submittedAt),
-    // 行程时间：有值才落列（OUT/ARR/BACK + 对应工号列），无值保持数据库默认
-    ...(departureAt ? { OUT_DATE: fmtErpDate(departureAt), OUT_ENG: engEmpno } : {}),
+    // 行程时间：仅现场(onsite)模式写出发/返回（OUT/BACK + 工号列）；远程/内勤无出发返回概念，一律不落列（徐 2026-12-23）
+    ...(order.service_mode === 'onsite' && departureAt ? { OUT_DATE: fmtErpDate(departureAt), OUT_ENG: engEmpno } : {}),
     ...(actualStartAt ? { ARR_DATE: fmtErpDate(actualStartAt), ARR_ENG: engEmpno } : {}),
-    ...(returnAt ? { BACK_DATE: fmtErpDate(returnAt), BACK_ENG: engEmpno } : {}),
+    ...(order.service_mode === 'onsite' && returnAt ? { BACK_DATE: fmtErpDate(returnAt), BACK_ENG: engEmpno } : {}),
     KEYIN_DATE: fmtErpDate(),
     RECORD_DATE: fmtErpDate(),
     // DETAIL_DATE 处理日期（历史口径 midnight 对齐，2025+ 填写率 99%）：取到达/完工/提交的服务日期
