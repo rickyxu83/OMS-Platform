@@ -204,4 +204,41 @@ async function writebackCalComplete(orderId, operator, extra = {}) {
   }
 }
 
-module.exports = { writebackCalComplete, ensureCalWritebackSchema }
+/**
+ * 提交前预检（徐 2026-12-23 裁决：ERP 同步失败不提交、保留草稿绑定好再提交）。
+ * 只校验数据前置条件（客户绑定/档案/工号），不调用 writer；失败抛 badRequest，调用方（自报告 create/update 事务内）据此整体回滚。
+ */
+async function precheckCalWriteback({ customerId, engineerId, operatorId }) {
+  const custRows = await query('SELECT erp_customer_no AS erpNo FROM customers WHERE id = :id LIMIT 1', { id: customerId })
+  const erpNo = custRows[0]?.erpNo
+  if (!erpNo) {
+    throw badRequest('客户未绑定 ERP 编号：请先在「ERP 速查 → 客户对齐管理」绑定后再完工提交')
+  }
+  const rawRows = await query(
+    'SELECT raw_json AS rawJson FROM erp_raw_customers WHERE cus_no = :cusNo LIMIT 1',
+    { cusNo: erpNo },
+  )
+  let erpCust = null
+  if (rawRows[0]) {
+    try {
+      erpCust = JSON.parse(rawRows[0].rawJson)
+    } catch {
+      erpCust = null
+    }
+  }
+  if (!String(erpCust?.CUS_SN || '').trim() || !String(erpCust?.CUS_FN || '').trim()) {
+    throw badRequest('ERP 客户档案缺简称/全称，无法回写：请联系管理员处理客户对齐')
+  }
+  const empRows = await query('SELECT id, erp_empno AS empno FROM users WHERE id IN (:engId, :opId)', {
+    engId: engineerId,
+    opId: operatorId,
+  })
+  if (!empRows.find((row) => row.id === engineerId)?.empno) {
+    throw badRequest('处理工程师未匹配 ERP 工号：请管理员在「ERP 速查 → 员工工号」处理')
+  }
+  if (!empRows.find((row) => row.id === operatorId)?.empno) {
+    throw badRequest('你的账号未匹配 ERP 工号（登记人必填）：请联系管理员在「ERP 速查 → 员工工号」处理')
+  }
+}
+
+module.exports = { writebackCalComplete, ensureCalWritebackSchema, precheckCalWriteback }

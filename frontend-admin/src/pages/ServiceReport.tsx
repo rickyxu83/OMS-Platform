@@ -2500,7 +2500,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
       createdOrderIdRef.current = "";
       // ERP 完工回写结果提示（2026-12-23 徐需求：提交后显示同步结果）
       if (erpSync?.status === "success" && erpSync.calNbr) {
-        toast.success(`服务记录已提交，已同步 ERP（CALL ${erpSync.calNbr}）`);
+        toast.success(`服务记录已提交，已同步 ERP（ERP报修单号 ${erpSync.calNbr}）`);
         setPreviewOrder(null);
         navigate("/service-report", { replace: true });
       } else if (erpSync?.status === "failed") {
@@ -3498,6 +3498,7 @@ const [attachmentPreviewOffice, setAttachmentPreviewOffice] = useState<{ blob: B
                         <DetailDrawerGrid cols={2}>
                           <DetailDrawerField label="客户名称" value={previewOrder.customerName} fullWidth />
                           <DetailDrawerField label="工程师" value={reportOrderEngineerText(previewOrder)} />
+                          {previewOrder.erpCalNbr ? <DetailDrawerField label="ERP报修单号" value={previewOrder.erpCalNbr} tabular /> : null}
                           <DetailDrawerField label="客户联系人" value={previewOrder.contactName} />
                           {!isEmptyDetailValue(previewOrder.contactPhone) ? (
                             <DetailDrawerField

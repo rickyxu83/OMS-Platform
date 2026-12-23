@@ -16,6 +16,8 @@ export type BadgeVariant = "draft" | "secondary" | "purple" | "success" | "warni
 export interface ServiceOrder {
   id: string | number;
   orderNo?: string;
+  /** ERP 报修单号（完工回写成功后回填） */
+  erpCalNbr?: number | null;
   customerId?: string | number;
   customerName?: string;
   customerAddress?: string;

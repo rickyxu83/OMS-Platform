@@ -11,7 +11,7 @@ const { sendAssignmentMail, sendCustomerSignatureRequestMail } = require('../../
 const { queueSalesServiceOrderNotification, deleteSalesNotificationsForOrderIds } = require('../../services/sales-notifications')
 const { queueInstallSupervisorNotification, deleteInstallSupervisorNotificationsForOrderIds } = require('../../services/install-supervisor-notifications')
 const { generateTimesheetWorkSummary } = require('./work-summary')
-const { writebackCalComplete } = require('../erp-integration/cal-writeback')
+const { writebackCalComplete, precheckCalWriteback } = require('../erp-integration/cal-writeback')
 const { buildServiceRecordPdf, buildServiceRecordsPdf, serviceRecordPdfFilename } = require('./service-record-pdf')
 const { nextCustomerCode } = require('../customers/controller')
 const { ensureFilePurposeColumn } = require('../files/controller')
@@ -45,7 +45,7 @@ function deviceDisplaySql(alias = 'd') {
 
 const orderColumns = `
   so.id, so.order_no, so.customer_id, c.name AS customer_name, c.address AS customer_address,
-  c.salesperson AS customer_salesperson,
+  c.salesperson AS customer_salesperson, so.erp_cal_nbr,
   COALESCE(
     NULLIF(so.contact_name, ''),
     NULLIF((
@@ -200,6 +200,7 @@ function orderPayload(row, viewer = null) {
   return {
     id: row.id,
     orderNo: row.order_no,
+    erpCalNbr: row.erp_cal_nbr || null,
     customerId: row.customer_id,
     customerName: row.customer_name,
     customerAddress: row.customer_address,
@@ -2882,6 +2883,8 @@ async function createSelfReport(req, res) {
       // issue #8：锁定读串行化并发单号生成,避免 COUNT+1 撞唯一键 409（FOR UPDATE 为当前读,能看到最新已提交行）
       { prefix: `${prefix}%` },
     )
+    // ERP 同步失败不提交（徐 2026-12-23 裁决）：事务内预检客户绑定/档案/工号，失败整体回滚、草稿保留
+    await precheckCalWriteback({ customerId: effectiveCustomerId, engineerId: req.user.id, operatorId: req.user.id })
     const orderNo = buildOrderNo(Number(countRows[0].total) + 1, now)
     const salespersonSnapshot = timesheetSalesperson || (await customerSalesperson(connection, effectiveCustomerId))
     const submitStatus = useElectronicCustomerSignature ? 'awaiting_customer_signature' : 'submitted'
@@ -3965,6 +3968,12 @@ async function updateSelfReport(req, res) {
         )
       }
     }
+    // ERP 同步失败不提交（徐 2026-12-23 裁决）：事务内预检客户绑定/档案/工号，失败整体回滚、草稿保留
+    await precheckCalWriteback({
+      customerId: effectiveCustomerId,
+      engineerId: order.target_engineer_id || order.assigned_engineer_id || req.user.id,
+      operatorId: req.user.id,
+    })
     const effectiveTimesheetSalesperson = timesheetSalesperson || (customerChanged
       ? await customerSalesperson(connection, effectiveCustomerId)
       : null)
