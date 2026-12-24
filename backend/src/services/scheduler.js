@@ -1050,6 +1050,7 @@ function startScheduler() {
                   target_u.real_name AS target_engineer_name,
                   DATEDIFF(CURDATE(), DATE(COALESCE(so.planned_end_at, so.planned_start_at, so.inspection_occurrence_date))) AS overdue_days
            FROM service_orders so
+           JOIN inspection_schedules isp ON isp.id = so.inspection_schedule_id
            JOIN customers c ON c.id = so.customer_id
            LEFT JOIN users u ON u.id = so.assigned_engineer_id
            LEFT JOIN users target_u ON target_u.id = so.target_engineer_id
