@@ -848,7 +848,10 @@ async function remove(req, res) {
       throw badRequest('该巡检计划已生成工单，助理不能删除')
     }
   }
-  await query('DELETE FROM inspection_schedules WHERE id = :id', { id: req.params.id })
+  await transaction(async (connection) => {
+    await connection.execute('UPDATE service_orders SET inspection_schedule_id = NULL WHERE inspection_schedule_id = :id', { id: req.params.id })
+    await connection.execute('DELETE FROM inspection_schedules WHERE id = :id', { id: req.params.id })
+  })
   res.status(204).end()
 }
 
