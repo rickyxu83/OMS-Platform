@@ -4234,7 +4234,7 @@ async function runAnnualLeaveCarryover(year, operatorUserId = null, options = {}
               delta: carryoverDelta,
               settlementYear: targetYear,
               note: preview.carryoverCapDays !== null
-                ? `${targetYear} 年末折算：min(当年剩余 ${preview.remainingDays}, 年额一半 ${preview.carryoverCapDays}) → ${preview.resultDays} 天（结转次年）`
+                ? `${targetYear} 年末折算：年额一半上限 ${preview.carryoverCapDays} 天，当年剩余 ${preview.remainingDays} 天结转 ${preview.resultDays} 天（结转次年）`
                 : `${targetYear} 年末折算：当年剩余 ${preview.remainingDays} 天 × ${preview.rate} → ${preview.resultDays} 天（结转次年）`,
               createdBy: operatorUserId,
             },

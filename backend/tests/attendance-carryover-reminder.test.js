@@ -176,8 +176,9 @@ function rowValue(html, label) {
   const xuMail = await sendAttendanceNotificationMail(xuItem.payload, xuItem.recipients.map((r) => r.email))
   assert.equal(xuMail.sent, true)
   assert.deepEqual(sent[0].to, ['xu@example.test'])
-  assert.match(sent[0].html, /min\(当年剩余, 年额一半\)/)
+  assert.match(sent[0].html, /最多可结转一半（7\.5 天）：今年剩余 4\.5 天未超过上限，全额结转/)
   assert.equal(rowValue(sent[0].html, '预计结转次年'), '4.5 天')
+  assert.doesNotMatch(sent[0].html, /min\(/)
   assert.doesNotMatch(sent[0].html, /按 50% 折算/)
 
   const chenItem = enqueued.find((item) => item.payload.employeeName === '陈炫辅')
@@ -186,7 +187,7 @@ function rowValue(html, label) {
   assert.equal(chenItem.payload.resultDays, 1) // floorHalfDay(2 × 0.6 = 1.2) = 1
   await sendAttendanceNotificationMail(chenItem.payload, chenItem.recipients.map((r) => r.email))
   assert.deepEqual(sent[1].to, ['chen@example.test'])
-  assert.match(sent[1].html, /当年剩余按 60% 折算/)
+  assert.match(sent[1].html, /按六成（60%）折算/)
   assert.equal(rowValue(sent[1].html, '预计结转次年'), '1 天')
 
   const zeroItem = enqueued.find((item) => item.payload.employeeName === '清零员工')

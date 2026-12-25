@@ -143,7 +143,7 @@ export function formatCarryoverSummary(preview?: AnnualLeaveCarryoverPreview | n
   const expired = Number(preview.priorExpiredDays || 0);
   const remaining = preview.remainingDays !== undefined ? preview.remainingDays : preview.balanceDays;
   const basis = preview.carryoverCapDays !== null && preview.carryoverCapDays !== undefined
-    ? `min(${days(remaining)}, 年额一半 ${days(preview.carryoverCapDays)})`
+    ? `当年 ${days(remaining)} 天，结转上限 ${days(preview.carryoverCapDays)} 天`
     : `${days(remaining)} × ${preview.rate}`;
   if (expired > 0) {
     return `年末结转 ≈ ${days(preview.resultDays)} 天（往年作废 ${days(expired)} 天，${basis}）`;

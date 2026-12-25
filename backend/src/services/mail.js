@@ -1184,12 +1184,15 @@ async function sendAttendanceNotificationMail(payload = {}, recipients = []) {
       }
       if (!isTaiwan && payload.carryoverCapDays !== null && payload.carryoverCapDays !== undefined && Number.isFinite(Number(payload.carryoverCapDays))) {
         const capDays = Number(payload.carryoverCapDays)
-        const basisText = payload.entitledDays !== null && payload.entitledDays !== undefined
-          ? `（当年额度 ${payload.entitledDays} 天，一半 ${capDays} 天）`
-          : `（年额一半 ${capDays} 天）`
-        rows.push(['折算规则', `陆籍按 min(当年剩余, 年额一半) 结转：min(${payload.remainingDays || 0} 天, ${capDays} 天)${basisText}，向下取整至 0.5 天`])
+        const remainingDays = Number(payload.remainingDays || 0)
+        const outcome = remainingDays <= capDays
+          ? `今年剩余 ${remainingDays} 天未超过上限，全额结转`
+          : `今年剩余 ${remainingDays} 天超过上限，按上限结转`
+        rows.push(['折算规则', `当年额度 ${(payload.entitledDays !== null && payload.entitledDays !== undefined) ? Number(payload.entitledDays) : '-'} 天，最多可结转一半（${capDays} 天）：${outcome}，不足半天的零头不计`])
       } else {
-        rows.push(['折算规则', `先扣往年未用完部分，当年剩余按 ${isTaiwan ? 60 : Math.round(Number(payload.carryoverRate || 0) * 100)}% 折算，向下取整至 0.5 天`])
+        rows.push(['折算规则', isTaiwan
+          ? '往年未用完的部分先作废，当年剩余按六成（60%）折算，不足半天的零头不计'
+          : `往年未用完的部分先作废，当年剩余按 ${Math.round(Number(payload.carryoverRate || 0) * 100)}% 折算，不足半天的零头不计`])
       }
       rows.push(['预计结转次年', `${payload.resultDays || 0} 天`])
       rows.push(['提醒', '未休完部分按上述规则结算，请尽早在年内安排休假'])
