@@ -1680,6 +1680,7 @@ async function createRequest(req, res) {
   // 类型门禁（产品裁决 2026-08-28）：调休与加班均为仅工程师与司机；主管及其他角色无这两种申请
   if (input.requestType === 'comp_time' && !['engineer', 'driver'].includes(req.user.role)) throw forbidden('仅工程师与司机可以申请调休')
   if (input.requestType === 'overtime' && !['engineer', 'driver'].includes(req.user.role)) throw forbidden('仅工程师与司机可以申请加班')
+  if (input.requestType === 'overtime') assertOvertimeResultAllowedForUser(req.user, input.overtimeResult)
 
   // 假别表驱动校验（spec 004）：存在且启用才允许发起；停用假别不再可新申请
   let leaveTypeRow = null
@@ -2403,6 +2404,7 @@ async function createServiceOrderOvertimeRequest(req, res) {
     const created = []
     for (const segmentKey of segmentKeys) {
       const overtimeResult = resolveSegmentResult(segmentKey, req.body)
+      assertOvertimeResultAllowedForUser(req.user, overtimeResult)
       const inserted = await insertServiceOrderOvertimeSegment(connection, {
         employee,
         order,
