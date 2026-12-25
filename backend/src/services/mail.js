@@ -1166,8 +1166,12 @@ async function sendAttendanceNotificationMail(payload = {}, recipients = []) {
     rows.push(['规则', '当季入账的调休（含行政手动设定）需在下一季度末前用完，逾期自动清零'])
   }
   if (eventType === 'annual_carryover_reminder') {
+    const schemeCode = String(payload.schemeCode || '').trim()
+    // 兼容旧队列 payload（无 schemeCode 时按折算率 0.6 识别台籍）
+    const isTaiwan = schemeCode ? schemeCode !== 'mainland' : Number(payload.carryoverRate) === 0.6
     rows.length = 0
     rows.push(['员工', payload.employeeName || '-'])
+    if (payload.schemeLabel) rows.push(['特休方案', payload.schemeLabel])
     rows.push(['当前特休余额', `${payload.balanceDays || 0} 天`])
     if (payload.carryoverMode === 'zero') {
       rows.push(['结算规则', `12-31 晚按特殊规则清零${payload.carryoverNote ? `（${payload.carryoverNote}）` : ''}`])
@@ -1178,7 +1182,15 @@ async function sendAttendanceNotificationMail(payload = {}, recipients = []) {
         rows.push(['往年未用完作废', `${payload.priorExpiredDays} 天（12-31 晚整笔作废）`])
         rows.push(['当年剩余待折算', `${payload.remainingDays || 0} 天`])
       }
-      rows.push(['折算规则', `先扣往年未用完部分，当年剩余按 ${Math.round(Number(payload.carryoverRate || 0) * 100)}% 折算，向下取整至 0.5 天`])
+      if (!isTaiwan && payload.carryoverCapDays !== null && payload.carryoverCapDays !== undefined && Number.isFinite(Number(payload.carryoverCapDays))) {
+        const capDays = Number(payload.carryoverCapDays)
+        const basisText = payload.entitledDays !== null && payload.entitledDays !== undefined
+          ? `（当年额度 ${payload.entitledDays} 天，一半 ${capDays} 天）`
+          : `（年额一半 ${capDays} 天）`
+        rows.push(['折算规则', `陆籍按 min(当年剩余, 年额一半) 结转：min(${payload.remainingDays || 0} 天, ${capDays} 天)${basisText}，向下取整至 0.5 天`])
+      } else {
+        rows.push(['折算规则', `先扣往年未用完部分，当年剩余按 ${isTaiwan ? 60 : Math.round(Number(payload.carryoverRate || 0) * 100)}% 折算，向下取整至 0.5 天`])
+      }
       rows.push(['预计结转次年', `${payload.resultDays || 0} 天`])
       rows.push(['提醒', '未休完部分按上述规则结算，请尽早在年内安排休假'])
     }
@@ -1200,7 +1212,11 @@ async function sendAttendanceNotificationMail(payload = {}, recipients = []) {
   const html = `
     <div style="font-family:Arial,'Microsoft YaHei',sans-serif;line-height:1.7;color:#1f2937">
       <h2 style="margin:0 0 12px">${htmlEscape(heading)}</h2>
-      <p>${htmlEscape(introByType[eventType] || '请查看本次请假流程通知。')}</p>
+      <p>${htmlEscape(eventType === 'annual_carryover_reminder'
+        ? (payload.carryoverMode === 'zero'
+            ? '年底将至，您的特休余额将于 12 月 31 日晚按特殊规则清零，请合理安排休假。'
+            : '年底将至，您的特休余额将于 12 月 31 日晚按您的结转规则折算结转次年，请合理安排休假。')
+        : (introByType[eventType] || '请查看本次请假流程通知。'))}</p>
       ${linkBlock}
       <table style="border-collapse:collapse;width:100%;max-width:680px">
         ${rows.map(([label, value]) => `<tr><td style="padding:6px 0;color:#64748b;width:96px;vertical-align:top">${htmlEscape(label)}</td><td style="padding:6px 0">${htmlEscape(value)}</td></tr>`).join('')}

@@ -188,9 +188,9 @@ function effectiveCarryoverModeOn(profile, refDate) {
   return ref >= eff ? 'zero' : 'normal'
 }
 
-// 特休年末折算率：台籍·特批 0.6，其他所有人 0.5
+// 特休年末折算率：台籍（常规/特批）0.6，陆籍 0.5（陆籍仅用于旧口径回退与年额一半基准）
 function carryoverRateOf(schemeCode) {
-  return schemeOf(schemeCode) === 'taiwan_special' ? 0.6 : 0.5
+  return schemeOf(schemeCode) !== 'mainland' ? 0.6 : 0.5
 }
 
 // 向下取整到 0.5（特休最小请休单位为半天：零头不足半天抹掉，超过半天算半天；四位小数预舍入防 IEEE-754 精度误差）
@@ -199,13 +199,19 @@ function floorHalfDay(days) {
   return Math.floor(safe * 2) / 2
 }
 
+// 当年年度额度（年额）：按收件人方案与入职年限查档位表的全年额度（与年初自动发放口径一致）
+function annualEntitledDaysOf(hireDate, year, tiers, schemeCode = 'mainland') {
+  const tierYears = tierYearsOf(hireDate, new Date(Number(year), 11, 31))
+  return suggestedDaysOf(tierYears, tiers, schemeCode)
+}
+
 // 特休年末结转计算（spec 023 需求 1 + 需求 4）：
 // 1. 无特休权益：跳过（mode='no_entitlement'）
 // 2. 结转方式为清零（mode='zero'）：整笔余额归零，不走 vintage + 折算率
 // 3. 正常模式（mode='normal'）：FIFO 先扣除上年及以前发放未用完的 vintage，剩余（当年部分）参与结转
-//    结转口径（佬 2026-12-25 裁决）：非台籍 = min(当年剩余, 当年额度×0.5) 向下取整 0.5 天——
+//    结转口径（佬 2026-12-25 裁决）：陆籍 = min(当年剩余, 当年额度×0.5) 向下取整 0.5 天——
 //    以「当年额度的 0.5」为封顶基准（如当年 15 天 → 基准 7.5，年终剩 7 天不再打折全结 7 天）；
-//    台籍·特批维持旧口径不变：当年剩余 × 0.6 向下取整 0.5 天（entitledDays 缺失时各规则均回退旧口径）
+//    台籍（常规/特批）= 当年剩余 × 0.6 向下取整 0.5 天（陆籍 entitledDays 缺失时回退旧口径 剩余×0.5）
 function calculateVintageCarryover({
   totalBalance = 0,
   priorBalance = 0,
@@ -219,7 +225,13 @@ function calculateVintageCarryover({
   entitledDays = null,
 } = {}) {
   const balanceDays = roundDays(Math.max(0, Number(totalBalance || 0)))
-  const rate = carryoverRateOf(schemeCode)
+  const scheme = schemeOf(schemeCode)
+  const isMainland = scheme === 'mainland'
+  const rate = carryoverRateOf(scheme)
+  const hasEntitledBasis = isMainland && entitledDays !== null && entitledDays !== undefined
+    && Number.isFinite(Number(entitledDays)) && Number(entitledDays) >= 0
+  const basisDays = hasEntitledBasis ? roundDays(Number(entitledDays)) : null
+  const carryoverCapDays = hasEntitledBasis ? roundDays(basisDays * rate) : null
   if (!entitled) {
     return {
       balanceDays,
@@ -227,6 +239,8 @@ function calculateVintageCarryover({
       priorExpiredDays: 0,
       remainingDays: 0,
       rate,
+      entitledDays: basisDays,
+      carryoverCapDays,
       resultDays: 0,
       mode: 'no_entitlement',
       settled: Boolean(settled),
@@ -239,6 +253,8 @@ function calculateVintageCarryover({
       priorExpiredDays: 0,
       remainingDays: balanceDays,
       rate: 0,
+      entitledDays: basisDays,
+      carryoverCapDays,
       resultDays: 0,
       mode: 'zero',
       settled: Boolean(settled),
@@ -249,10 +265,8 @@ function calculateVintageCarryover({
   const consumedInYear = roundDays(netLeaveUsed + Math.max(0, Number(otherDeductInYear || 0)))
   const priorExpiredDays = roundDays(Math.min(balanceDays, Math.max(0, prior - consumedInYear)))
   const remainingDays = roundDays(Math.max(0, balanceDays - priorExpiredDays))
-  const isTaiwanSpecial = schemeOf(schemeCode) === 'taiwan_special'
-  const hasEntitledBasis = entitledDays !== null && entitledDays !== undefined && Number.isFinite(Number(entitledDays))
-  const resultDays = (!isTaiwanSpecial && hasEntitledBasis)
-    ? floorHalfDay(Math.min(remainingDays, Number(entitledDays) * rate))
+  const resultDays = (isMainland && hasEntitledBasis)
+    ? floorHalfDay(Math.min(remainingDays, carryoverCapDays))
     : floorHalfDay(remainingDays * rate)
   return {
     balanceDays,
@@ -260,6 +274,8 @@ function calculateVintageCarryover({
     priorExpiredDays,
     remainingDays,
     rate,
+    entitledDays: basisDays,
+    carryoverCapDays,
     resultDays,
     mode: 'normal',
     settled: Boolean(settled),
@@ -397,6 +413,7 @@ async function decorateAnnualLeaveSuggestion(items, options = {}) {
   return items.map((item) => {
     const tierYears = tierYearsOf(item.hireDate, today)
     const schemeCode = schemeOf(item.annualLeaveRule)
+    const annualEntitledDays = suggestedDaysOf(tierYears, tiers, schemeCode)
     const entitledAtYearEnd = isAnnualLeaveEntitledOn(item, yearEndKey)
     const carryoverModeAtYearEnd = effectiveCarryoverModeOn(item, yearEndKey)
     const stats = vintageMap ? vintageMap.get(Number(item.id)) : null
@@ -421,7 +438,7 @@ async function decorateAnnualLeaveSuggestion(items, options = {}) {
         carryoverMode: carryoverModeAtYearEnd,
         entitled: entitledAtYearEnd,
         settled: Boolean(stats?.settled),
-        entitledDays: stats ? stats.grantInYear : null,
+        entitledDays: annualEntitledDays,
       })
     const nextYearUpgrade = item.attendanceEnabled === false
       ? null
@@ -437,7 +454,7 @@ async function decorateAnnualLeaveSuggestion(items, options = {}) {
       ...item,
       annualLeaveScheme: schemeCode,
       annualLeaveTierYears: tierYears,
-      annualLeaveSuggestedDays: suggestedDaysOf(tierYears, tiers, schemeCode),
+      annualLeaveSuggestedDays: annualEntitledDays,
       annualLeaveCarryoverPreview: preview,
       // 次年跨档预告（jian 验收反馈：员工卡片内直接展示，不依赖底部汇总卡）
       annualLeaveNextYearUpgrade: nextYearUpgrade,
@@ -471,6 +488,7 @@ module.exports = {
   tierPayload,
   tierYearsOf,
   suggestedDaysOf,
+  annualEntitledDaysOf,
   replaceTiers,
   decorateAnnualLeaveSuggestion,
   carryoverRateOf,
