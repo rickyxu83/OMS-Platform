@@ -3459,15 +3459,17 @@ async function rejectRequest(req, res) {
            WHERE request_id = :id AND status IN ('pending', 'waiting')`,
           { id: item.id },
         )
-        // spec 020：驳回不再终态，回到草稿由申请人修改后原条重新提交；驳回人/原因保留展示
+        // spec 020：驳回不再终态，回到草稿由申请人修改后原条重新提交；驳回人/原因保留展示。
+        // 例外（2026-12-25 佬实测）：加班由工单时段带入不支持编辑，回草稿只会占住时段
+        //（usedOvertimeSegments 不豁免 draft）且无法修改——直接终态 rejected 释放时段
         await connection.execute(
           `UPDATE attendance_requests
-           SET status = 'draft',
+           SET status = :targetStatus,
                rejected_by = :userId,
                rejected_at = NOW(),
                rejected_reason = :reason
            WHERE id = :id`,
-          { id: item.id, userId: req.user.id, reason },
+          { id: item.id, userId: req.user.id, reason, targetStatus: item.request_type === 'overtime' ? 'rejected' : 'draft' },
         )
         await queueRejectedLeaveNotification(connection, item, req.user, reason)
       }
@@ -3538,14 +3540,17 @@ async function withdrawRequest(req, res) {
          WHERE request_id = :id AND status IN ('pending', 'waiting')`,
         { id: item.id, skipReason: reason ? `申请人撤回：${reason}` : '申请人撤回' },
       )
+      // spec 020：审批中撤回回到草稿（可修改后原条重新提交）。
+      // 例外（2026-12-25 佬实测）：加班由工单时段带入不支持编辑，回草稿只会占住时段
+      //（usedOvertimeSegments 不豁免 draft）且无法修改——直接终态 withdrawn 释放时段
       await connection.execute(
         `UPDATE attendance_requests
-         SET status = 'draft',
+         SET status = :targetStatus,
              withdrawn_by = :userId,
              withdrawn_at = NOW(),
              withdraw_reason = :reason
          WHERE id = :id`,
-        { id: item.id, userId: req.user.id, reason },
+        { id: item.id, userId: req.user.id, reason, targetStatus: item.request_type === 'overtime' ? 'withdrawn' : 'draft' },
       )
       await queueWithdrawnLeaveNotification(connection, item, currentStep, reason)
     }
