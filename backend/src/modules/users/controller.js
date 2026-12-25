@@ -10,6 +10,7 @@ const { buildLikeSearch } = require('../../utils/chinese')
 const { validateSignature } = require('../../utils/signature')
 const { ALL_ROLES } = require('../../permissions/catalog')
 const { ensureUserLoginColumns } = require('./schema')
+const { resetLoginRateLimitForIps, LOGIN_RATE_LIMIT_WINDOW_MS } = require('../../middleware/rate-limit')
 
 const engineerRoles = new Set(['engineer', 'engineering_supervisor'])
 const salespersonRoles = new Set(['sales', 'sales_supervisor'])
@@ -390,6 +391,24 @@ async function syncAttendanceProfileName(userId, realName) {
   } catch (error) {
     // 考勤表可能尚未初始化（未启用考勤的环境），表不存在时跳过同步
     if (!/doesn't exist/i.test(String(error?.message || ''))) throw error
+  }
+}
+
+// 改密后解除该账号近期失败登录来源 IP 的登录限流（c506a349 引入两处调用但漏了函数定义，
+// 管理员重置/本人改密必抛 ReferenceError 500——注意 500 发生在 UPDATE 提交之后，密码实际已改成功）。
+// 口径：按限流窗口回查 audit_logs 近期 login_failed 来源 IP 并 resetKey；任何失败不影响改密主流程。
+async function clearLoginRateLimitForUser(userId) {
+  try {
+    const rows = await query(
+      `SELECT DISTINCT JSON_UNQUOTE(JSON_EXTRACT(detail_json, '$.ip')) AS ip
+       FROM audit_logs
+       WHERE actor_id = :userId AND action = 'login_failed'
+         AND created_at >= DATE_SUB(NOW(), INTERVAL :windowSecond SECOND)`,
+      { userId, windowSecond: Math.round(LOGIN_RATE_LIMIT_WINDOW_MS / 1000) },
+    )
+    await resetLoginRateLimitForIps(rows.map((row) => row.ip))
+  } catch (error) {
+    console.error('解除登录限流失败（不影响改密主流程）:', error.message)
   }
 }
 
