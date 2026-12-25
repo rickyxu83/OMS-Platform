@@ -389,7 +389,7 @@ async function createLeave(bodyOverrides = {}, loadOptions = {}, userRole = 'eng
     assert.equal(stepInserts[0].params.status, 'pending')
     assert.equal(stepInserts[1].params.status, 'waiting')
     const notificationInserts = executeCalls.filter((call) => /INSERT IGNORE INTO attendance_email_notifications/.test(call.sql))
-    assert.equal(notificationInserts.length, 2)
+    assert.equal(notificationInserts.length, 3)
     assert.deepEqual(JSON.parse(notificationInserts[0].params.recipientEmails), [
       'supervisor-a@example.test',
       'supervisor-b@example.test',
@@ -397,6 +397,8 @@ async function createLeave(bodyOverrides = {}, loadOptions = {}, userRole = 'eng
     assert.equal(notificationInserts[0].params.eventType, 'approval_pending')
     assert.deepEqual(JSON.parse(notificationInserts[1].params.recipientEmails), ['delegate@example.test'])
     assert.equal(notificationInserts[1].params.eventType, 'delegate_info')
+    // 上线初期旁观通知（佬 2026-12-25 裁决）：提交即抄送 Cindy，全类型第三封（此 mock 下收件人解析为空 → skipped）
+    assert.equal(notificationInserts[2].params.eventType, 'observer_info')
   }
 
   {
@@ -1763,6 +1765,22 @@ async function createLeave(bodyOverrides = {}, loadOptions = {}, userRole = 'eng
     assert.ok(!calls.some((call) => isRequestListQuery(call.sql)))
   }
 
+  // scope=all 查档（2026-12-25 佬裁决）：只看已提交（待审批及以后），他人 draft/withdrawn 不可见
+  {
+    const { controller, calls } = await loadController({
+      hasAnyPermission: async (_role, keys) => (Array.isArray(keys) ? keys : [keys]).includes('attendance.view'),
+      queryHandler: async (sql) => {
+        if (isRequestListQuery(sql)) return []
+        return undefined
+      },
+    })
+    const res = createResponse()
+    await controller.listRequests({ user: { id: 12, role: 'assistant_supervisor' }, query: { scope: 'all' } }, res)
+    const listQuery = calls.find((call) => isRequestListQuery(call.sql))
+    assert.ok(listQuery)
+    assert.match(listQuery.sql, /r\.status NOT IN \('draft', 'withdrawn'\)/)
+  }
+
   // 待审批数量：supervisor 待办 + 行政 pending_admin，按申请 ID 去重
   {
     const { controller } = await loadController({
@@ -2186,12 +2204,44 @@ async function createLeave(bodyOverrides = {}, loadOptions = {}, userRole = 'eng
     const skip = executeCalls.find((call) => /UPDATE attendance_request_approvals/.test(call.sql) && /'skipped'/.test(call.sql))
     assert.ok(skip, '待审步骤应标 skipped')
     assert.match(skip.params.skipReason, /申请人撤回：时间填错了/)
-    const upd = executeCalls.find((call) => /UPDATE attendance_requests/.test(call.sql) && /status = 'draft'/.test(call.sql))
-    assert.ok(upd, '撤回应回到草稿')
+    const upd = executeCalls.find((call) => /UPDATE attendance_requests/.test(call.sql) && /status = :targetStatus/.test(call.sql))
+    assert.ok(upd, '撤回应更新申请状态')
+    assert.equal(upd.params.targetStatus, 'draft', '请假撤回应回到草稿')
     assert.equal(upd.params.reason, '时间填错了')
     const notify = executeCalls.find((call) => /INSERT IGNORE INTO attendance_email_notifications/.test(call.sql))
     assert.ok(notify, '撤回应给当前环节发通知')
     assert.match(notify.params.eventKey, /request:501:withdrawn:1:c1/)
+  }
+
+  {
+    // 加班撤回（2026-12-25 佬实测修复）：直接终态 withdrawn 释放工单时段，不回 draft 占坑
+    const executeCalls = []
+    const { controller } = await loadController({
+      connectionExecute: async (sql, params = {}) => {
+        executeCalls.push({ sql, params })
+        if (/FROM attendance_requests r/.test(sql) && /FOR UPDATE/.test(sql)) {
+          return [[{
+            id: 504, workflow_version: 4, employee_id: 5,
+            applicant_role: 'engineer',
+            delegate_employee_id: null, request_type: 'overtime', overtime_kind: 'work', overtime_result: 'comp_time',
+            start_at: `${todayStamp} 18:00`, end_at: `${todayStamp} 20:00`,
+            status: 'pending_approval', submitted_by: 42, submit_count: 1,
+            employee_name: '申请人', applicant_email: 'a@example.test',
+          }], []]
+        }
+        if (/FROM attendance_request_approvals/.test(sql) && /a\.status = 'pending'/.test(sql)) {
+          return [[{ id: 903, request_id: 504, step_type: 'role', step_order: 1, assignee_employee_id: null, assignee_role: 'engineering_supervisor', status: 'pending', assignee_user_id: null }], []]
+        }
+        return [[], []]
+      },
+    })
+    const req = { user: { id: 42, role: 'engineer' }, params: { id: '504' }, body: { reason: '填错了' } }
+    const res = createResponse()
+    await controller.withdrawRequest(req, res)
+    assert.equal(res.body.ok, true)
+    const upd = executeCalls.find((call) => /UPDATE attendance_requests/.test(call.sql) && /status = :targetStatus/.test(call.sql))
+    assert.ok(upd, '撤回应更新申请状态')
+    assert.equal(upd.params.targetStatus, 'withdrawn', '加班撤回应直接终态释放时段')
   }
 
   {
@@ -2254,11 +2304,48 @@ async function createLeave(bodyOverrides = {}, loadOptions = {}, userRole = 'eng
       thrown = error
     }
     assert.equal(thrown, null, '驳回不应报错: ' + (thrown && thrown.message))
-    const upd = executeCalls.find((call) => /UPDATE attendance_requests/.test(call.sql) && /status = 'draft'/.test(call.sql))
-    assert.ok(upd, '驳回应回到草稿')
+    const upd = executeCalls.find((call) => /UPDATE attendance_requests/.test(call.sql) && /status = :targetStatus/.test(call.sql))
+    assert.ok(upd, '驳回应更新申请状态')
+    assert.equal(upd.params.targetStatus, 'draft', '请假驳回应回到草稿')
     assert.equal(upd.params.reason, '时段与实际不符')
     const skip = executeCalls.find((call) => /UPDATE attendance_request_approvals/.test(call.sql) && /'skipped'/.test(call.sql))
     assert.ok(skip, '其余待审步骤应标 skipped')
+  }
+
+  {
+    // 加班驳回（2026-12-25 佬实测修复）：直接终态 rejected 释放工单时段，不回 draft 占坑
+    const executeCalls = []
+    const { controller } = await loadController({
+      connectionExecute: async (sql, params = {}) => {
+        executeCalls.push({ sql, params })
+        if (/FROM attendance_requests r/.test(sql) && /FOR UPDATE/.test(sql)) {
+          return [[{
+            id: 505, workflow_version: 4, employee_id: 5,
+            applicant_role: 'engineer',
+            delegate_employee_id: null, request_type: 'overtime', overtime_kind: 'work', overtime_result: 'comp_time',
+            start_at: `${todayStamp} 18:00`, end_at: `${todayStamp} 20:00`,
+            status: 'pending_approval', submitted_by: 42, submit_count: 1,
+            employee_name: '申请人', applicant_email: 'a@example.test',
+          }], []]
+        }
+        if (/FROM attendance_request_approvals/.test(sql) && /a\.status = 'pending'/.test(sql)) {
+          return [[{ id: 904, request_id: 505, step_type: 'role', step_order: 1, assignee_employee_id: null, assignee_role: 'engineering_supervisor', status: 'pending', assignee_user_id: null }], []]
+        }
+        return [[], []]
+      },
+    })
+    const req = { user: { id: 88, role: 'engineering_supervisor' }, params: { id: '505' }, body: { reason: '时段不对' } }
+    const res = createResponse()
+    let thrown = null
+    try {
+      await controller.rejectRequest(req, res)
+    } catch (error) {
+      thrown = error
+    }
+    assert.equal(thrown, null, '驳回不应报错: ' + (thrown && thrown.message))
+    const upd = executeCalls.find((call) => /UPDATE attendance_requests/.test(call.sql) && /status = :targetStatus/.test(call.sql))
+    assert.ok(upd, '驳回应更新申请状态')
+    assert.equal(upd.params.targetStatus, 'rejected', '加班驳回应直接终态释放时段')
   }
 
   {

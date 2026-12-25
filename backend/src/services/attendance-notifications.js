@@ -254,6 +254,60 @@ async function queueNextApprovalNotification(connection, request, step) {
   await queueApprovalNotification(connection, request, step, null, delegate)
 }
 
+// 上线初期旁观通知（佬 2026-12-25 裁决：2027-01-01 假勤上线后初期半年到一年，
+// Cindy 旁观全员申请——一提交即邮件通知，只抄送不进入审批链、不影响审批流程；
+// 到期（OBSERVER_UNTIL）后本函数自动停发，后续删除本配置与两处调用即可）
+const OBSERVER_USERNAMES = ['cindy.zhao@starkgrp.com']
+const OBSERVER_UNTIL = '2027-12-31'
+
+function observerPeriodActive() {
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })
+  return today <= OBSERVER_UNTIL
+}
+
+async function observerRecipients(connection, excludeUserId = null) {
+  const names = OBSERVER_USERNAMES.map((name) => name.toLowerCase())
+  const params = { excludeUserId: Number(excludeUserId) || 0 }
+  const placeholders = names.map((name, index) => {
+    params[`observer${index}`] = name
+    return `:observer${index}`
+  })
+  const rawRows = await executeWith(
+    connection,
+    `SELECT u.id, u.real_name, u.email
+     FROM users u
+     WHERE LOWER(u.username) IN (${placeholders.join(', ')})
+       AND u.status = 'active'
+       AND u.id <> :excludeUserId`,
+    params,
+  )
+  const rows = Array.isArray(rawRows) ? rawRows : []
+  return rows.map((row) => ({ id: row.id, name: row.real_name || '', email: row.email || '' }))
+}
+
+async function queueObserverNotification(connection, request) {
+  if (!observerPeriodActive()) return
+  const eventKey = `request:${request.id}:observer:c${Number(request.submit_count || 0) || 1}`
+  await runSafely(
+    { requestId: request.id, eventKey, eventType: 'observer_info' },
+    async () => {
+      const recipients = await observerRecipients(connection, request.submitted_by)
+      return enqueueAttendanceEmailNotification(connection, {
+        requestId: request.id,
+        eventKey,
+        eventType: 'observer_info',
+        recipients,
+        payload: requestPayload(request, {
+          requestTypeLabel: { leave: '请假', comp_time: '调休', overtime: '加班' }[request.request_type] || '申请',
+          overtimeKindLabel: request.overtime_kind === 'travel' ? '来回路上' : request.overtime_kind === 'work' ? '工作加班' : '',
+          overtimeResultLabel: request.overtime_result === 'pay' ? '加班费' : request.overtime_result === 'comp_time' ? '转调休' : '',
+          missingRecipientNames: recipients.filter((recipient) => !recipient.email).map((recipient) => recipient.name),
+        }),
+      })
+    },
+  )
+}
+
 // 催办提醒（spec 007）：手动/自动共用本函数，收件人 = 当前待审环节审批人。
 // 不限假别（请假/调休/加班均可催），eventKey 带时间戳保证每次催办都能入队（表对 event_key 唯一约束）。
 async function queueReminderNotification(connection, request, step, { kind = 'manual', waitingHours = 0 } = {}) {
@@ -521,4 +575,5 @@ module.exports = {
   queueCompletedLeaveNotification,
   queueReminderNotification,
   queueWithdrawnLeaveNotification,
+  queueObserverNotification,
 }

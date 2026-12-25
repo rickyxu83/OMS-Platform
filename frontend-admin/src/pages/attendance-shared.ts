@@ -39,6 +39,8 @@ export interface EmployeeProfile {
   annualLeaveBalanceDays?: number;
   annualLeaveBalanceHours?: number;
   compTimeBalanceHours?: number;
+  /** 加班仅可调休人员名单标志（佬 2026-12-25 裁决：陈炫辅不能申请加班费），后端 /attendance/me 下发 */
+  overtimeCompTimeOnly?: boolean;
   unavailable?: boolean;
   /** 年度带薪假别额度（spec 004）：key 为假别 code，当前为病假 */
   leaveQuotas?: Record<string, LeaveQuotaInfo>;

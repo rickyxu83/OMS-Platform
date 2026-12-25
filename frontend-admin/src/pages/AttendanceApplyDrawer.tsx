@@ -114,6 +114,8 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
   const [travelReturnAt, setTravelReturnAt] = useState("");
 
   const annualLeaveDisabled = myProfile?.annualLeaveEntitledActive === false;
+  // 加班仅可调休人员（佬 2026-12-25 裁决：陈炫辅）：禁用「加班费」选项并强制转调休；后端提交同口径拦截
+  const overtimeCompTimeOnly = Boolean(myProfile?.overtimeCompTimeOnly);
 
   // 加班提交后留在抽屉继续下一单：只重置加班相关字段（proofFiles、路上时间、加班结果），表单主体与类型不动
   function resetForNextOvertime() {
@@ -397,7 +399,7 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
         if (!selectedOvertimeOrder) throw new Error("请选择工单");
         if (travelInvalid) throw new Error(travelInvalid);
         await api.post(`/attendance/overtime/service-orders/${selectedOvertimeOrder.id}/apply`, {
-          overtimeResult: form.overtimeResult,
+          overtimeResult: overtimeCompTimeOnly ? "comp_time" : form.overtimeResult,
           departureAt: travelDepartureAt ? travelDepartureAt.replace("T", " ") : undefined,
           returnAt: travelReturnAt ? travelReturnAt.replace("T", " ") : undefined,
         });
@@ -611,12 +613,14 @@ export function AttendanceApplyDrawer({ open, onOpenChange, onSubmitted, myProfi
                       <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="comp_time">转调休</SelectItem>
-                        {workSegment ? (
+                        {workSegment && !overtimeCompTimeOnly ? (
                           <SelectItem value="pay">{overtimePayLabel(workSegment)}</SelectItem>
                         ) : null}
                       </SelectContent>
                     </Select>
-                    <p className="text-xs text-muted-foreground">来回路上时间固定转调休，此处仅作用于实际工作时间</p>
+                    <p className="text-xs text-muted-foreground">
+                      {overtimeCompTimeOnly ? "你的加班只能转调休（如有疑问请联系行政）" : "来回路上时间固定转调休，此处仅作用于实际工作时间"}
+                    </p>
                   </div>
                 </div>
 

@@ -18,6 +18,7 @@ const {
   queueCompletedLeaveNotification,
   queueReminderNotification,
   queueWithdrawnLeaveNotification,
+  queueObserverNotification,
 } = require('../../services/attendance-notifications')
 const { isTriplePayDate, triplePayDatesInRange } = require('./triple-pay-days')
 const {
@@ -79,6 +80,19 @@ const attendanceApplicantRoleSet = new Set(ATTENDANCE_APPLICANT_ROLES)
 // - 司机不需要代理人，请假/调休直接进审批链
 // - 工程师的代理人只能选工程师/工程主管；销售同理（销售/销售主管）
 const DELEGATE_EXEMPT_ROLES = new Set(['driver'])
+// 仅调休不付加班费的人员名单（佬 2026-12-25 裁决：陈炫辅 sf.chen 加班只能转调休，不能申请加班费）。
+// 按 username 精确匹配；后端在创建/编辑/工单加班三个入口统一拦截 overtimeResult='pay'，前端据 /attendance/me 标志禁用选项。
+const OVERTIME_COMP_TIME_ONLY_USERNAMES = new Set(['sf.chen@starkgrp.com'])
+
+function isOvertimeCompTimeOnly(user) {
+  return OVERTIME_COMP_TIME_ONLY_USERNAMES.has(String(user?.username || '').trim().toLowerCase())
+}
+
+function assertOvertimeResultAllowedForUser(user, overtimeResult) {
+  if (overtimeResult === 'pay' && isOvertimeCompTimeOnly(user)) {
+    throw badRequest('你的加班申请只能转调休，不能申请加班费')
+  }
+}
 const DELEGATE_ROLE_SCOPE = Object.freeze({
   engineer: Object.freeze(['engineer', 'engineering_supervisor']),
   sales: Object.freeze(['sales', 'sales_supervisor']),
@@ -902,6 +916,7 @@ function profilePayload(row) {
     annualLeaveBalanceDays,
     annualLeaveBalanceHours: roundBalance(annualLeaveBalanceDays * WORK_HOURS_PER_DAY),
     compTimeBalanceHours: Number(row.comp_time_balance_hours || 0),
+    overtimeCompTimeOnly: isOvertimeCompTimeOnly(row),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -1665,6 +1680,7 @@ async function createRequest(req, res) {
   // 类型门禁（产品裁决 2026-08-28）：调休与加班均为仅工程师与司机；主管及其他角色无这两种申请
   if (input.requestType === 'comp_time' && !['engineer', 'driver'].includes(req.user.role)) throw forbidden('仅工程师与司机可以申请调休')
   if (input.requestType === 'overtime' && !['engineer', 'driver'].includes(req.user.role)) throw forbidden('仅工程师与司机可以申请加班')
+  if (input.requestType === 'overtime') assertOvertimeResultAllowedForUser(req.user, input.overtimeResult)
 
   // 假别表驱动校验（spec 004）：存在且启用才允许发起；停用假别不再可新申请
   let leaveTypeRow = null
@@ -2388,6 +2404,7 @@ async function createServiceOrderOvertimeRequest(req, res) {
     const created = []
     for (const segmentKey of segmentKeys) {
       const overtimeResult = resolveSegmentResult(segmentKey, req.body)
+      assertOvertimeResultAllowedForUser(req.user, overtimeResult)
       const inserted = await insertServiceOrderOvertimeSegment(connection, {
         employee,
         order,
@@ -2403,6 +2420,23 @@ async function createServiceOrderOvertimeRequest(req, res) {
     }
 
     if (!created.length) throw badRequest('该工单没有可申请的加班时段（可能已申请或无有效加班时长）')
+    // 上线初期旁观通知（工单加班直提不走 submitRequest，单独抄送；按行重取完整字段）
+    const createdIds = created.map((item) => Number(item.id))
+    const idParams = {}
+    const idPlaceholders = createdIds.map((createdId, index) => {
+      idParams[`created${index}`] = createdId
+      return `:created${index}`
+    })
+    const [createdRowsRaw] = await connection.execute(
+      `SELECT r.*, p.employee_name FROM attendance_requests r
+       JOIN attendance_employee_profiles p ON p.id = r.employee_id
+       WHERE r.id IN (${idPlaceholders.join(', ')})`,
+      idParams,
+    )
+    const createdRows = Array.isArray(createdRowsRaw) ? createdRowsRaw : []
+    for (const createdRow of createdRows) {
+      await queueObserverNotification(connection, createdRow)
+    }
     return { created, id: created[0].id, status: created[0].status }
   })
 
@@ -2496,7 +2530,8 @@ function listScopeSql(scope, user, employee) {
       },
     }
   }
-  if (scope === 'all') return { sql: '1 = 1', params: {} }
+  // 查档（2026-12-25 佬裁决）：只看已提交（待审批及以后）；draft 草稿与 withdrawn 已撤回属申请人私域，旁观不可见
+  if (scope === 'all') return { sql: "r.status NOT IN ('draft', 'withdrawn')", params: {} }
   throw badRequest('查询范围不正确')
 }
 
@@ -3105,6 +3140,8 @@ async function submitRequest(req, res) {
     if (request.request_type === 'leave') {
       await queueSubmittedLeaveNotifications(connection, { ...request, submit_count: nextCycle }, steps)
     }
+    // 上线初期旁观通知（全类型：请假/调休/加班提交即抄送 Cindy，见 attendance-notifications.js）
+    await queueObserverNotification(connection, { ...request, submit_count: nextCycle })
     return { status }
   })
   res.json({ ok: true, status: result.status })
@@ -3423,15 +3460,17 @@ async function rejectRequest(req, res) {
            WHERE request_id = :id AND status IN ('pending', 'waiting')`,
           { id: item.id },
         )
-        // spec 020：驳回不再终态，回到草稿由申请人修改后原条重新提交；驳回人/原因保留展示
+        // spec 020：驳回不再终态，回到草稿由申请人修改后原条重新提交；驳回人/原因保留展示。
+        // 例外（2026-12-25 佬实测）：加班由工单时段带入不支持编辑，回草稿只会占住时段
+        //（usedOvertimeSegments 不豁免 draft）且无法修改——直接终态 rejected 释放时段
         await connection.execute(
           `UPDATE attendance_requests
-           SET status = 'draft',
+           SET status = :targetStatus,
                rejected_by = :userId,
                rejected_at = NOW(),
                rejected_reason = :reason
            WHERE id = :id`,
-          { id: item.id, userId: req.user.id, reason },
+          { id: item.id, userId: req.user.id, reason, targetStatus: item.request_type === 'overtime' ? 'rejected' : 'draft' },
         )
         await queueRejectedLeaveNotification(connection, item, req.user, reason)
       }
@@ -3502,14 +3541,17 @@ async function withdrawRequest(req, res) {
          WHERE request_id = :id AND status IN ('pending', 'waiting')`,
         { id: item.id, skipReason: reason ? `申请人撤回：${reason}` : '申请人撤回' },
       )
+      // spec 020：审批中撤回回到草稿（可修改后原条重新提交）。
+      // 例外（2026-12-25 佬实测）：加班由工单时段带入不支持编辑，回草稿只会占住时段
+      //（usedOvertimeSegments 不豁免 draft）且无法修改——直接终态 withdrawn 释放时段
       await connection.execute(
         `UPDATE attendance_requests
-         SET status = 'draft',
+         SET status = :targetStatus,
              withdrawn_by = :userId,
              withdrawn_at = NOW(),
              withdraw_reason = :reason
          WHERE id = :id`,
-        { id: item.id, userId: req.user.id, reason },
+        { id: item.id, userId: req.user.id, reason, targetStatus: item.request_type === 'overtime' ? 'withdrawn' : 'draft' },
       )
       await queueWithdrawnLeaveNotification(connection, item, currentStep, reason)
     }
@@ -4139,6 +4181,7 @@ async function runAnnualLeaveCarryover(year, operatorUserId = null, options = {}
         carryoverMode,
         entitled: true,
         settled: false,
+        entitledDays: stats.grantInYear,
       })
 
       let wrote = false
@@ -4537,6 +4580,7 @@ async function attendanceExpiryReminderTick(now = new Date()) {
         carryoverMode,
         entitled: true,
         settled: false,
+        entitledDays: stats.grantInYear,
       })
       await enqueueAttendanceEmailNotification(null, {
         requestId: 0,
@@ -4612,6 +4656,7 @@ async function annualLeaveSettlementPreview(req, res) {
       carryoverMode,
       entitled: entitledAtYearEnd,
       settled: Boolean(stats?.settled),
+      entitledDays: stats ? stats.grantInYear : null,
     })
 
     if (!entitledAtYearEnd) {
@@ -4882,4 +4927,6 @@ module.exports = {
   runCompTimeExpiry,
   annualLeaveSettlementTick,
   attendanceExpiryReminderTick,
+  isOvertimeCompTimeOnly,
+  assertOvertimeResultAllowedForUser,
 }
