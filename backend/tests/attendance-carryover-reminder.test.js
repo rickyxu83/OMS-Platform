@@ -178,8 +178,9 @@ function rowValue(html, label) {
   assert.deepEqual(sent[0].to, ['xu@example.test'])
   assert.match(sent[0].html, /最多可结转一半（7\.5 天）：今年剩余 4\.5 天未超过上限，全额结转/)
   assert.equal(rowValue(sent[0].html, '预计结转次年'), '4.5 天')
-  assert.doesNotMatch(sent[0].html, /min\(/)
-  assert.doesNotMatch(sent[0].html, /按 50% 折算/)
+  assert.doesNotMatch(sent[0].html, /min\(|特休方案|陆籍|台籍|往年未用完作废<\/td>/)
+  assert.equal(rowValue(sent[0].html, '员工'), null)
+  assert.deepEqual([...sent[0].html.matchAll(/<tr><td[^>]*>([^<]*)<\/td>/g)].map((m) => m[1]), ['当前特休余额', '折算规则', '预计结转次年'])
 
   const chenItem = enqueued.find((item) => item.payload.employeeName === '陈炫辅')
   assert.equal(chenItem.payload.schemeCode, 'taiwan')
@@ -187,15 +188,17 @@ function rowValue(html, label) {
   assert.equal(chenItem.payload.resultDays, 1) // floorHalfDay(2 × 0.6 = 1.2) = 1
   await sendAttendanceNotificationMail(chenItem.payload, chenItem.recipients.map((r) => r.email))
   assert.deepEqual(sent[1].to, ['chen@example.test'])
-  assert.match(sent[1].html, /按六成（60%）折算/)
+  assert.match(sent[1].html, /今年剩余 2 天按六成（60%）折算结转/)
   assert.equal(rowValue(sent[1].html, '预计结转次年'), '1 天')
+  assert.doesNotMatch(sent[1].html, /特休方案|陆籍|台籍/)
 
   const zeroItem = enqueued.find((item) => item.payload.employeeName === '清零员工')
   assert.equal(zeroItem.payload.carryoverMode, 'zero')
   await sendAttendanceNotificationMail(zeroItem.payload, zeroItem.recipients.map((r) => r.email))
-  assert.match(sent[2].html, /按特殊规则清零（居家办公）/)
+  assert.match(sent[2].html, /12 月 31 日晚整笔清零（居家办公）/)
   assert.match(sent[2].html, /按特殊规则清零，请合理安排休假/)
   assert.equal(rowValue(sent[2].html, '预计结转次年'), '0 天')
+  assert.doesNotMatch(sent[2].html, /特休方案|陆籍|台籍/)
 
   console.log('attendance carryover reminder tests passed')
 })().catch((error) => {

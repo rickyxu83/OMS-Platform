@@ -1167,35 +1167,29 @@ async function sendAttendanceNotificationMail(payload = {}, recipients = []) {
   }
   if (eventType === 'annual_carryover_reminder') {
     const schemeCode = String(payload.schemeCode || '').trim()
-    // 兼容旧队列 payload（无 schemeCode 时按折算率 0.6 识别台籍）
+    // 兼容旧队列 payload（无 schemeCode 时按折算率 0.6 识别 0.6 折算方案）
     const isTaiwan = schemeCode ? schemeCode !== 'mainland' : Number(payload.carryoverRate) === 0.6
+    // 只保留「余额 / 规则 / 预计结转」三行，不出现方案名与陆籍/台籍字样
     rows.length = 0
-    rows.push(['员工', payload.employeeName || '-'])
-    if (payload.schemeLabel) rows.push(['特休方案', payload.schemeLabel])
     rows.push(['当前特休余额', `${payload.balanceDays || 0} 天`])
     if (payload.carryoverMode === 'zero') {
-      rows.push(['结算规则', `12-31 晚按特殊规则清零${payload.carryoverNote ? `（${payload.carryoverNote}）` : ''}`])
+      rows.push(['结算规则', `12 月 31 日晚整笔清零${payload.carryoverNote ? `（${payload.carryoverNote}）` : ''}`])
       rows.push(['预计结转次年', '0 天'])
-      rows.push(['提醒', '未休完部分将于 12 月 31 日晚清零，请尽早在年内安排休假'])
     } else {
-      if (Number(payload.priorExpiredDays || 0) > 0) {
-        rows.push(['往年未用完作废', `${payload.priorExpiredDays} 天（12-31 晚整笔作废）`])
-        rows.push(['当年剩余待折算', `${payload.remainingDays || 0} 天`])
-      }
+      const priorExpired = Number(payload.priorExpiredDays || 0)
+      const priorText = priorExpired > 0 ? `其中往年未用完的 ${priorExpired} 天到期作废，` : ''
       if (!isTaiwan && payload.carryoverCapDays !== null && payload.carryoverCapDays !== undefined && Number.isFinite(Number(payload.carryoverCapDays))) {
         const capDays = Number(payload.carryoverCapDays)
         const remainingDays = Number(payload.remainingDays || 0)
         const outcome = remainingDays <= capDays
           ? `今年剩余 ${remainingDays} 天未超过上限，全额结转`
           : `今年剩余 ${remainingDays} 天超过上限，按上限结转`
-        rows.push(['折算规则', `当年额度 ${(payload.entitledDays !== null && payload.entitledDays !== undefined) ? Number(payload.entitledDays) : '-'} 天，最多可结转一半（${capDays} 天）：${outcome}，不足半天的零头不计`])
+        rows.push(['折算规则', `当年额度 ${(payload.entitledDays !== null && payload.entitledDays !== undefined) ? Number(payload.entitledDays) : '-'} 天，最多可结转一半（${capDays} 天）：${priorText}${outcome}，不足半天的零头不计`])
       } else {
-        rows.push(['折算规则', isTaiwan
-          ? '往年未用完的部分先作废，当年剩余按六成（60%）折算，不足半天的零头不计'
-          : `往年未用完的部分先作废，当年剩余按 ${Math.round(Number(payload.carryoverRate || 0) * 100)}% 折算，不足半天的零头不计`])
+        const percent = isTaiwan ? '六成（60%）' : `${Math.round(Number(payload.carryoverRate || 0) * 100)}%`
+        rows.push(['折算规则', `${priorText}今年剩余 ${Number(payload.remainingDays || 0)} 天按${percent}折算结转，不足半天的零头不计`])
       }
       rows.push(['预计结转次年', `${payload.resultDays || 0} 天`])
-      rows.push(['提醒', '未休完部分按上述规则结算，请尽早在年内安排休假'])
     }
   }
   const detailUrl = adminLink(settings.notification?.serviceOrderAdminBaseUrl, '/attendance')
