@@ -121,6 +121,25 @@ async function loadController({ queryHandler = null } = {}) {
     assert.equal(Number(cascade.params.userId), 13)
   }
 
+  {
+    // 管理员重置密码后解除登录限流（2026-12-23 生产事故回归：c506a349 调用 clearLoginRateLimitForUser 但函数从未定义，
+    // PUT /users/:id 改密必抛 ReferenceError 500——且 500 在 UPDATE 提交之后，密码实际已改成功）
+    const { controller, calls } = await loadController()
+    const req = {
+      user: { id: 1, role: 'admin' },
+      params: { id: '19' },
+      body: { password: 'NewPass#2026x' },
+    }
+    const res = createResponse()
+    await controller.update(req, res)
+    assert.equal(res.statusCode, 204)
+    assert.ok(calls.some((call) => /password_hash/.test(call.sql)), '改密应更新 password_hash')
+    assert.ok(
+      calls.some((call) => /FROM audit_logs/.test(call.sql) && /login_failed/.test(call.sql)),
+      '改密后应回查近期失败登录来源 IP 解除限流',
+    )
+  }
+
   console.log('users-controller tests passed')
 })().catch((error) => {
   console.error(error)
