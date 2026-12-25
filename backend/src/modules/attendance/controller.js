@@ -2530,7 +2530,8 @@ function listScopeSql(scope, user, employee) {
       },
     }
   }
-  if (scope === 'all') return { sql: '1 = 1', params: {} }
+  // 查档（2026-12-25 佬裁决）：只看已提交（待审批及以后）；draft 草稿与 withdrawn 已撤回属申请人私域，旁观不可见
+  if (scope === 'all') return { sql: "r.status NOT IN ('draft', 'withdrawn')", params: {} }
   throw badRequest('查询范围不正确')
 }
 

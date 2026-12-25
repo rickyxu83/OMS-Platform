@@ -1765,6 +1765,22 @@ async function createLeave(bodyOverrides = {}, loadOptions = {}, userRole = 'eng
     assert.ok(!calls.some((call) => isRequestListQuery(call.sql)))
   }
 
+  // scope=all 查档（2026-12-25 佬裁决）：只看已提交（待审批及以后），他人 draft/withdrawn 不可见
+  {
+    const { controller, calls } = await loadController({
+      hasAnyPermission: async (_role, keys) => (Array.isArray(keys) ? keys : [keys]).includes('attendance.view'),
+      queryHandler: async (sql) => {
+        if (isRequestListQuery(sql)) return []
+        return undefined
+      },
+    })
+    const res = createResponse()
+    await controller.listRequests({ user: { id: 12, role: 'assistant_supervisor' }, query: { scope: 'all' } }, res)
+    const listQuery = calls.find((call) => isRequestListQuery(call.sql))
+    assert.ok(listQuery)
+    assert.match(listQuery.sql, /r\.status NOT IN \('draft', 'withdrawn'\)/)
+  }
+
   // 待审批数量：supervisor 待办 + 行政 pending_admin，按申请 ID 去重
   {
     const { controller } = await loadController({
