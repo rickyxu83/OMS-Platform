@@ -22,6 +22,10 @@ require.cache[dbPath] = {
   exports: {
     query: async (sql, params = {}) => {
       if (/CREATE TABLE IF NOT EXISTS attendance_email_notifications/.test(sql)) return []
+      if (/FROM users u/.test(sql) && /LOWER\(u\.username\) IN/.test(sql)) {
+        if (Number(params.excludeUserId) === 12) return []
+        return [{ id: 12, real_name: '赵妍婷', email: 'cindy.zhao@starkgrp.com' }]
+      }
       if (/INSERT IGNORE INTO attendance_email_notifications/.test(sql)) {
         if (eventKeys.has(params.eventKey)) return { affectedRows: 0 }
         eventKeys.add(params.eventKey)
@@ -191,6 +195,43 @@ const {
   assert.equal(exhausted.attempts, 5)
   const afterLimit = await processDueAttendanceEmailNotifications(10)
   assert.deepEqual(afterLimit, { processed: 0, sent: 0, skipped: 0, failed: 0 })
+
+  // 上线初期旁观通知（佬 2026-12-25 裁决：Cindy 旁观全员申请，提交即抄送邮件，不进审批链）
+  {
+    const { queueObserverNotification } = require('../src/services/attendance-notifications')
+    const overtimeRequest = {
+      id: 77,
+      request_type: 'overtime',
+      overtime_kind: 'work',
+      overtime_result: 'comp_time',
+      leave_type: null,
+      leave_type_label: '',
+      start_at: '2026-12-26 18:00:00',
+      end_at: '2026-12-26 20:00:00',
+      hours: 2,
+      working_days: null,
+      reason: '周末赶工',
+      submit_count: 0,
+      submitted_by: 4,
+      employee_name: '徐坚',
+    }
+    await queueObserverNotification(null, overtimeRequest)
+    const item = queue.find((entry) => entry.event_key === 'request:77:observer:c1')
+    assert.ok(item, '提交应产生旁观通知')
+    assert.equal(item.event_type, 'observer_info')
+    assert.deepEqual(JSON.parse(item.recipient_emails), ['cindy.zhao@starkgrp.com'])
+    const payload = JSON.parse(item.payload)
+    assert.equal(payload.requestTypeLabel, '加班')
+    assert.equal(payload.applicantName, '徐坚')
+    // 幂等：同轮次重复调用不产生第二条（event_key 唯一键）
+    await queueObserverNotification(null, overtimeRequest)
+    assert.equal(queue.filter((entry) => entry.event_key === 'request:77:observer:c1').length, 1)
+    // 申请人本人是旁观者时不重复抄送
+    await queueObserverNotification(null, { ...overtimeRequest, id: 78, submitted_by: 12 })
+    const selfItem = queue.find((entry) => entry.event_key === 'request:78:observer:c1')
+    assert.equal(selfItem.status, 'skipped')
+    assert.equal(selfItem.last_error, 'no_recipient_email')
+  }
 
   console.log('attendance notification tests passed')
 })().catch((error) => {

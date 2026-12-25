@@ -205,6 +205,48 @@ function loadControllerWithMocks({ queryHandler, executeHandler }) {
     assert.equal(tiers.floorHalfDay(3.5 * 0.6), 2)
     assert.equal(tiers.floorHalfDay(8.5 * 0.5), 4)
 
+    // 佬 2026-12-25 裁决：非台籍结转 = min(当年剩余, 当年额度×0.5)（以额度一半为封顶基准）
+    // 算例：当年 15 天额度、年终剩 7 天 → 7 ≤ 7.5 不再打折，全结 7 天（旧口径会错算成 3.5）
+    const capUnder = tiers.calculateVintageCarryover({
+      totalBalance: 7,
+      priorBalance: 0,
+      leaveUsedInYear: 8,
+      schemeCode: 'mainland',
+      entitledDays: 15,
+    })
+    assert.equal(capUnder.remainingDays, 7)
+    assert.equal(capUnder.resultDays, 7)
+
+    // 超过基准仍封顶：当年 15 天额度、剩 10 天 → 结 7.5
+    const capOver = tiers.calculateVintageCarryover({
+      totalBalance: 10,
+      priorBalance: 0,
+      leaveUsedInYear: 5,
+      schemeCode: 'mainland',
+      entitledDays: 15,
+    })
+    assert.equal(capOver.remainingDays, 10)
+    assert.equal(capOver.resultDays, 7.5)
+
+    // 台籍不动：给 entitledDays 也仍按旧口径 剩余×0.6
+    const twUntouched = tiers.calculateVintageCarryover({
+      totalBalance: 15,
+      priorBalance: 0,
+      schemeCode: 'taiwan_special',
+      entitledDays: 15,
+    })
+    assert.equal(twUntouched.remainingDays, 15)
+    assert.equal(twUntouched.resultDays, 9)
+
+    // entitledDays 缺失（兼容旧调用）回退旧口径 剩余×0.5
+    const legacy = tiers.calculateVintageCarryover({
+      totalBalance: 10,
+      priorBalance: 0,
+      leaveUsedInYear: 5,
+      schemeCode: 'mainland',
+    })
+    assert.equal(legacy.resultDays, 5)
+
     // 需求 4：清零模式直接归零
     const zeroed = tiers.calculateVintageCarryover({
       totalBalance: 12,

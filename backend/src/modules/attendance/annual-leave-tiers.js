@@ -202,7 +202,10 @@ function floorHalfDay(days) {
 // 特休年末结转计算（spec 023 需求 1 + 需求 4）：
 // 1. 无特休权益：跳过（mode='no_entitlement'）
 // 2. 结转方式为清零（mode='zero'）：整笔余额归零，不走 vintage + 折算率
-// 3. 正常模式（mode='normal'）：FIFO 先扣除上年及以前发放未用完的 vintage，剩余（当年部分）× 折算率向下取整 0.5 天
+// 3. 正常模式（mode='normal'）：FIFO 先扣除上年及以前发放未用完的 vintage，剩余（当年部分）参与结转
+//    结转口径（佬 2026-12-25 裁决）：非台籍 = min(当年剩余, 当年额度×0.5) 向下取整 0.5 天——
+//    以「当年额度的 0.5」为封顶基准（如当年 15 天 → 基准 7.5，年终剩 7 天不再打折全结 7 天）；
+//    台籍·特批维持旧口径不变：当年剩余 × 0.6 向下取整 0.5 天（entitledDays 缺失时各规则均回退旧口径）
 function calculateVintageCarryover({
   totalBalance = 0,
   priorBalance = 0,
@@ -213,6 +216,7 @@ function calculateVintageCarryover({
   carryoverMode = 'normal',
   entitled = true,
   settled = false,
+  entitledDays = null,
 } = {}) {
   const balanceDays = roundDays(Math.max(0, Number(totalBalance || 0)))
   const rate = carryoverRateOf(schemeCode)
@@ -245,7 +249,11 @@ function calculateVintageCarryover({
   const consumedInYear = roundDays(netLeaveUsed + Math.max(0, Number(otherDeductInYear || 0)))
   const priorExpiredDays = roundDays(Math.min(balanceDays, Math.max(0, prior - consumedInYear)))
   const remainingDays = roundDays(Math.max(0, balanceDays - priorExpiredDays))
-  const resultDays = floorHalfDay(remainingDays * rate)
+  const isTaiwanSpecial = schemeOf(schemeCode) === 'taiwan_special'
+  const hasEntitledBasis = entitledDays !== null && entitledDays !== undefined && Number.isFinite(Number(entitledDays))
+  const resultDays = (!isTaiwanSpecial && hasEntitledBasis)
+    ? floorHalfDay(Math.min(remainingDays, Number(entitledDays) * rate))
+    : floorHalfDay(remainingDays * rate)
   return {
     balanceDays,
     priorBalanceDays: prior,
@@ -413,6 +421,7 @@ async function decorateAnnualLeaveSuggestion(items, options = {}) {
         carryoverMode: carryoverModeAtYearEnd,
         entitled: entitledAtYearEnd,
         settled: Boolean(stats?.settled),
+        entitledDays: stats ? stats.grantInYear : null,
       })
     const nextYearUpgrade = item.attendanceEnabled === false
       ? null

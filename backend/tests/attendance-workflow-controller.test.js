@@ -389,7 +389,7 @@ async function createLeave(bodyOverrides = {}, loadOptions = {}, userRole = 'eng
     assert.equal(stepInserts[0].params.status, 'pending')
     assert.equal(stepInserts[1].params.status, 'waiting')
     const notificationInserts = executeCalls.filter((call) => /INSERT IGNORE INTO attendance_email_notifications/.test(call.sql))
-    assert.equal(notificationInserts.length, 2)
+    assert.equal(notificationInserts.length, 3)
     assert.deepEqual(JSON.parse(notificationInserts[0].params.recipientEmails), [
       'supervisor-a@example.test',
       'supervisor-b@example.test',
@@ -397,6 +397,8 @@ async function createLeave(bodyOverrides = {}, loadOptions = {}, userRole = 'eng
     assert.equal(notificationInserts[0].params.eventType, 'approval_pending')
     assert.deepEqual(JSON.parse(notificationInserts[1].params.recipientEmails), ['delegate@example.test'])
     assert.equal(notificationInserts[1].params.eventType, 'delegate_info')
+    // 上线初期旁观通知（佬 2026-12-25 裁决）：提交即抄送 Cindy，全类型第三封（此 mock 下收件人解析为空 → skipped）
+    assert.equal(notificationInserts[2].params.eventType, 'observer_info')
   }
 
   {

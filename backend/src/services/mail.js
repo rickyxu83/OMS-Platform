@@ -1093,6 +1093,7 @@ async function sendAttendanceNotificationMail(payload = {}, recipients = []) {
     reminder: `催办提醒：${payload.applicantName || '-'} 的${payload.requestTypeLabel || '申请'}待您审批`,
     comp_expiry_reminder: `调休即将清零提醒：${payload.remainingHours || 0} 小时 · ${payload.expiresAt || '-'} 清零`,
     annual_carryover_reminder: `特休年末折算提醒：当前余额 ${payload.balanceDays || 0} 天`,
+    observer_info: `假勤申请旁观通知：${payload.applicantName || '-'} / ${payload.requestTypeLabel || '申请'}`,
   }
   const headingByType = {
     approval_pending: '请假待审批',
@@ -1104,6 +1105,7 @@ async function sendAttendanceNotificationMail(payload = {}, recipients = []) {
     reminder: '审批催办提醒',
     comp_expiry_reminder: '调休即将清零提醒',
     annual_carryover_reminder: '特休年末折算提醒',
+    observer_info: '假勤申请旁观通知',
   }
   const subject = subjectByType[eventType] || `请假通知：${payload.applicantName || '-'}`
   const heading = headingByType[eventType] || '请假通知'
@@ -1126,6 +1128,19 @@ async function sendAttendanceNotificationMail(payload = {}, recipients = []) {
     rows.push(['已等待', `${payload.waitingHours || 0} 小时`])
     rows.push(['提醒方式', payload.reminderKind === 'auto' ? '系统自动（环节停留超 24 小时）' : '申请人手动催办'])
     if (payload.reason) rows.push(['申请原因', payload.reason])
+  }
+  // 旁观通知（2026-12-25 佬裁决：上线初期 Cindy 旁观全员申请）：行项目自建，覆盖请假/调休/加班全类型
+  if (eventType === 'observer_info') {
+    rows.length = 0
+    rows.push(['申请人', payload.applicantName || '-'])
+    rows.push(['申请类型', payload.requestTypeLabel || '请假'])
+    if (payload.leaveType) rows.push(['假别', attendanceLeaveTypeLabel(payload.leaveType)])
+    if (payload.overtimeKindLabel) rows.push(['加班类型', payload.overtimeKindLabel])
+    if (payload.overtimeResultLabel) rows.push(['处理方式', payload.overtimeResultLabel])
+    rows.push(['时间范围', attendanceDateRange(payload)])
+    rows.push(['时长', `${payload.hours || 0} 小时`])
+    if (payload.reason) rows.push(['申请原因', payload.reason])
+    rows.push(['说明', '此为上线初期旁观抄送，无需审批操作'])
   }
   if (eventType === 'rejected') {
     rows.push(['驳回人', payload.rejectedByName || '-'])
