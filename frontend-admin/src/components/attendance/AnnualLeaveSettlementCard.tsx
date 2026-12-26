@@ -32,6 +32,8 @@ interface SettlementCarryoverItem {
   priorExpiredDays: number;
   remainingDays: number;
   rate: number;
+  entitledDays?: number | null;
+  carryoverCapDays?: number | null;
   resultDays: number;
   mode: "normal" | "zero" | "no_entitlement";
   settled: boolean;
@@ -205,7 +207,7 @@ export function AnnualLeaveSettlementCard({ refreshKey }: { refreshKey: number }
                           ? [{ label: "往年作废", value: `-${days(item.priorExpiredDays)} 天` }]
                           : []),
                         ...(item.mode === "normal"
-                          ? [{ label: "当年待折算", value: `${days(item.remainingDays)} 天 × ${item.rate}` }]
+                          ? [{ label: "当年待折算", value: item.carryoverCapDays !== null && item.carryoverCapDays !== undefined ? `${days(item.remainingDays)} 天（封顶 ${days(item.carryoverCapDays)} 天）` : `${days(item.remainingDays)} 天 × ${item.rate}` }]
                           : []),
                       ]}
                     />
@@ -239,6 +241,8 @@ export function AnnualLeaveSettlementCard({ refreshKey }: { refreshKey: number }
                                   <Badge variant="outline" title={item.annualLeaveEntitledNote || undefined}>无特休权益</Badge>
                                 ) : item.mode === "zero" ? (
                                   <Badge variant="warning" title={item.annualLeaveCarryoverNote || undefined}>特殊规则·清零</Badge>
+                                ) : item.carryoverCapDays !== null && item.carryoverCapDays !== undefined ? (
+                                  <span className="text-xs text-muted-foreground">上限 {days(item.carryoverCapDays)} 天</span>
                                 ) : (
                                   <span className="text-xs text-muted-foreground">× {item.rate}</span>
                                 )}

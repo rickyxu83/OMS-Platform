@@ -124,6 +124,9 @@ export interface AnnualLeaveCarryoverPreview {
   priorExpiredDays?: number;
   remainingDays?: number;
   rate: number;
+  /** 陆籍正常结转的年额与年额一半封顶值（台籍/特殊清零为 null） */
+  entitledDays?: number | null;
+  carryoverCapDays?: number | null;
   resultDays: number;
   mode?: "normal" | "zero" | "no_entitlement";
   settled?: boolean;
@@ -139,10 +142,13 @@ export function formatCarryoverSummary(preview?: AnnualLeaveCarryoverPreview | n
   if (!(preview.balanceDays > 0)) return "";
   const expired = Number(preview.priorExpiredDays || 0);
   const remaining = preview.remainingDays !== undefined ? preview.remainingDays : preview.balanceDays;
+  const basis = preview.carryoverCapDays !== null && preview.carryoverCapDays !== undefined
+    ? `当年 ${days(remaining)} 天，结转上限 ${days(preview.carryoverCapDays)} 天`
+    : `${days(remaining)} × ${preview.rate}`;
   if (expired > 0) {
-    return `年末结转 ≈ ${days(preview.resultDays)} 天（往年作废 ${days(expired)} 天，当年 ${days(remaining)} × ${preview.rate}）`;
+    return `年末结转 ≈ ${days(preview.resultDays)} 天（往年作废 ${days(expired)} 天，${basis}）`;
   }
-  return `年末结转 ≈ ${days(preview.resultDays)} 天（${days(remaining)} × ${preview.rate}）`;
+  return `年末结转 ≈ ${days(preview.resultDays)} 天（${basis}）`;
 }
 
 export interface LegalHolidayItem {

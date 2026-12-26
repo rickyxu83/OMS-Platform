@@ -49,6 +49,7 @@ const {
   tierPayload,
   tierYearsOf,
   suggestedDaysOf,
+  annualEntitledDaysOf,
   replaceTiers,
   decorateAnnualLeaveSuggestion,
   calculateVintageCarryover,
@@ -4110,10 +4111,11 @@ async function recentAnnualLeaveLogMap(employeeIds, connection = null) {
 // - attendance_enabled = 0 或特休权益为无（已生效）的员工跳过
 // - 结转方式为「清零」（已生效）：整笔余额归零（action='year_end_carryover'）
 // - 正常模式：先将上年及以前发放未用完部分整笔作废（action='vintage_expire'），
-//   剩余余额（当年部分）× 折算率（0.5/0.6）向下取整 0.5 天结转次年（action='year_end_carryover'）
+//   陆籍 min(当年剩余, 年额一半)、台籍 当年剩余×0.6，向下取整 0.5 天结转次年（action='year_end_carryover'）
 async function runAnnualLeaveCarryover(year, operatorUserId = null, options = {}) {
   await ensureSchema()
   const targetYear = Number(year)
+  const tiers = await listTierRows()
   const yearEndKey = `${targetYear}-12-31`
   const filterIds = Array.isArray(options?.employeeIds) && options.employeeIds.length
     ? options.employeeIds.map((id) => Number(id)).filter((id) => id > 0)
@@ -4143,7 +4145,7 @@ async function runAnnualLeaveCarryover(year, operatorUserId = null, options = {}
       empWhere += ` AND p.id IN (${placeholders.join(', ')})`
     }
     const [employees] = await connection.execute(
-      `SELECT p.id AS employee_id, p.employee_name, p.annual_leave_rule,
+      `SELECT p.id AS employee_id, p.employee_name, p.hire_date, p.annual_leave_rule,
               p.annual_leave_entitled, p.annual_leave_entitled_effective_date, p.annual_leave_entitled_note,
               p.annual_leave_carryover_mode, p.annual_leave_carryover_effective_date, p.annual_leave_carryover_note
        FROM attendance_employee_profiles p
@@ -4181,7 +4183,7 @@ async function runAnnualLeaveCarryover(year, operatorUserId = null, options = {}
         carryoverMode,
         entitled: true,
         settled: false,
-        entitledDays: stats.grantInYear,
+        entitledDays: annualEntitledDaysOf(row.hire_date, targetYear, tiers, row.annual_leave_rule),
       })
 
       let wrote = false
@@ -4231,7 +4233,9 @@ async function runAnnualLeaveCarryover(year, operatorUserId = null, options = {}
               employeeId: empId,
               delta: carryoverDelta,
               settlementYear: targetYear,
-              note: `${targetYear} 年末折算：当年剩余 ${preview.remainingDays} 天 × ${preview.rate} → ${preview.resultDays} 天（结转次年）`,
+              note: preview.carryoverCapDays !== null
+                ? `${targetYear} 年末折算：年额一半上限 ${preview.carryoverCapDays} 天，当年剩余 ${preview.remainingDays} 天结转 ${preview.resultDays} 天（结转次年）`
+                : `${targetYear} 年末折算：当年剩余 ${preview.remainingDays} 天 × ${preview.rate} → ${preview.resultDays} 天（结转次年）`,
               createdBy: operatorUserId,
             },
           )
@@ -4516,7 +4520,7 @@ async function attendanceExpiryReminderTick(now = new Date()) {
   const today = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
   const yearEndKey = `${year}-12-31`
   const employees = await query(
-    `SELECT p.id, p.employee_name, p.annual_leave_rule,
+    `SELECT p.id, p.employee_name, p.hire_date, p.annual_leave_rule,
             p.annual_leave_entitled, p.annual_leave_entitled_effective_date,
             p.annual_leave_carryover_mode, p.annual_leave_carryover_effective_date, p.annual_leave_carryover_note,
             u.role, u.email
@@ -4564,6 +4568,7 @@ async function attendanceExpiryReminderTick(now = new Date()) {
     const stage = day === 1 ? 'dec1' : 'dec25'
     const eligible = withEmail.filter((row) => isAnnualLeaveEntitledOn(row, yearEndKey))
     const vintageMap = await annualLeaveVintageStatsMap(eligible.map((row) => Number(row.id)), year)
+    const annualTiers = await listTierRows()
     for (const row of eligible) {
       const stats = vintageMap.get(Number(row.id))
       if (!stats || stats.settled) continue
@@ -4580,7 +4585,7 @@ async function attendanceExpiryReminderTick(now = new Date()) {
         carryoverMode,
         entitled: true,
         settled: false,
-        entitledDays: stats.grantInYear,
+        entitledDays: annualEntitledDaysOf(row.hire_date, year, annualTiers, row.annual_leave_rule),
       })
       await enqueueAttendanceEmailNotification(null, {
         requestId: 0,
@@ -4589,10 +4594,14 @@ async function attendanceExpiryReminderTick(now = new Date()) {
         recipients: [{ email: row.email }],
         payload: {
           employeeName: row.employee_name,
+          schemeCode: schemeOf(row.annual_leave_rule),
+          schemeLabel: schemeLabelOf(row.annual_leave_rule),
           balanceDays: preview.balanceDays,
           priorExpiredDays: preview.priorExpiredDays,
           remainingDays: preview.remainingDays,
           carryoverRate: preview.rate,
+          entitledDays: preview.entitledDays,
+          carryoverCapDays: preview.carryoverCapDays,
           carryoverMode: preview.mode,
           carryoverNote: row.annual_leave_carryover_note || '',
           resultDays: preview.resultDays,
@@ -4656,7 +4665,7 @@ async function annualLeaveSettlementPreview(req, res) {
       carryoverMode,
       entitled: entitledAtYearEnd,
       settled: Boolean(stats?.settled),
-      entitledDays: stats ? stats.grantInYear : null,
+      entitledDays: annualEntitledDaysOf(row.hire_date, year, tiers, schemeCode),
     })
 
     if (!entitledAtYearEnd) {

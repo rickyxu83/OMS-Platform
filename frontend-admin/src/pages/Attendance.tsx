@@ -50,7 +50,7 @@ import { AnnualLeaveSettlementCard } from "@/components/attendance/AnnualLeaveSe
 // 法定节假日说明文案已迁 SettingsHolidays；审批链规则说明保留在本页（设置-审批流程视图使用）
 const APPROVAL_RULE_HELP = "审批链按固定模型自动推导，无需逐级配置：普通员工 = 直属主管 → 行政主管；工程/销售主管 = 行政主管 → 运营负责人；行政主管本人 = 运营负责人；请假满 3 天自动追加运营负责人终审。直属主管映射为「行政主管」时等同无直属主管步骤（自动去重）。管理员与行政主管拥有全部假勤权限，可审批任意环节。";
 
-const ANNUAL_LEAVE_HELP = "特休（特别休假，即年假）按天计，1 天＝8 小时；年初按档位表自动发放、跨档自动补差；年末先作废往年未用完余额，当年剩余按折算率（陆籍/台籍·常规 50%，台籍·特批 60%）向下取整 0.5 天结转次年（特殊规则员工以档案配置为准）。";
+const ANNUAL_LEAVE_HELP = "特休（特别休假，即年假）按天计，1 天＝8 小时；年初按档位表自动发放、跨档自动补差；年末先作废往年未用完余额，陆籍最多结转当年额度的一半（剩余未超一半的全额结转），台籍按当年剩余六成折算，结果向下取整 0.5 天结转次年（特殊规则员工以档案配置为准）。";
 import {
   LEAVE_TYPE_LABELS,
   OVERTIME_DAY_TYPE_LABELS,
@@ -118,9 +118,13 @@ function EmployeeCarryoverBlock({ employee }: { employee: EmployeeProfile }) {
   const badge = carryoverModeBadge(preview);
   const nextYear = new Date().getFullYear() + 1;
   const expired = Number(preview.priorExpiredDays || 0);
+  const remaining = preview.remainingDays !== undefined ? preview.remainingDays : preview.balanceDays;
+  const carryoverBasis = preview.carryoverCapDays !== null && preview.carryoverCapDays !== undefined
+    ? `当年 ${days(remaining)} 天，上限 ${days(preview.carryoverCapDays)} 天`
+    : `${days(remaining)} × ${preview.rate}`;
   const carryoverLine = preview.mode === "zero"
     ? "结转 0 天（特殊规则 · 年末清零 → 0 天）"
-    : `结转 ${days(preview.resultDays)} 天（余额 ${days(preview.balanceDays)} 天 × ${preview.rate}，前年作废 ${days(expired)} 天）`;
+    : `结转 ${days(preview.resultDays)} 天（${carryoverBasis}，前年作废 ${days(expired)} 天）`;
   const grantTierNote = total.nextTierYears === null || total.nextTierYears === undefined
     ? "未录入入职日期"
     : total.upgraded
