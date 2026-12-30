@@ -89,7 +89,7 @@ async function loadWebauthn({
   process.env.WEBAUTHN_ORIGINS = origins
   clearBackendModuleCache()
 
-  const calls = { query: [], execute: [], audit: [] }
+  const calls = { query: [], execute: [], audit: [], registerOptionsArgs: [] }
 
   async function query(sql, params = {}) {
     calls.query.push({ sql, params })
@@ -131,14 +131,18 @@ async function loadWebauthn({
     writeAuthAudit: async (req, entry) => { calls.audit.push(entry) },
   })
   installMock(require.resolve('@simplewebauthn/server'), {
-    generateRegistrationOptions: async () => ({
-      challenge: 'reg-challenge-1',
-      rp: { name: 'OMS', id: 'example.test' },
-      user: { id: '42', name: 'user@example.test', displayName: '测试用户' },
-      pubKeyCredParams: [],
-      excludeCredentials: passkeys.map((row) => ({ id: row.credential_id })),
-      authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
-    }),
+    generateRegistrationOptions: async (args) => {
+      calls.registerOptionsArgs.push(args)
+      return {
+        challenge: 'reg-challenge-1',
+        rp: { name: 'OMS', id: 'example.test' },
+        user: { id: '42', name: 'user@example.test', displayName: '测试用户' },
+        pubKeyCredParams: [],
+        // 与 SimpleWebAuthn server 一致透传 controller 传入的 excludeCredentials，不吞 transports 问题
+        excludeCredentials: (args.excludeCredentials || []).map((c) => ({ ...c, type: 'public-key' })),
+        authenticatorSelection: args.authenticatorSelection,
+      }
+    },
     verifyRegistrationResponse: async () => (
       verifyRegistrationResult || {
         verified: true,
@@ -197,11 +201,32 @@ const authedReq = (overrides = {}) => ({
     const res = createResponse()
     await webauthn.registerOptions(authedReq(), res)
     assert.equal(res.body.challengeToken, 'reg-challenge-1')
-    assert.deepEqual(res.body.publicKey.excludeCredentials, [{ id: 'cred-1' }])
+    assert.deepEqual(calls.registerOptionsArgs[0].excludeCredentials, [{ id: 'cred-1' }])
+    assert.deepEqual(res.body.publicKey.excludeCredentials, [{ id: 'cred-1', type: 'public-key' }])
     const insert = calls.query.find((call) => /^INSERT INTO auth_challenges/.test(call.sql))
     assert.equal(insert.params.purpose, 'webauthn_register')
     assert.equal(insert.params.userId, 42)
     assert.match(insert.sql, /INTERVAL 5 MINUTE/)
+  }
+
+  // 登记 options：已有凭据 transports 含 hybrid（hybrid 排前）也不下发 transports，防 Android Chrome 走跨设备查重立即取消
+  {
+    const { webauthn, calls } = await loadWebauthn({
+      passkeys: [
+        makePasskeyRow({ credential_id: 'cred-mac', transports: 'hybrid,internal' }),
+        makePasskeyRow({ credential_id: 'cred-ios', transports: 'internal,hybrid' }),
+      ],
+    })
+    const res = createResponse()
+    await webauthn.registerOptions(authedReq(), res)
+    assert.deepEqual(calls.registerOptionsArgs[0].excludeCredentials, [{ id: 'cred-mac' }, { id: 'cred-ios' }])
+    assert.deepEqual(res.body.publicKey.excludeCredentials, [
+      { id: 'cred-mac', type: 'public-key' },
+      { id: 'cred-ios', type: 'public-key' },
+    ])
+    assert.equal('transports' in res.body.publicKey.excludeCredentials[0], false)
+    assert.equal(res.body.publicKey.authenticatorSelection.userVerification, 'required')
+    assert.equal(res.body.publicKey.authenticatorSelection.residentKey, 'preferred')
   }
 
   // 登记 options：数量上限

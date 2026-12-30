@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
-    "test": "node --test --experimental-strip-types tests/service-order-detail.test.ts",
+    "test": "node --test --experimental-strip-types tests/service-order-detail.test.ts tests/passkey-ceremony.test.ts tests/passkey-registration.test.ts",
     "test:mr": "node --experimental-strip-types src/packages/mr/lib/form-logic.check.ts",
     "check:theme": "node ../scripts/check-theme-hardcode.mjs",
     "preview": "vite preview --host 0.0.0.0"

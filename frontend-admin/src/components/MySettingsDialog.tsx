@@ -25,14 +25,10 @@ import {
 import QRCode from "qrcode";
 import { startRegistration, WebAuthnAbortService } from "@simplewebauthn/browser";
 import {
-  OPTIONS_REQUEST_TIMEOUT_MS,
   PasskeyTimeoutError,
-  REGISTRATION_TIMEOUT_MS,
-  VERIFY_REQUEST_TIMEOUT_MS,
   isSilentPasskeyFallbackError,
-  runWithAbortTimeout,
-  runWithCeremonyTimeout,
 } from "@/lib/passkey-ceremony";
+import { createPasskeyRegistrationHelper } from "@/lib/passkey-registration";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -127,6 +123,19 @@ export function MySettingsDialog({
   const [passkeyRenameValue, setPasskeyRenameValue] = useState("");
   const [confirmDeletePasskeyId, setConfirmDeletePasskeyId] = useState<number | null>(null);
   const [showPasskeyGuide, setShowPasskeyGuide] = useState(false);
+  const passkeyRegistrationRef = useRef<ReturnType<typeof createPasskeyRegistrationHelper> | null>(null);
+  if (!passkeyRegistrationRef.current) {
+    passkeyRegistrationRef.current = createPasskeyRegistrationHelper({
+      fetchOptions: (signal) => api.post("/auth/webauthn/register/options", {}, { signal }),
+      startRegistration: (optionsJSON) => startRegistration({ optionsJSON }),
+      verifyRegistration: (challengeToken, response, signal) => api.post(
+        "/auth/webauthn/register/verify",
+        { challengeToken, response },
+        { signal },
+      ),
+      cancelCeremony: () => WebAuthnAbortService.cancelCeremony(),
+    });
+  }
   // API 令牌（022-api-token-self-service）：自助生成/吊销给 AI 用的令牌
   type ApiTokenItem = {
     id: number;
@@ -340,7 +349,11 @@ export function MySettingsDialog({
         if (!active || !methods?.passkey) return;
         setPasskeySupported(true);
         const data = await api.get("/auth/webauthn/credentials");
-        if (active) setPasskeys(Array.isArray(data?.items) ? data.items : []);
+        if (active) {
+          setPasskeys(Array.isArray(data?.items) ? data.items : []);
+          // 预取登记 options：后台只发 HTTP 不唤起弹窗，用户点击时可同步手势内直接 startRegistration
+          passkeyRegistrationRef.current?.prefetch();
+        }
       } catch { /* 探测或加载失败：入口隐藏 */ }
     })();
     return () => { active = false; };
@@ -353,37 +366,34 @@ export function MySettingsDialog({
     } catch { /* 静默 */ }
   }
 
-  // 设置弹窗关闭或组件卸载时中止挂起的通行密钥登记仪式，避免 Safari 残留挂起状态
+  // 设置弹窗关闭或组件卸载时中止挂起的通行密钥登记仪式与 HTTP 预取，避免 Safari 残留挂起状态
   useEffect(() => {
     if (!open) {
+      passkeyRegistrationRef.current?.dispose();
       WebAuthnAbortService.cancelCeremony();
     }
     return () => {
+      passkeyRegistrationRef.current?.dispose();
       WebAuthnAbortService.cancelCeremony();
     };
   }, [open]);
 
   async function registerThisDevice() {
     setPasskeyBusy(true);
-    // 先清理可能残留的旧仪式，避免 Safari 并发冲突
-    WebAuthnAbortService.cancelCeremony();
     try {
-      const options = await runWithAbortTimeout(
-        (signal) => api.post("/auth/webauthn/register/options", {}, { signal }),
-        OPTIONS_REQUEST_TIMEOUT_MS,
-      );
-      const response = await runWithCeremonyTimeout(
-        startRegistration({ optionsJSON: options.publicKey }),
-        REGISTRATION_TIMEOUT_MS,
-        () => WebAuthnAbortService.cancelCeremony(),
-      );
-      await runWithAbortTimeout(
-        (signal) => api.post("/auth/webauthn/register/verify", { challengeToken: options.challengeToken, response }, { signal }),
-        VERIFY_REQUEST_TIMEOUT_MS,
-      );
+      // 助手内部在预取已就绪时同步调用 startRegistration（不跨网络 await），保住 Android 点击手势激活
+      await passkeyRegistrationRef.current!.runRegistration();
       toast.success("通行密钥已登记，下次登录可直接刷脸/按指纹");
       await reloadPasskeys();
+      passkeyRegistrationRef.current?.prefetch();
     } catch (error: any) {
+      // 打印底层异常名/码便于真机定位（不含凭据内容）；原 toast 文案保持不变避免惊吓用户
+      console.warn("[passkey-register] 登记失败详情", {
+        name: error?.name,
+        code: error?.code,
+        message: error?.message,
+        causeName: error?.cause?.name,
+      });
       if (error instanceof PasskeyTimeoutError) {
         toast.error("通行密钥验证超时，请重试");
       } else if (isSilentPasskeyFallbackError(error)) {
@@ -391,6 +401,7 @@ export function MySettingsDialog({
       } else {
         toast.error(error instanceof Error ? error.message : "登记失败");
       }
+      passkeyRegistrationRef.current?.prefetch();
     } finally {
       setPasskeyBusy(false);
     }
@@ -418,6 +429,8 @@ export function MySettingsDialog({
       setConfirmDeletePasskeyId(null);
       toast.success("已删除，该设备的通行密钥即刻失效");
       await reloadPasskeys();
+      passkeyRegistrationRef.current?.invalidate();
+      passkeyRegistrationRef.current?.prefetch();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "删除失败");
     } finally {

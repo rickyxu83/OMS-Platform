@@ -146,10 +146,10 @@ async function registerOptions(req, res) {
     userName: req.user.email || req.user.username || `user-${req.user.id}`,
     userDisplayName: req.user.real_name || req.user.username || '',
     attestationType: 'none',
-    excludeCredentials: existing.map((row) => ({
-      id: row.credential_id,
-      transports: String(row.transports || '').split(',').filter(Boolean),
-    })),
+    // 不声明 transports（与下方 loginOptions 的 allowCredentials 口径一致）：
+    // 实测正式服老设备存的是 'hybrid,internal'（hybrid 在前）。excludeCredentials 带 hybrid 提示会让
+    // Android Chrome/Credential Manager 走跨设备查重路由，本机无跨设备连接时立即抛 NotAllowedError 取消且不弹窗。
+    excludeCredentials: existing.map((row) => ({ id: row.credential_id })),
     authenticatorSelection: {
       residentKey: 'preferred',
       userVerification: 'required',
