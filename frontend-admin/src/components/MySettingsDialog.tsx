@@ -31,6 +31,7 @@ import {
 import {
   createPasskeyRegistrationHelper,
   getPasskeyRegistrationErrorInfo,
+  isPasskeyAlreadyRegisteredError,
   serializePasskeyErrorChain,
 } from "@/lib/passkey-registration";
 import { Button } from "@/components/ui/button";
@@ -430,7 +431,11 @@ export function MySettingsDialog({
 
       const isTestEnv = String(import.meta.env.VITE_APP_ENVIRONMENT || "").toLowerCase() === "test"
         || (typeof window !== "undefined" && window.location.hostname === "oms.tinypanel.de");
-      if (isTestEnv) {
+      if (isPasskeyAlreadyRegisteredError(error)) {
+        // 实测根因：认证器/密码管理器（如 Google 密码管理器跨设备同步）已有同凭据，excludeCredentials 查重命中
+        // 底层抛 InvalidStateError，不能再误报为「已取消登记」
+        toast.error("本机或 Google 账号已存在同步的通行密钥（可能已从其他设备同步），可直接用它登录，无需重复登记", { duration: 10000 });
+      } else if (isTestEnv) {
         // 测试服直接展示底层错误码与 cause 链，方便徐截图或口述
         const causeText = chain.slice(1).map((c) => `${c.name}${c.code ? `/${c.code}` : ""}`).join(" <- ");
         toast.error(

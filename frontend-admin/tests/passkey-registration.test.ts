@@ -4,6 +4,7 @@ import { PasskeyTimeoutError } from "../src/lib/passkey-ceremony.ts";
 import {
   createPasskeyRegistrationHelper,
   getPasskeyRegistrationErrorInfo,
+  isPasskeyAlreadyRegisteredError,
   serializePasskeyErrorChain,
 } from "../src/lib/passkey-registration.ts";
 
@@ -173,6 +174,15 @@ test("仪式超时触发 cancelCeremony 并抛 PasskeyTimeoutError（沿用超�
 
   await assert.rejects(helper.runRegistration(), (err: any) => err instanceof PasskeyTimeoutError);
   assert.ok(cancelled >= 2); // 首次清理 1 次 + 超时 onTimeout 1 次
+});
+
+test("isPasskeyAlreadyRegisteredError：准确识别查重命中，不混淆用户取消或超时", () => {
+  assert.equal(isPasskeyAlreadyRegisteredError({ name: "InvalidStateError", code: "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED", cause: { name: "InvalidStateError", code: "11" } }), true);
+  assert.equal(isPasskeyAlreadyRegisteredError({ name: "WebAuthnError", cause: { name: "InvalidStateError" } }), true);
+  assert.equal(isPasskeyAlreadyRegisteredError({ name: "NotAllowedError", code: "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY", cause: { name: "NotAllowedError" } }), false);
+  assert.equal(isPasskeyAlreadyRegisteredError(new PasskeyTimeoutError()), false);
+  assert.equal(isPasskeyAlreadyRegisteredError(null), false);
+  assert.equal(isPasskeyAlreadyRegisteredError(undefined), false);
 });
 
 test("错误诊断采集：准确标记 phase、耗时、非敏感元数据与 cause 链（不改动原 error）", async () => {

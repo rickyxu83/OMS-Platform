@@ -54,6 +54,26 @@ export function getPasskeyRegistrationErrorInfo(error: unknown): PasskeyRegistra
   return errorDebugMap.get(error as object) || null;
 }
 
+/**
+ * 判断是否「认证器已存在同名站点凭据（excludeCredentials 查重命中 / CTAP2 credentialExcluded）」：
+ * SimpleWebAuthn 对应 code = ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED 或原生 InvalidStateError。
+ * 与「用户主动取消（NotAllowedError / AbortError）」严格区分，仅用于登记场景，不影响登录页判断。
+ */
+export function isPasskeyAlreadyRegisteredError(error: any): boolean {
+  const seen = new Set<any>();
+  let current = error;
+  let depth = 0;
+  while (current && typeof current === "object" && !seen.has(current) && depth < 5) {
+    seen.add(current);
+    depth += 1;
+    if (current.code === "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED" || current.name === "InvalidStateError") {
+      return true;
+    }
+    current = current.cause;
+  }
+  return false;
+}
+
 /** 把顶层 error 与 cause 链序列化为纯文本字段（仅 name/code/message/constructorName，绝不带凭据参数） */
 export function serializePasskeyErrorChain(error: any, maxDepth = 4): Array<{
   name: string;
