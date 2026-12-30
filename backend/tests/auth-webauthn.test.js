@@ -261,6 +261,59 @@ const authedReq = (overrides = {}) => ({
     assert.ok(calls.audit.some((entry) => entry.action === 'passkey_register'))
   }
 
+  // 登记 verify：默认名按同步属性区分（已同步不写设备专属名；本机带「（本机）」）并保存 device_type/backed_up
+  {
+    const synced = await loadWebauthn({
+      challengeRow: { id: 1, challenge: 'reg-challenge-1', purpose: 'webauthn_register', user_id: 42 },
+      verifyRegistrationResult: {
+        verified: true,
+        registrationInfo: {
+          credential: { id: 'cred-sync', publicKey: new TextEncoder().encode('pk'), counter: 0, transports: ['internal'] },
+          credentialDeviceType: 'multiDevice',
+          credentialBackedUp: true,
+        },
+      },
+    })
+    const sRes = createResponse()
+    await synced.webauthn.registerVerify(authedReq({ body: { challengeToken: 'reg-challenge-1', response: { id: 'cred-sync' } } }), sRes)
+    assert.equal(sRes.body.credential.deviceName, '已同步通行密钥')
+    const sIns = synced.calls.execute.find((c) => /INSERT INTO user_passkeys/.test(c.sql))
+    assert.match(sIns.sql, /device_type, backed_up/)
+    assert.equal(sIns.params.deviceType, 'multiDevice')
+    assert.equal(sIns.params.backedUp, 1)
+
+    const local = await loadWebauthn({
+      challengeRow: { id: 1, challenge: 'reg-challenge-1', purpose: 'webauthn_register', user_id: 42 },
+      verifyRegistrationResult: {
+        verified: true,
+        registrationInfo: {
+          credential: { id: 'cred-local', publicKey: new TextEncoder().encode('pk'), counter: 0, transports: ['internal'] },
+          credentialDeviceType: 'singleDevice',
+          credentialBackedUp: false,
+        },
+      },
+    })
+    const lRes = createResponse()
+    await local.webauthn.registerVerify(authedReq({ body: { challengeToken: 'reg-challenge-1', response: { id: 'cred-local' } } }), lRes)
+    assert.match(lRes.body.credential.deviceName, /（本机）$/)
+    const lIns = local.calls.execute.find((c) => /INSERT INTO user_passkeys/.test(c.sql))
+    assert.equal(lIns.params.deviceType, 'singleDevice')
+    assert.equal(lIns.params.backedUp, 0)
+  }
+
+  // 列表下发 credentialDeviceType / credentialBackedUp
+  {
+    const { webauthn } = await loadWebauthn({
+      passkeys: [makePasskeyRow({ device_type: 'multiDevice', backed_up: 1 }), makePasskeyRow({ id: 8, credential_id: 'cred-2', device_type: 'singleDevice', backed_up: 0 })],
+    })
+    const res = createResponse()
+    await webauthn.listCredentials(authedReq(), res)
+    assert.equal(res.body.items[0].credentialDeviceType, 'multiDevice')
+    assert.equal(res.body.items[0].credentialBackedUp, true)
+    assert.equal(res.body.items[1].credentialDeviceType, 'singleDevice')
+    assert.equal(res.body.items[1].credentialBackedUp, false)
+  }
+
   // 登记 verify：challenge 重放（消费不到）→ 400
   {
     const { webauthn } = await loadWebauthn({ consumeAffectedRows: 0 })
@@ -310,6 +363,29 @@ const authedReq = (overrides = {}) => ({
     const res = createResponse()
     await webauthn.loginOptions({ body: { identifier: 'USER@example.test' } }, res)
     assert.deepEqual(res.body.publicKey.allowCredentials, [{ id: 'cred-1' }])
+  }
+
+  // 登录 verify：同步刷新 credentialDeviceType / credentialBackedUp（存量凭据下次登录自动补齐）
+  {
+    const { webauthn, calls } = await loadWebauthn({
+      challengeRow: { id: 2, challenge: 'login-challenge-1', purpose: 'webauthn_login', user_id: null },
+      verifyAuthenticationResult: {
+        verified: true,
+        authenticationInfo: { newCounter: 6, credentialDeviceType: 'multiDevice', credentialBackedUp: true },
+      },
+    })
+    const res = createResponse()
+    await webauthn.loginVerify(
+      { body: { challengeToken: 'login-challenge-1', response: { id: 'cred-1' } }, ip: '127.0.0.1', get: () => '' },
+      res,
+      { issueSession: async (req, resInner) => { resInner.json({ ok: true }) } },
+    )
+    const updatePk = calls.execute.find((c) => /UPDATE user_passkeys/.test(c.sql))
+    assert.match(updatePk.sql, /device_type = COALESCE\(:deviceType, device_type\)/)
+    assert.match(updatePk.sql, /backed_up = COALESCE\(:backedUp, backed_up\)/)
+    assert.equal(updatePk.params.deviceType, 'multiDevice')
+    assert.equal(updatePk.params.backedUp, 1)
+    assert.equal(updatePk.params.counter, 6)
   }
 
   // 登录 verify：成功 → 计数器更新 + 会话签发 + 审计
@@ -440,6 +516,25 @@ const authedReq = (overrides = {}) => ({
     assert.equal(audit.detail.context.transportsArrayCount, 0)
     assert.ok(!String(audit.detail.error.message).includes('AAAAAAAAAAAAAAAAAAAAAAAAAAAA'))
     assert.ok(audit.detail.error.message.includes('[redacted-long-token]'))
+  }
+
+  // 惰性迁移：user_passkeys 缺 device_type / backed_up 时自动 ALTER 补齐，且进程内只执行一次
+  {
+    clearBackendModuleCache()
+    const ddl = []
+    installMock(require.resolve('../src/config/db'), {
+      query: async (sql) => {
+        if (/ALTER TABLE/.test(sql)) ddl.push(sql)
+        if (/TABLE_NAME = 'user_passkeys' AND COLUMN_NAME IN/.test(sql)) return [] // 两列均缺失
+        if (/TABLE_NAME = 'audit_logs'/.test(sql)) return [{ isNullable: 'YES' }]
+        return []
+      },
+    })
+    const { ensureAuthSecurityTables } = require('../src/modules/auth/schema')
+    await ensureAuthSecurityTables()
+    await ensureAuthSecurityTables()
+    assert.equal(ddl.filter((s) => /ADD COLUMN device_type /.test(s)).length, 1)
+    assert.equal(ddl.filter((s) => /ADD COLUMN backed_up /.test(s)).length, 1)
   }
 
   console.log('auth webauthn tests passed')

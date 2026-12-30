@@ -90,7 +90,7 @@ async function consumeChallenge(connection, challenge, purpose) {
 
 async function passkeysForUser(userId) {
   return query(
-    `SELECT id, user_id, credential_id, public_key, counter, transports, device_name, created_at, last_used_at
+    `SELECT id, user_id, credential_id, public_key, counter, transports, device_name, device_type, backed_up, created_at, last_used_at
      FROM user_passkeys
      WHERE user_id = :userId
      ORDER BY created_at ASC`,
@@ -104,6 +104,8 @@ function passkeyPayload(row) {
     deviceName: row.device_name,
     createdAt: row.created_at,
     lastUsedAt: row.last_used_at,
+    credentialDeviceType: row.device_type || null,
+    credentialBackedUp: row.backed_up === null || row.backed_up === undefined ? null : Boolean(row.backed_up),
   }
 }
 
@@ -192,17 +194,26 @@ async function registerVerify(req, res) {
     }
     if (!verification.verified || !verification.registrationInfo) throw badRequest('通行密钥登记失败')
 
-    const { credential } = verification.registrationInfo
+    const { credential, credentialDeviceType, credentialBackedUp } = verification.registrationInfo
+    const normalizedDeviceType = credentialDeviceType === 'multiDevice' || credentialDeviceType === 'singleDevice'
+      ? credentialDeviceType
+      : null
+    const normalizedBackedUp = typeof credentialBackedUp === 'boolean' ? credentialBackedUp : null
+    const isSyncedCredential = normalizedBackedUp === true || normalizedDeviceType === 'multiDevice'
     const [existing] = await connection.execute(
       `SELECT id FROM user_passkeys WHERE credential_id = :credentialId LIMIT 1`,
       { credentialId: credential.id },
     )
     if (existing[0]) throw badRequest('该设备已登记过通行密钥')
 
-    const name = String(deviceName || '').trim().slice(0, 64) || inferDeviceName(req.get('user-agent'))
+    // 默认名区分同步与本机：已同步凭据随 Google/iCloud 密码管理器跨设备通用，不写成某台设备专属名误导用户
+    const defaultName = isSyncedCredential
+      ? '已同步通行密钥'
+      : `${inferDeviceName(req.get('user-agent'))}（本机）`
+    const name = String(deviceName || '').trim().slice(0, 64) || defaultName.slice(0, 64)
     const [insert] = await connection.execute(
-      `INSERT INTO user_passkeys (user_id, credential_id, public_key, counter, transports, device_name)
-       VALUES (:userId, :credentialId, :publicKey, :counter, :transports, :deviceName)`,
+      `INSERT INTO user_passkeys (user_id, credential_id, public_key, counter, transports, device_name, device_type, backed_up)
+       VALUES (:userId, :credentialId, :publicKey, :counter, :transports, :deviceName, :deviceType, :backedUp)`,
       {
         userId: req.user.id,
         credentialId: credential.id,
@@ -210,6 +221,8 @@ async function registerVerify(req, res) {
         counter: credential.counter || 0,
         transports: (credential.transports || []).join(',') || null,
         deviceName: name,
+        deviceType: normalizedDeviceType,
+        backedUp: normalizedBackedUp === null ? null : (normalizedBackedUp ? 1 : 0),
       },
     )
     return { id: Number(insert.insertId), deviceName: name }
@@ -349,11 +362,26 @@ async function loginVerify(req, res, { issueSession }) {
       }
       if (!verification.verified) return null
 
+      // 每次登录同步补齐/刷新 credentialDeviceType 与 credentialBackedUp（存量凭据下次登录自动补齐）
+      const info = verification.authenticationInfo || {}
+      const deviceType = info.credentialDeviceType === 'multiDevice' || info.credentialDeviceType === 'singleDevice'
+        ? info.credentialDeviceType
+        : null
+      const backedUp = typeof info.credentialBackedUp === 'boolean'
+        ? (info.credentialBackedUp ? 1 : 0)
+        : null
       await connection.execute(
         `UPDATE user_passkeys
-         SET counter = :counter, last_used_at = NOW()
+         SET counter = :counter, last_used_at = NOW(),
+             device_type = COALESCE(:deviceType, device_type),
+             backed_up = COALESCE(:backedUp, backed_up)
          WHERE id = :id`,
-        { id: passkey.id, counter: verification.authenticationInfo.newCounter || 0 },
+        {
+          id: passkey.id,
+          counter: info.newCounter || 0,
+          deviceType,
+          backedUp,
+        },
       )
       await connection.execute(
         `UPDATE users

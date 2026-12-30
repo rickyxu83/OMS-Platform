@@ -17,6 +17,8 @@ async function ensureAuthSecurityTables() {
       counter BIGINT UNSIGNED NOT NULL DEFAULT 0,
       transports VARCHAR(255) NULL,
       device_name VARCHAR(64) NOT NULL,
+      device_type VARCHAR(32) NULL,
+      backed_up TINYINT(1) NULL,
       created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
       last_used_at DATETIME NULL,
       PRIMARY KEY (id),
@@ -40,6 +42,21 @@ async function ensureAuthSecurityTables() {
       KEY idx_auth_challenges_expiry (expires_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
   )
+
+  // 凭据同步属性（credentialDeviceType / credentialBackedUp）：登记与登录 verify 写入，存量下次登录自动补齐
+  // query() 直接返回 rows 数组
+  const pkCols = await query(
+    `SELECT COLUMN_NAME AS columnName
+     FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_passkeys' AND COLUMN_NAME IN ('device_type', 'backed_up')`,
+  )
+  const pkColSet = new Set(pkCols.map((row) => row.columnName || row.COLUMN_NAME))
+  if (!pkColSet.has('device_type')) {
+    await query('ALTER TABLE user_passkeys ADD COLUMN device_type VARCHAR(32) NULL AFTER device_name')
+  }
+  if (!pkColSet.has('backed_up')) {
+    await query('ALTER TABLE user_passkeys ADD COLUMN backed_up TINYINT(1) NULL AFTER device_type')
+  }
 
   // 匿名登录审计需要 actor_id 可空（2026-08-24 事故：audit_logs.actor_id NOT NULL + FK RESTRICT，
   // 失败登录用 actor_id=0 写入直接 FK 报错，失败审计静默丢失；NULL 可绕过 FK 且语义正确）

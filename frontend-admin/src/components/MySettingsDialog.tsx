@@ -122,7 +122,14 @@ export function MySettingsDialog({
   const [assistantUserId, setAssistantUserId] = useState("");
   // 通行密钥（002-login-security）：列表/登记/改名/删除
   const [passkeySupported, setPasskeySupported] = useState(false);
-  const [passkeys, setPasskeys] = useState<Array<{ id: number; deviceName: string; createdAt?: string; lastUsedAt?: string | null }>>([]);
+  const [passkeys, setPasskeys] = useState<Array<{
+    id: number;
+    deviceName: string;
+    createdAt?: string;
+    lastUsedAt?: string | null;
+    credentialDeviceType?: string | null;
+    credentialBackedUp?: boolean | null;
+  }>>([]);
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [renamingPasskeyId, setRenamingPasskeyId] = useState<number | null>(null);
   const [passkeyRenameValue, setPasskeyRenameValue] = useState("");
@@ -1133,12 +1140,16 @@ export function MySettingsDialog({
                             <p>① 登记：在常用设备上点「登记本设备」，按系统提示完成验证。</p>
                             <p>② 本机登录：登录页输入邮箱点「继续」，直接唤起指纹/人脸/PIN 验证。</p>
                             <p>③ 未登记电脑：扫码刷脸即可登录（需开启蓝牙）。</p>
+                            <p>④ 「已同步」凭据存在 Google/iCloud 等密码管理器，随账号跨设备通用（同一密码管理器账号的其他设备也能直接登录）；「本机设备」仅限登记的那台设备。</p>
                           </div>
                         ) : null}
 
                         {passkeys.length ? (
                           <div className="mt-3 divide-y border-y">
-                            {passkeys.map((item) => (
+                            {passkeys.map((item) => {
+                              const isSynced = item.credentialBackedUp === true || item.credentialDeviceType === "multiDevice";
+                              const isLocalOnly = !isSynced && (item.credentialBackedUp === false || item.credentialDeviceType === "singleDevice");
+                              return (
                               <div key={item.id} className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between">
                                 {renamingPasskeyId === item.id ? (
                                   <div className="flex w-full items-center gap-1.5">
@@ -1162,13 +1173,29 @@ export function MySettingsDialog({
                                     <div className="flex min-w-0 flex-1 items-center gap-2">
                                       <Fingerprint className="h-4 w-4 shrink-0 text-primary" />
                                       <div className="min-w-0 flex-1">
-                                        <div title={item.deviceName} className="truncate text-sm font-medium text-foreground">
-                                          {item.deviceName}
+                                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                          <span title={item.deviceName} className="truncate text-sm font-medium text-foreground">
+                                            {item.deviceName}
+                                          </span>
+                                          {isSynced ? (
+                                            <span title="已同步到 Google/iCloud 等密码管理器，同一账号设备通用" className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                                              已同步
+                                            </span>
+                                          ) : isLocalOnly ? (
+                                            <span title="仅保存在这台设备上，不跨设备同步" className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                                              本机设备
+                                            </span>
+                                          ) : null}
                                         </div>
                                         <div className="text-[11px] tabular-nums text-muted-foreground">
                                           登记 {formatDateTime(item.createdAt) || "-"}
                                           {item.lastUsedAt ? ` · 最近 ${formatDateTime(item.lastUsedAt)}` : ""}
                                         </div>
+                                        {isSynced ? (
+                                          <div className="text-[11px] text-primary/90">Google/iCloud 账号通用（同一密码管理器账号的设备都能用，非本机专属）</div>
+                                        ) : isLocalOnly ? (
+                                          <div className="text-[11px] text-muted-foreground">仅限本机设备使用</div>
+                                        ) : null}
                                       </div>
                                     </div>
                                     <div className="flex shrink-0 items-center justify-end gap-1">
@@ -1193,7 +1220,8 @@ export function MySettingsDialog({
                                   </>
                                 )}
                               </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         ) : (
                           <div className="mt-2.5 border-y py-3 text-xs text-muted-foreground">尚未登记任何设备。</div>
