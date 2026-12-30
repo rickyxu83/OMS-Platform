@@ -35,6 +35,51 @@ export interface PasskeyRegistrationDeps<TResponse = any> {
   now?: () => number;
 }
 
+export interface PasskeyRegistrationErrorDebug {
+  phase: string;
+  elapsedMs: number;
+  usedPrefetched: boolean;
+  excludeCount: number;
+  transportsArrayCount: number;
+  rpId: string;
+  userVerification: string;
+  residentKey: string;
+}
+
+const errorDebugMap = new WeakMap<object, PasskeyRegistrationErrorDebug>();
+
+/** 读取失败时记录的调用阶段与非敏感 options 元数据（WeakMap 挂载，不改动原 Error 对象属性） */
+export function getPasskeyRegistrationErrorInfo(error: unknown): PasskeyRegistrationErrorDebug | null {
+  if (!error || (typeof error !== "object" && typeof error !== "function")) return null;
+  return errorDebugMap.get(error as object) || null;
+}
+
+/** 把顶层 error 与 cause 链序列化为纯文本字段（仅 name/code/message/constructorName，绝不带凭据参数） */
+export function serializePasskeyErrorChain(error: any, maxDepth = 4): Array<{
+  name: string;
+  code: string;
+  message: string;
+  constructorName: string;
+}> {
+  const out: Array<{ name: string; code: string; message: string; constructorName: string }> = [];
+  const seen = new Set<any>();
+  let current = error;
+  while (current && typeof current === "object" && !seen.has(current) && out.length < maxDepth) {
+    seen.add(current);
+    out.push({
+      name: String(current.name || "").slice(0, 80),
+      code: current.code !== undefined && current.code !== null ? String(current.code).slice(0, 80) : "",
+      message: String(current.message || "").slice(0, 300),
+      constructorName: String(current.constructor?.name || "").slice(0, 80),
+    });
+    current = current.cause;
+  }
+  if (!out.length) {
+    out.push({ name: "UnknownError", code: "", message: String(error ?? "").slice(0, 300), constructorName: "" });
+  }
+  return out;
+}
+
 export function createPasskeyRegistrationHelper(deps: PasskeyRegistrationDeps) {
   const prefetchMaxAgeMs = deps.prefetchMaxAgeMs ?? REGISTRATION_PREFETCH_MAX_AGE_MS;
   const optionsTimeoutMs = deps.optionsTimeoutMs ?? OPTIONS_REQUEST_TIMEOUT_MS;
@@ -130,6 +175,9 @@ export function createPasskeyRegistrationHelper(deps: PasskeyRegistrationDeps) {
   async function runRegistration(): Promise<void> {
     if (activeRun) return activeRun;
 
+    const startedAt = now();
+    let phase = "options";
+    let usedPrefetched = false;
     const run = (async () => {
       // 同步中止可能残留的旧仪式（与原实现一致，防 Safari 并发冲突）
       deps.cancelCeremony();
@@ -139,11 +187,15 @@ export function createPasskeyRegistrationHelper(deps: PasskeyRegistrationDeps) {
       try {
         let startPromise: Promise<any>;
         if (prefetched) {
+          usedPrefetched = true;
           options = prefetched;
+          phase = "startRegistration";
           // 同步调用：startRegistration 内部在首个 await 前同步调用 navigator.credentials.create
           startPromise = deps.startRegistration(options.publicKey);
         } else {
+          phase = "options";
           options = await fetchFresh();
+          phase = "startRegistration";
           startPromise = deps.startRegistration(options.publicKey);
         }
 
@@ -153,10 +205,27 @@ export function createPasskeyRegistrationHelper(deps: PasskeyRegistrationDeps) {
           () => deps.cancelCeremony(),
         );
 
+        phase = "verify";
         await runWithAbortTimeout(
           (signal) => deps.verifyRegistration(options!.challengeToken, response, signal),
           verifyTimeoutMs,
         );
+      } catch (err) {
+        const pk = options?.publicKey || {};
+        const ex = Array.isArray(pk.excludeCredentials) ? pk.excludeCredentials : [];
+        if (err && (typeof err === "object" || typeof err === "function")) {
+          errorDebugMap.set(err as object, {
+            phase,
+            elapsedMs: Math.max(0, Math.round(now() - startedAt)),
+            usedPrefetched,
+            excludeCount: ex.length,
+            transportsArrayCount: ex.filter((c: any) => Array.isArray(c?.transports) && c.transports.length > 0).length,
+            rpId: String(pk.rp?.id || ""),
+            userVerification: String(pk.authenticatorSelection?.userVerification || ""),
+            residentKey: String(pk.authenticatorSelection?.residentKey || ""),
+          });
+        }
+        throw err;
       } finally {
         if (options && cache?.options.challengeToken === options.challengeToken) {
           cache = null;

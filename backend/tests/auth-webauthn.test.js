@@ -406,6 +406,42 @@ const authedReq = (overrides = {}) => ({
     assert.equal(thrown?.status, 404)
   }
 
+  // 登记诊断上报：白名单脱敏（丢弃凭据字段、长 token 脱敏）、双通道落审计与日志
+  {
+    const { webauthn, calls } = await loadWebauthn()
+    const logged = []
+    const origError = console.error
+    console.error = (...args) => { logged.push(args) }
+    try {
+      const res = createResponse()
+      await webauthn.registerDiagnostic(authedReq({
+        body: {
+          phase: 'startRegistration',
+          elapsedMs: 3,
+          error: { name: 'NotAllowedError', code: 'ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY', constructorName: 'WebAuthnError', message: `fail ${'A'.repeat(120)}` },
+          causeChain: [{ name: 'NotAllowedError', message: 'native msg' }],
+          context: { excludeCount: 2, transportsArrayCount: 0, rpId: 'oms.tinypanel.de', userActivationIsActiveAtCall: false },
+          credentialId: 'SHOULD_BE_DROPPED',
+          response: { attestationObject: 'SECRET' },
+        },
+      }), res)
+      assert.deepEqual(res.body, { ok: true })
+    } finally {
+      console.error = origError
+    }
+    assert.equal(logged.length, 1)
+    assert.match(String(logged[0][0]), /^\[passkey-register-client-error\] /)
+    const audit = calls.audit.find((entry) => entry.action === 'passkey_reg_error')
+    assert.ok(audit)
+    assert.equal(audit.actorId, 42)
+    assert.equal('credentialId' in audit.detail, false)
+    assert.equal('response' in audit.detail, false)
+    assert.equal(audit.detail.context.userActivationIsActiveAtCall, false)
+    assert.equal(audit.detail.context.transportsArrayCount, 0)
+    assert.ok(!String(audit.detail.error.message).includes('AAAAAAAAAAAAAAAAAAAAAAAAAAAA'))
+    assert.ok(audit.detail.error.message.includes('[redacted-long-token]'))
+  }
+
   console.log('auth webauthn tests passed')
 })().catch((error) => {
   console.error(error)

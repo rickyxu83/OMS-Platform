@@ -28,7 +28,11 @@ import {
   PasskeyTimeoutError,
   isSilentPasskeyFallbackError,
 } from "@/lib/passkey-ceremony";
-import { createPasskeyRegistrationHelper } from "@/lib/passkey-registration";
+import {
+  createPasskeyRegistrationHelper,
+  getPasskeyRegistrationErrorInfo,
+  serializePasskeyErrorChain,
+} from "@/lib/passkey-registration";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -123,11 +127,19 @@ export function MySettingsDialog({
   const [passkeyRenameValue, setPasskeyRenameValue] = useState("");
   const [confirmDeletePasskeyId, setConfirmDeletePasskeyId] = useState<number | null>(null);
   const [showPasskeyGuide, setShowPasskeyGuide] = useState(false);
+  const lastCreateCallRef = useRef<{ isActiveAtCall: boolean | null; hasBeenActiveAtCall: boolean | null } | null>(null);
   const passkeyRegistrationRef = useRef<ReturnType<typeof createPasskeyRegistrationHelper> | null>(null);
   if (!passkeyRegistrationRef.current) {
     passkeyRegistrationRef.current = createPasskeyRegistrationHelper({
       fetchOptions: (signal) => api.post("/auth/webauthn/register/options", {}, { signal }),
-      startRegistration: (optionsJSON) => startRegistration({ optionsJSON }),
+      startRegistration: (optionsJSON) => {
+        // 在同步调用 startRegistration 的当刻记录手势激活状态（真机诊断关键证据）
+        lastCreateCallRef.current = {
+          isActiveAtCall: typeof navigator !== "undefined" && navigator.userActivation ? navigator.userActivation.isActive : null,
+          hasBeenActiveAtCall: typeof navigator !== "undefined" && navigator.userActivation ? navigator.userActivation.hasBeenActive : null,
+        };
+        return startRegistration({ optionsJSON });
+      },
       verifyRegistration: (challengeToken, response, signal) => api.post(
         "/auth/webauthn/register/verify",
         { challengeToken, response },
@@ -387,14 +399,45 @@ export function MySettingsDialog({
       await reloadPasskeys();
       passkeyRegistrationRef.current?.prefetch();
     } catch (error: any) {
-      // 打印底层异常名/码便于真机定位（不含凭据内容）；原 toast 文案保持不变避免惊吓用户
-      console.warn("[passkey-register] 登记失败详情", {
-        name: error?.name,
-        code: error?.code,
-        message: error?.message,
-        causeName: error?.cause?.name,
-      });
-      if (error instanceof PasskeyTimeoutError) {
+      const chain = serializePasskeyErrorChain(error, 4);
+      const first = chain[0];
+      const debug = getPasskeyRegistrationErrorInfo(error);
+      const payload = {
+        phase: debug?.phase || "unknown",
+        elapsedMs: debug?.elapsedMs ?? null,
+        error: first,
+        causeChain: chain.slice(1),
+        context: {
+          usedPrefetched: debug?.usedPrefetched ?? null,
+          excludeCount: debug?.excludeCount ?? null,
+          transportsArrayCount: debug?.transportsArrayCount ?? null,
+          rpId: debug?.rpId || "",
+          userVerification: debug?.userVerification || "",
+          residentKey: debug?.residentKey || "",
+          userActivationIsActiveAtCall: lastCreateCallRef.current?.isActiveAtCall ?? null,
+          userActivationHasBeenActiveAtCall: lastCreateCallRef.current?.hasBeenActiveAtCall ?? null,
+          userActivationIsActiveAtFail: typeof navigator !== "undefined" && navigator.userActivation ? navigator.userActivation.isActive : null,
+          isSecureContext: typeof window !== "undefined" ? window.isSecureContext : null,
+        },
+      };
+
+      // 上报到测试服后端：落容器日志 [passkey-register-client-error] + 审计 action='passkey_reg_error'（最多等 1.5s 不卡界面）
+      console.warn("[passkey-register] 登记失败详情", payload);
+      await Promise.race([
+        api.post("/auth/webauthn/register/diagnostic", payload).catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 1500)),
+      ]);
+
+      const isTestEnv = String(import.meta.env.VITE_APP_ENVIRONMENT || "").toLowerCase() === "test"
+        || (typeof window !== "undefined" && window.location.hostname === "oms.tinypanel.de");
+      if (isTestEnv) {
+        // 测试服直接展示底层错误码与 cause 链，方便徐截图或口述
+        const causeText = chain.slice(1).map((c) => `${c.name}${c.code ? `/${c.code}` : ""}`).join(" <- ");
+        toast.error(
+          `登记错误[${payload.phase}] ${first.name}${first.code ? `/${first.code}` : ""}${causeText ? ` <- ${causeText}` : ""} (${payload.elapsedMs ?? "?"}ms)：${first.message.slice(0, 90)}`,
+          { duration: 30000 },
+        );
+      } else if (error instanceof PasskeyTimeoutError) {
         toast.error("通行密钥验证超时，请重试");
       } else if (isSilentPasskeyFallbackError(error)) {
         toast.error("已取消登记");

@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PasskeyTimeoutError } from "../src/lib/passkey-ceremony.ts";
-import { createPasskeyRegistrationHelper } from "../src/lib/passkey-registration.ts";
+import {
+  createPasskeyRegistrationHelper,
+  getPasskeyRegistrationErrorInfo,
+  serializePasskeyErrorChain,
+} from "../src/lib/passkey-registration.ts";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -169,6 +173,59 @@ test("仪式超时触发 cancelCeremony 并抛 PasskeyTimeoutError（沿用超�
 
   await assert.rejects(helper.runRegistration(), (err: any) => err instanceof PasskeyTimeoutError);
   assert.ok(cancelled >= 2); // 首次清理 1 次 + 超时 onTimeout 1 次
+});
+
+test("错误诊断采集：准确标记 phase、耗时、非敏感元数据与 cause 链（不改动原 error）", async () => {
+  const nativeErr: any = new Error("Android native cancel");
+  nativeErr.name = "NotAllowedError";
+  const wrappedErr: any = new Error("wrapped passkey error");
+  wrappedErr.name = "NotAllowedError";
+  wrappedErr.code = "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY";
+  wrappedErr.cause = nativeErr;
+  Object.freeze(wrappedErr); // 冻结对象也不影响 WeakMap 采集
+
+  const helper = createPasskeyRegistrationHelper({
+    fetchOptions: async () => ({ challengeToken: "t", publicKey: { rp: { id: "oms.tinypanel.de" }, authenticatorSelection: { userVerification: "required", residentKey: "preferred" }, excludeCredentials: [{ id: "x", transports: ["hybrid"] }, { id: "y" }] } }),
+    startRegistration: () => Promise.reject(wrappedErr),
+    verifyRegistration: async () => ({}),
+    cancelCeremony: () => {},
+  });
+
+  await assert.rejects(helper.runRegistration(), (err: any) => err === wrappedErr);
+  const info = getPasskeyRegistrationErrorInfo(wrappedErr);
+  assert.ok(info);
+  assert.equal(info!.phase, "startRegistration");
+  assert.equal(info!.excludeCount, 2);
+  assert.equal(info!.transportsArrayCount, 1);
+  assert.equal(info!.rpId, "oms.tinypanel.de");
+
+  const chain = serializePasskeyErrorChain(wrappedErr);
+  assert.equal(chain.length, 2);
+  assert.equal(chain[0].code, "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY");
+  assert.equal(chain[1].name, "NotAllowedError");
+  assert.equal(chain[1].message, "Android native cancel");
+
+  // options 阶段失败
+  const helperOpt = createPasskeyRegistrationHelper({
+    fetchOptions: async () => { throw new Error("options 500"); },
+    startRegistration: async () => ({}),
+    verifyRegistration: async () => ({}),
+    cancelCeremony: () => {},
+  });
+  let optErr: any = null;
+  try { await helperOpt.runRegistration(); } catch (e) { optErr = e; }
+  assert.equal(getPasskeyRegistrationErrorInfo(optErr)?.phase, "options");
+
+  // verify 阶段失败
+  const helperVerify = createPasskeyRegistrationHelper({
+    fetchOptions: async () => ({ challengeToken: "t", publicKey: {} }),
+    startRegistration: async () => ({ id: "ok" }),
+    verifyRegistration: async () => { throw new Error("verify 400"); },
+    cancelCeremony: () => {},
+  });
+  let verErr: any = null;
+  try { await helperVerify.runRegistration(); } catch (e) { verErr = e; }
+  assert.equal(getPasskeyRegistrationErrorInfo(verErr)?.phase, "verify");
 });
 
 test("并发重复点击防重入：同一时刻只跑一次登记仪式", async () => {

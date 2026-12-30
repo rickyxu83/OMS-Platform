@@ -378,10 +378,70 @@ async function loginVerify(req, res, { issueSession }) {
   }
 }
 
+// ---- 登记失败客户端诊断上报（临时取证，不含凭据内容） ----
+
+function redactLongTokens(value) {
+  return String(value ?? '').replace(/[A-Za-z0-9+/_=-]{80,}/g, '[redacted-long-token]')
+}
+
+function cleanDiagnosticText(value, maxLen) {
+  return redactLongTokens(value).slice(0, maxLen)
+}
+
+function cleanDiagnosticError(input) {
+  const obj = input && typeof input === 'object' ? input : {}
+  return {
+    name: cleanDiagnosticText(obj.name, 80) || 'UnknownError',
+    code: cleanDiagnosticText(obj.code, 80),
+    constructorName: cleanDiagnosticText(obj.constructorName, 80),
+    message: cleanDiagnosticText(obj.message, 300),
+  }
+}
+
+function toNullableBool(value) {
+  return typeof value === 'boolean' ? value : null
+}
+
+// 严格白名单字段：客户端即使误传 credentialId/rawId/response/attestationObject 等也会被丢弃
+function sanitizeRegisterDiagnostic(body = {}) {
+  const b = body && typeof body === 'object' ? body : {}
+  const ctx = b.context && typeof b.context === 'object' ? b.context : {}
+  return {
+    phase: cleanDiagnosticText(b.phase, 40) || 'unknown',
+    elapsedMs: Number.isFinite(Number(b.elapsedMs))
+      ? Math.max(0, Math.min(600000, Math.round(Number(b.elapsedMs))))
+      : null,
+    error: cleanDiagnosticError(b.error),
+    causeChain: Array.isArray(b.causeChain) ? b.causeChain.slice(0, 4).map(cleanDiagnosticError) : [],
+    context: {
+      usedPrefetched: toNullableBool(ctx.usedPrefetched),
+      excludeCount: Number.isFinite(Number(ctx.excludeCount)) ? Math.max(0, Math.min(100, Number(ctx.excludeCount))) : null,
+      transportsArrayCount: Number.isFinite(Number(ctx.transportsArrayCount)) ? Math.max(0, Math.min(100, Number(ctx.transportsArrayCount))) : null,
+      rpId: cleanDiagnosticText(ctx.rpId, 100),
+      userVerification: cleanDiagnosticText(ctx.userVerification, 30),
+      residentKey: cleanDiagnosticText(ctx.residentKey, 30),
+      userActivationIsActiveAtCall: toNullableBool(ctx.userActivationIsActiveAtCall),
+      userActivationHasBeenActiveAtCall: toNullableBool(ctx.userActivationHasBeenActiveAtCall),
+      userActivationIsActiveAtFail: toNullableBool(ctx.userActivationIsActiveAtFail),
+      isSecureContext: toNullableBool(ctx.isSecureContext),
+    },
+  }
+}
+
+async function registerDiagnostic(req, res) {
+  const sanitized = sanitizeRegisterDiagnostic(req.body)
+  // 双通道：docker logs 立即可 grep，audit_logs.detail_json 持久可查
+  console.error(`[passkey-register-client-error] ${JSON.stringify(sanitized)}`)
+  await writeAuthAudit(req, { actorId: req.user?.id || null, action: 'passkey_reg_error', detail: sanitized })
+  res.json({ ok: true })
+}
+
 module.exports = {
   loginMethods,
   registerOptions,
   registerVerify,
+  registerDiagnostic,
+  sanitizeRegisterDiagnostic,
   listCredentials,
   renameCredential,
   deleteCredential,
