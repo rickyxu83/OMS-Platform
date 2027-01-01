@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, BellRing, CopyPlus, Download, Eye, File, FileDown, FileSpreadsheet, FileText, ImageIcon, Loader2, MoreHorizontal, Paperclip, Pencil, Plus, Save, Search, Send, ShieldCheck, Trash2, Undo2, Upload, X, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { SHOW_MR_QUOTE_V2 } from '@/lib/feature-flags'
@@ -42,6 +42,7 @@ import { resolveApiBase } from '@/services/api'
 import { ApprovalPanel } from './ApprovalPanel'
 import { MrContractNoCard } from './MrContractNoCard'
 import { MrPurchaseCard } from './MrPurchaseCard'
+import { clearPreviewDraft, previewDraftFor, rememberPreviewDraft } from './preview-draft'
 import { MrDocumentView } from './MrPrintPage'
 import { calculateForm, blankItem, defaultCostTaxRate, normalizeCostTaxRates, quotationDetailItems, singleIntegrationItems } from './form-logic'
 import { MR_COMPANIES, mrCompanyOf, mrWorkOptionsFor } from './companies'
@@ -393,6 +394,7 @@ function AutoFill({ active, children }: { active: boolean; children: ReactNode }
 export function MrFormPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { key: entryKey } = useLocation()
   const { user, hasPermission } = useAuth()
   const { lang } = useLanguage()
   // 当前界面语言（简/繁）影响客户首字母索引分组；用 ref 供主加载闭包读取，避免 lang 变化触发整单重载丢失未保存内容
@@ -499,18 +501,20 @@ const [pdfPreview, setPdfPreview] = useState<{ file: QuotationFile; data: Uint8A
     try {
       // 采购等只读角色没有客户/业务名录权限，跳过引用数据加载（编辑表单才需要）
       const canLoadReferences = hasPermission('customer.view')
-      const [order, optionData, references] = await Promise.all([
+      const [saved, optionData, references] = await Promise.all([
         getMr(id),
         getMrConstants(),
         canLoadReferences ? loadMrReferences(langRef.current) : Promise.resolve({ customers: [], salespeople: [], vendors: [], salesPreferences: { customers: [], vendors: [] } }),
       ])
+      const draft = previewDraftFor(entryKey, user?.id, saved)
+      const order = draft?.form ?? saved
       const customer = canLoadReferences && order.customerId ? await loadCustomer(order.customerId) : null
       const customerContacts = customer?.contacts || []
       const defaultContact = (order.customerContactId ? customerContacts.find((item) => String(item.id) === String(order.customerContactId)) : undefined)
         || contactByName(customerContacts, order.contactName || order.purchaser || order.recipient || customer?.contactName)
         || contactByName(customerContacts, customer?.contactName)
         || customerContacts[0]
-      const hydratedOrder = order.permissions?.canEdit && ['draft', 'rejected'].includes(order.status || '') && !order.customerContactId && defaultContact ? {
+      const hydratedOrder = !draft?.dirty && order.permissions?.canEdit && ['draft', 'rejected'].includes(order.status || '') && !order.customerContactId && defaultContact ? {
         ...order,
         customerContactId: defaultContact.id || null,
         contactName: defaultContact.name || order.contactName || '',
@@ -525,22 +529,24 @@ const [pdfPreview, setPdfPreview] = useState<{ file: QuotationFile; data: Uint8A
         invoiceRecipientMail: order.invoiceRecipientMail || defaultContact.email || '',
       } : order
       if (sequence !== loadSequence.current) return
+      // 仅在加载成功后消费草稿，联系人加载失败后仍可重试；之后取消编辑不会恢复旧值。
+      clearPreviewDraft(entryKey)
       setForm(hydratedOrder)
-      setContractNoInput(hydratedOrder.contractNo || '')
-      setEditing(false)
+      setContractNoInput(draft?.contractNoInput ?? (hydratedOrder.contractNo || ''))
+      setEditing(draft?.editing ?? false)
       setConstants(optionData)
       setCustomers(references.customers)
       setVendors(references.vendors)
       setSalespeople(references.salespeople)
       setSalesPrefs(references.salesPreferences || { customers: [], vendors: [] })
       setContacts(customer?.contacts || [])
-      setDirty(false)
+      setDirty(draft?.dirty ?? false)
     } catch (err) {
       if (sequence === loadSequence.current) setError((err as Error).message || 'MR 申请加载失败')
     } finally {
       if (sequence === loadSequence.current) setLoading(false)
     }
-  }, [id, hasPermission])
+  }, [id, hasPermission, entryKey, user?.id])
 
   useEffect(() => {
     void load()
@@ -879,7 +885,7 @@ const [pdfPreview, setPdfPreview] = useState<{ file: QuotationFile; data: Uint8A
       paymentTerms: calculated?.paymentTerms || paymentFromQuotation(result.metadata?.payment),
     }
     patch(importPatch)
-    // 导入结果立即自动保存，避免预览/回退页面时未保存的导入内容丢失
+    // 导入结果立即自动保存，失败时保留未保存标记
     if (id && form) {
       try {
         const saved = await updateMr(id, calculateForm({ ...form, ...importPatch }))
@@ -889,7 +895,7 @@ const [pdfPreview, setPdfPreview] = useState<{ file: QuotationFile; data: Uint8A
         toast.success(`已导入 ${items.length} 个品项并自动保存，留存 ${result.sources.length} 份报价原始附件；建议计价模式为“${PRICING_LABELS[importedMode]}”${matchedCustomer ? `；已匹配客户档案：${matchedCustomer.name}` : ''}`)
       } catch {
         setImportAnimationKey((current) => current + 1)
-        toast.warning(`已导入 ${items.length} 个品项，但自动保存失败；请在页面手动保存，避免预览或离开后丢失`)
+        toast.warning(`已导入 ${items.length} 个品项，但自动保存失败；请在离开页面前手动保存`)
       }
     } else {
       setImportAnimationKey((current) => current + 1)
@@ -1247,10 +1253,16 @@ const allowedPricingModes = constants.pricingModes.filter((mode) => activeCompan
     />
   )
 
+  const openPreview = (previewOrder: MrOrder) => {
+    if (!form) return
+    rememberPreviewDraft({ entryKey, userId: user?.id, form, dirty, editing, contractNoInput })
+    navigate(`/mr/${id}/print`, { state: { previewOrder } })
+  }
+
   const approvalDocumentToolbar = (
     <div className="mr-print-toolbar">
       <div><strong className="block text-sm text-foreground">签核文件预览</strong><span>未填写的选填字段会标记为“未填写”；助理复核通过后及正式归档文件将隐藏空白字段。</span></div>
-      <Button onClick={() => navigate(`/mr/${id}/print`, { state: { previewOrder: form || calculated } })}>
+      <Button disabled={busy} onClick={() => openPreview(form || calculated)}>
         <Eye className="mr-2 size-4" />全屏预览
       </Button>
     </div>
@@ -1310,7 +1322,7 @@ const allowedPricingModes = constants.pricingModes.filter((mode) => activeCompan
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48">
                   {status !== 'in_review' ? (
-                    <DropdownMenuItem onSelect={() => navigate(`/mr/${id}/print`, { state: { previewOrder: calculated } })}>
+                    <DropdownMenuItem disabled={busy} onSelect={() => openPreview(calculated)}>
                       <Eye className="mr-2 size-4" />预览签核单
                     </DropdownMenuItem>
                   ) : null}
@@ -1372,7 +1384,7 @@ const allowedPricingModes = constants.pricingModes.filter((mode) => activeCompan
           {/* 平板/桌面完整操作栏 */}
           <div className="hidden flex-wrap items-center justify-end gap-2 sm:flex">
             {status !== 'in_review' ? (
-              <Button variant="outline" onClick={() => navigate(`/mr/${id}/print`, { state: { previewOrder: calculated } })}>
+              <Button variant="outline" disabled={busy} onClick={() => openPreview(calculated)}>
                 <Eye className="mr-2 size-4" />预览
               </Button>
             ) : null}
@@ -1972,7 +1984,10 @@ const allowedPricingModes = constants.pricingModes.filter((mode) => activeCompan
           initialItems={calculated.items || []}
           onOpenChange={setImportOpen}
           initialEngine={importEngine}
-          onApply={(result, selectedMode) => void applyQuotationImport(result, selectedMode)}
+          onApply={(result, selectedMode) => {
+            setBusy(true)
+            void applyQuotationImport(result, selectedMode).finally(() => setBusy(false))
+          }}
           onStoredFilesChange={(files) => patch({ quotationFiles: [...files, ...contractFiles, ...contractSignedFiles] })}
           onLinkedItemsRemoved={handleLinkedItemsRemoved}
         />
