@@ -182,10 +182,11 @@ function CompletedHero({ item, message }: { item: CustomerSignatureItem; message
 }
 
 function PageFooter() {
+  const currentYear = new Date().getFullYear();
   return (
     <footer className="mx-auto w-full max-w-2xl pb-2 pt-6 text-center text-xs text-muted-foreground">
       <p>
-        © 2026 {COMPANY_NAME}
+        © {currentYear} {COMPANY_NAME}
         <span className="mx-1.5 text-border">│</span>
         <a className="underline-offset-2 hover:underline" href="https://beian.miit.gov.cn/" target="_blank" rel="noreferrer">
           {ICP_NOTICE}
