@@ -299,6 +299,7 @@ export function Login() {
   // identifier-first 单框流：先只问账号，再按账号能力决定唤起生物识别还是展开密码框
   const [step, setStep] = useState<"identifier" | "password">("identifier");
 
+  const currentYear = new Date().getFullYear();
   const i18n = {
     "zh-CN": {
       title: "OMS Platform",
@@ -336,7 +337,7 @@ export function Login() {
       usePasskeyInstead: "改用通行密钥验证",
       errorEmptyIdentifier: "请输入邮箱/别名",
       errorEmptyPassword: "请输入密码",
-      copyrightNotice: "© 2026 敦阳（宁波）科技有限公司",
+      copyrightNotice: `© ${currentYear} 敦阳（宁波）科技有限公司`,
       icpNotice: "浙ICP备2026045692号",
       licenseLine: "OMS Platform 已开源发布，遵循 GPL-3.0 许可证",
     },
@@ -376,7 +377,7 @@ export function Login() {
       usePasskeyInstead: "改用通行密鑰驗證",
       errorEmptyIdentifier: "請輸入信箱或別名",
       errorEmptyPassword: "請輸入密碼",
-      copyrightNotice: "© 2026 敦陽（寧波）科技有限公司",
+      copyrightNotice: `© ${currentYear} 敦陽（寧波）科技有限公司`,
       icpNotice: "浙ICP备2026045692号",
       licenseLine: "OMS Platform 已開源發布，遵循 GPL-3.0 授權條款",
     },
