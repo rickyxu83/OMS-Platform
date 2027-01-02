@@ -1,3 +1,4 @@
+import { clearPreviewDraft, previewDraftFor, rememberPreviewDraft } from './preview-draft.ts'
 import { countUpValue } from './count-up.ts'
 import { calculateForm, normalizeCostTaxRates, quotationDetailItems, salesSubtotal, singleIntegrationItems } from './form-logic.ts'
 
@@ -96,5 +97,34 @@ assert(manual.totals?.costExcludingTax === null && manual.totals?.costIncludingT
 
 assert(countUpValue(100, 0) === 0 && countUpValue(100, 0.5) === 87.5 && countUpValue(100, 1) === 100, '数字动画应从0缓出到目标值')
 assert(countUpValue(100, -1) === 0 && countUpValue(100, 2) === 100, '数字动画进度应限制在0到1')
+
+const saved = { id: 7, customerPo: '已保存', permissions: { canEdit: true } }
+const draft = {
+  entryKey: 'form-7', userId: 'sales', dirty: true, editing: false, contractNoInput: '',
+  form: { ...saved, customerPo: '未保存', customerId: 42, items: [{ name: '新增品项', qty: 2 }] },
+}
+rememberPreviewDraft(draft)
+clearPreviewDraft('other')
+const returned = previewDraftFor('form-7', 'sales', { ...saved, permissions: { canEdit: true, canDelete: false } })
+assert(returned?.dirty && returned.form.customerPo === '未保存' && returned.form.items?.[0].qty === 2, '退出预览或浏览器后退应保留未保存的字段、品项和脏标记')
+assert(returned?.form.customerId === 42 && saved.customerPo === '已保存', '应按新客户加载联系人，预览不改已保存的单据')
+assert(returned?.form.permissions?.canDelete === false, '恢复草稿仍应使用服务器最新权限')
+assert(!previewDraftFor('form-7', 'sales', { ...saved, status: 'approved' }), '状态变化后不能恢复旧草稿')
+assert(!previewDraftFor('form-7', 'sales', { ...saved, versionNo: 2 }), '旧草稿不能覆盖新版本')
+assert(!previewDraftFor('other', 'sales', saved) && !previewDraftFor('form-7', 'other', saved), '其他历史记录或用户不应取到草稿')
+assert(!previewDraftFor('form-7', 'sales', { ...saved, id: 8 }), '其他单据不应取到草稿')
+assert(!previewDraftFor('form-7', 'sales', { ...saved, permissions: { canEdit: false } }), '权限变化后不能用旧草稿恢复编辑权限')
+clearPreviewDraft('form-7')
+assert(!previewDraftFor('form-7', 'sales', saved), '恢复后重新加载不能再次取出旧草稿')
+rememberPreviewDraft({ ...draft, form: saved, dirty: false })
+assert(!previewDraftFor('form-7', 'sales', saved), '报价导入自动保存成功后不应创建未保存草稿')
+const review = { ...saved, status: 'in_review' as const, currentStepKey: 'assistant', permissions: { canEdit: true, canApprove: true } }
+rememberPreviewDraft({ ...draft, form: review, editing: true })
+assert(previewDraftFor('form-7', 'sales', review)?.editing, '应保留助理编辑模式')
+rememberPreviewDraft({ ...draft, form: review, dirty: false, contractNoInput: 'C-1' })
+const contract = previewDraftFor('form-7', 'sales', review)
+assert(!previewDraftFor('form-7', 'sales', { ...review, permissions: { canEdit: true, canApprove: false } })?.contractNoInput, '失去签核权限时不能带回待填合同号')
+assert(contract?.contractNoInput === 'C-1' && !contract.dirty, '独立回填的合同编号不应标记整单为未保存')
+clearPreviewDraft('form-7')
 
 console.log('mr form logic OK')
