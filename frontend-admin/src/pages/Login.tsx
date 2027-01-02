@@ -24,6 +24,8 @@ import { api, releaseInteractionLocks } from "@/services/api";
 import { preloadAdminCore } from "@/lib/preload-admin";
 import { cancelLoginTransition, finishLoginTransition, startLoginTransition } from "@/lib/login-transition";
 import { normalizeDeviceCode, peekPendingDeviceCode, savePendingDeviceCode } from "@/lib/device-auth-link";
+import { msUntilNextLocalMidnight, resolveLoginHoliday } from "@/lib/login-holiday";
+import { LOGIN_HOLIDAY_VIEWPORT_BACKGROUND, LoginHolidayBackground } from "@/components/LoginHolidayDecor";
 
 const LOGIN_BACKGROUND_BLOBS = [
   { left: "50%", top: "44%", sizeClass: "h-[580px] w-[580px]", moveX: -170, moveY: 120, scale: 1.04, scaleMove: 0.04, duration: "22s", delay: "-3s" },
@@ -298,6 +300,16 @@ export function Login() {
   }
   // identifier-first 单框流：先只问账号，再按账号能力决定唤起生物识别还是展开密码框
   const [step, setStep] = useState<"identifier" | "password">("identifier");
+  const [holidayNow, setHolidayNow] = useState(() => new Date());
+  const activeHoliday = resolveLoginHoliday(holidayNow);
+  const viewportBackground = activeHoliday ? LOGIN_HOLIDAY_VIEWPORT_BACKGROUND : LOGIN_VIEWPORT_BACKGROUND;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setHolidayNow(new Date());
+    }, msUntilNextLocalMidnight(holidayNow));
+    return () => window.clearTimeout(timer);
+  }, [holidayNow]);
 
   const currentYear = new Date().getFullYear();
   const i18n = {
@@ -411,10 +423,10 @@ export function Login() {
       document.head.appendChild(themeColorMeta);
     }
 
-    rootElement.style.backgroundColor = LOGIN_VIEWPORT_BACKGROUND;
-    bodyElement.style.backgroundColor = LOGIN_VIEWPORT_BACKGROUND;
-    if (appElement) appElement.style.backgroundColor = LOGIN_VIEWPORT_BACKGROUND;
-    themeColorMeta.setAttribute("content", LOGIN_VIEWPORT_BACKGROUND);
+    rootElement.style.backgroundColor = viewportBackground;
+    bodyElement.style.backgroundColor = viewportBackground;
+    if (appElement) appElement.style.backgroundColor = viewportBackground;
+    themeColorMeta.setAttribute("content", viewportBackground);
 
     return () => {
       rootElement.style.backgroundColor = previousRootBackground;
@@ -427,7 +439,7 @@ export function Login() {
         themeColorMeta.remove();
       }
     };
-  }, []);
+  }, [viewportBackground]);
 
   const [exitTransition, setExitTransition] = useState(false);
   const urlDeviceCode = normalizeDeviceCode(searchParams.get("deviceCode") || searchParams.get("userCode"));
@@ -621,16 +633,17 @@ export function Login() {
   return (
     <div
       id="login-root"
-      className="fixed inset-0 overflow-y-auto overflow-x-hidden"
+      data-holiday-decor={activeHoliday?.id || undefined}
+      className={`fixed inset-0 overflow-y-auto overflow-x-hidden ${activeHoliday ? "login-holiday-shell" : ""}`}
       style={{
-        backgroundColor: LOGIN_VIEWPORT_BACKGROUND,
+        backgroundColor: viewportBackground,
         colorScheme: "light",
         minHeight: "100vh",
         overscrollBehavior: "none",
         WebkitOverflowScrolling: "touch",
       }}
     >
-      <LoginMotionBackground />
+      {activeHoliday ? <LoginHolidayBackground /> : <LoginMotionBackground />}
 
       <div className="relative z-10 mx-auto flex min-h-full w-full max-w-5xl flex-col justify-between px-4 pb-[max(0.875rem,env(safe-area-inset-bottom,0px))] pt-[max(0.75rem,env(safe-area-inset-top,0px))] supports-[min-height:100dvh]:min-h-[100dvh] sm:px-6 sm:pb-5 sm:pt-5">
         {/* 顶部栏：测试服紧凑警示胶囊 + 语言切换同排，不遮挡不跳位 */}
@@ -656,9 +669,13 @@ export function Login() {
               <Button
                 variant="outline"
                 size="sm"
-                className="h-9 shrink-0 gap-1.5 rounded-full border-border/80 bg-card/85 px-3.5 shadow-[0_4px_14px_-2px_rgba(46,16,101,0.08)] ring-1 ring-border/50 backdrop-blur-md transition-all hover:bg-card hover:shadow-[0_6px_18px_-2px_rgba(46,16,101,0.13)]"
+                className={`h-9 shrink-0 gap-1.5 rounded-full px-3.5 backdrop-blur-md transition-all ${
+                  activeHoliday
+                    ? "border-[#c93728]/25 bg-card/90 text-[#463229] shadow-[0_4px_14px_rgba(120,60,30,0.08)] hover:bg-card"
+                    : "border-border/80 bg-card/85 shadow-[0_4px_14px_-2px_rgba(46,16,101,0.08)] ring-1 ring-border/50 hover:bg-card hover:shadow-[0_6px_18px_-2px_rgba(46,16,101,0.13)]"
+                }`}
               >
-                <Globe className="h-3.5 w-3.5 text-primary sm:h-4 sm:w-4" />
+                <Globe className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${activeHoliday ? "text-[#c93728]" : "text-primary"}`} />
                 <span className="text-xs font-medium text-foreground/85 sm:text-sm">{t.langLabel}</span>
               </Button>
             </DropdownMenuTrigger>
@@ -682,30 +699,53 @@ export function Login() {
         {/* 主卡片区：垂直居中，弹起手机键盘时自然滚动不重叠 */}
         <main className="my-auto flex w-full justify-center py-5 sm:py-8">
           <div className="w-full max-w-[392px]">
-            <div className="relative overflow-hidden rounded-[28px] border border-border/80 bg-card/88 p-6 shadow-[0_24px_60px_-15px_rgba(46,16,101,0.16),0_8px_20px_-6px_rgba(15,23,42,0.06)] ring-1 ring-border/40 backdrop-blur-2xl sm:p-8">
+            <div className={`relative overflow-hidden rounded-[28px] p-6 sm:p-8 ${
+              activeHoliday
+                ? "login-holiday-card"
+                : "border border-border/80 bg-card/88 shadow-[0_24px_60px_-15px_rgba(46,16,101,0.16),0_8px_20px_-6px_rgba(15,23,42,0.06)] ring-1 ring-border/40 backdrop-blur-2xl"
+            }`}>
+              {activeHoliday ? (
+                <>
+                  <div className="login-holiday-ruyi-top" aria-hidden="true" />
+                  <div className="login-holiday-seal-row">
+                    <span className="login-holiday-seal">{activeHoliday.sealText}</span>
+                    <span className="login-holiday-seal-caption">{activeHoliday.caption}</span>
+                  </div>
+                </>
+              ) : null}
               <div className="mb-4 flex justify-center">
                 <div className="relative flex h-24 w-24 items-center justify-center">
-                  <div
-                    className="absolute h-20 w-20 rounded-full blur-2xl"
-                    style={{ background: "radial-gradient(circle, rgba(88, 43, 139, 0.35) 0%, rgba(168, 85, 247, 0.18) 50%, transparent 70%)" }}
-                  />
-                  <div
-                    className="absolute h-24 w-24 rounded-full blur-3xl"
-                    style={{ background: "radial-gradient(circle, rgba(88, 43, 139, 0.25) 0%, rgba(168, 85, 247, 0.12) 50%, transparent 70%)" }}
-                  />
-                  <div
-                    className="absolute h-28 w-28 rounded-full blur-3xl"
-                    style={{ background: "radial-gradient(circle, rgba(88, 43, 139, 0.18) 0%, rgba(168, 85, 247, 0.08) 50%, transparent 70%)" }}
-                  />
-                  <div
-                    className="absolute h-[72px] w-[72px] rounded-full blur-xl"
-                    style={{ background: "radial-gradient(circle, rgba(88, 43, 139, 0.4) 0%, rgba(168, 85, 247, 0.25) 40%, transparent 70%)" }}
-                  />
+                  {activeHoliday ? (
+                    <div className="login-holiday-logo-halo" aria-hidden="true" />
+                  ) : (
+                    <>
+                      <div
+                        className="absolute h-20 w-20 rounded-full blur-2xl"
+                        style={{ background: "radial-gradient(circle, rgba(88, 43, 139, 0.35) 0%, rgba(168, 85, 247, 0.18) 50%, transparent 70%)" }}
+                      />
+                      <div
+                        className="absolute h-24 w-24 rounded-full blur-3xl"
+                        style={{ background: "radial-gradient(circle, rgba(88, 43, 139, 0.25) 0%, rgba(168, 85, 247, 0.12) 50%, transparent 70%)" }}
+                      />
+                      <div
+                        className="absolute h-28 w-28 rounded-full blur-3xl"
+                        style={{ background: "radial-gradient(circle, rgba(88, 43, 139, 0.18) 0%, rgba(168, 85, 247, 0.08) 50%, transparent 70%)" }}
+                      />
+                      <div
+                        className="absolute h-[72px] w-[72px] rounded-full blur-xl"
+                        style={{ background: "radial-gradient(circle, rgba(88, 43, 139, 0.4) 0%, rgba(168, 85, 247, 0.25) 40%, transparent 70%)" }}
+                      />
+                    </>
+                  )}
                   <img
                     src={logoSrc}
                     alt="Dunyang Technology Logo"
                     className="relative z-10 h-[72px] w-[72px] object-contain"
-                    style={{ filter: "drop-shadow(0 0 10px rgba(88, 43, 139, 0.5))" }}
+                    style={{
+                      filter: activeHoliday
+                        ? "drop-shadow(0 3px 10px rgba(88, 43, 139, 0.25))"
+                        : "drop-shadow(0 0 10px rgba(88, 43, 139, 0.5))",
+                    }}
                   />
                 </div>
               </div>
@@ -739,7 +779,9 @@ export function Login() {
                       <div className="group relative">
                         <UserRound
                           aria-hidden="true"
-                          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-primary"
+                          className={`pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 transition-colors ${
+                            activeHoliday ? "group-focus-within:text-[#c93728]" : "group-focus-within:text-primary"
+                          }`}
                         />
                         <Input
                           id="username"
@@ -753,7 +795,9 @@ export function Login() {
                           autoCorrect="off"
                           spellCheck={false}
                           enterKeyHint="next"
-                          className="h-[46px] rounded-xl border border-input bg-input-background/80 pl-10 pr-3.5 shadow-none transition-all placeholder:text-muted-foreground hover:border-primary/50 focus-visible:border-primary focus-visible:bg-card focus-visible:ring-4 focus-visible:ring-primary/12"
+                          className={`h-[46px] rounded-xl border border-input bg-input-background/80 pl-10 pr-3.5 shadow-none transition-all placeholder:text-muted-foreground hover:border-primary/50 focus-visible:border-primary focus-visible:bg-card focus-visible:ring-4 focus-visible:ring-primary/12 ${
+                            activeHoliday ? "login-holiday-input" : ""
+                          }`}
                         />
                       </div>
                     </div>
@@ -764,7 +808,9 @@ export function Login() {
                           id="remember"
                           checked={rememberMe}
                           onCheckedChange={(checked) => setRememberMe(checked as boolean)}
-                          className="h-4 w-4 rounded border-slate-300 data-[state=checked]:border-primary data-[state=checked]:bg-primary"
+                          className={`h-4 w-4 rounded border-slate-300 data-[state=checked]:border-primary data-[state=checked]:bg-primary ${
+                            activeHoliday ? "login-holiday-checkbox" : ""
+                          }`}
                         />
                         <span className="ml-2 text-slate-600 transition-colors group-hover:text-primary">{t.remember}</span>
                       </label>
@@ -773,7 +819,11 @@ export function Login() {
                     <Button
                       type="submit"
                       disabled={loading || passkeyLoading}
-                      className="group h-[46px] w-full rounded-xl bg-gradient-to-b from-[color-mix(in_oklab,var(--primary)_92%,white)] to-primary text-[15px] font-semibold text-white shadow-[0_8px_20px_-4px_rgba(88,43,139,0.42),inset_0_1px_0_rgba(255,255,255,0.22)] transition-all hover:brightness-[1.03] hover:shadow-[0_10px_24px_-4px_rgba(88,43,139,0.5)] active:scale-[0.985]"
+                      className={`group h-[46px] w-full rounded-xl text-[15px] font-semibold transition-all active:scale-[0.985] ${
+                        activeHoliday
+                          ? "login-holiday-submit"
+                          : "bg-gradient-to-b from-[color-mix(in_oklab,var(--primary)_92%,white)] to-primary text-white shadow-[0_8px_20px_-4px_rgba(88,43,139,0.42),inset_0_1px_0_rgba(255,255,255,0.22)] hover:brightness-[1.03] hover:shadow-[0_10px_24px_-4px_rgba(88,43,139,0.5)]"
+                      }`}
                     >
                       {passkeyLoading ? (
                         <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{t.passkeyLoggingIn}</>
@@ -787,7 +837,7 @@ export function Login() {
 
                     {passkeyAvailable ? (
                       <div className="flex items-center justify-center gap-1.5 px-1 text-center text-xs leading-relaxed text-slate-500">
-                        <Fingerprint className="h-3.5 w-3.5 shrink-0 text-primary/75" />
+                        <Fingerprint className={`h-3.5 w-3.5 shrink-0 ${activeHoliday ? "text-[#1e564a]" : "text-primary/75"}`} />
                         <span>{t.passkeyAutoHint}</span>
                         <HelpTooltip label={t.passkeyTip} />
                       </div>
@@ -818,7 +868,9 @@ export function Login() {
                       <div className="group relative">
                         <LockKeyhole
                           aria-hidden="true"
-                          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-primary"
+                          className={`pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 transition-colors ${
+                            activeHoliday ? "group-focus-within:text-[#c93728]" : "group-focus-within:text-primary"
+                          }`}
                         />
                         <Input
                           id="password"
@@ -830,7 +882,9 @@ export function Login() {
                           autoComplete="current-password"
                           enterKeyHint="go"
                           autoFocus
-                          className="h-[46px] rounded-xl border border-input bg-input-background/80 pl-10 pr-11 shadow-none transition-all placeholder:text-muted-foreground hover:border-primary/50 focus-visible:border-primary focus-visible:bg-card focus-visible:ring-4 focus-visible:ring-primary/12"
+                          className={`h-[46px] rounded-xl border border-input bg-input-background/80 pl-10 pr-11 shadow-none transition-all placeholder:text-muted-foreground hover:border-primary/50 focus-visible:border-primary focus-visible:bg-card focus-visible:ring-4 focus-visible:ring-primary/12 ${
+                            activeHoliday ? "login-holiday-input" : ""
+                          }`}
                         />
                         <button
                           type="button"
@@ -849,7 +903,9 @@ export function Login() {
                           id="remember-password"
                           checked={rememberMe}
                           onCheckedChange={(checked) => setRememberMe(checked as boolean)}
-                          className="h-4 w-4 rounded border-slate-300 data-[state=checked]:border-primary data-[state=checked]:bg-primary"
+                          className={`h-4 w-4 rounded border-slate-300 data-[state=checked]:border-primary data-[state=checked]:bg-primary ${
+                            activeHoliday ? "login-holiday-checkbox" : ""
+                          }`}
                         />
                         <span className="ml-2 text-slate-600 transition-colors group-hover:text-primary">{t.remember}</span>
                       </label>
@@ -858,7 +914,11 @@ export function Login() {
                     <Button
                       type="submit"
                       disabled={loading || passkeyLoading}
-                      className="h-[46px] w-full rounded-xl bg-gradient-to-b from-[color-mix(in_oklab,var(--primary)_92%,white)] to-primary text-[15px] font-semibold text-white shadow-[0_8px_20px_-4px_rgba(88,43,139,0.42),inset_0_1px_0_rgba(255,255,255,0.22)] transition-all hover:brightness-[1.03] hover:shadow-[0_10px_24px_-4px_rgba(88,43,139,0.5)] active:scale-[0.985]"
+                      className={`h-[46px] w-full rounded-xl text-[15px] font-semibold transition-all active:scale-[0.985] ${
+                        activeHoliday
+                          ? "login-holiday-submit"
+                          : "bg-gradient-to-b from-[color-mix(in_oklab,var(--primary)_92%,white)] to-primary text-white shadow-[0_8px_20px_-4px_rgba(88,43,139,0.42),inset_0_1px_0_rgba(255,255,255,0.22)] hover:brightness-[1.03] hover:shadow-[0_10px_24px_-4px_rgba(88,43,139,0.5)]"
+                      }`}
                     >
                       {loading ? (
                         <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{t.loggingIn}</>
@@ -907,24 +967,28 @@ export function Login() {
 
               <div className="mt-5 flex items-center justify-center gap-2">
                 <span className="text-[11px] font-semibold tracking-wider text-slate-400">{t.version}</span>
-                <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground">{appVersion}</span>
+                <span className={`rounded-md px-2 py-0.5 font-mono text-[11px] ${
+                  activeHoliday ? "login-holiday-version-chip" : "bg-muted text-muted-foreground"
+                }`}>{appVersion}</span>
               </div>
             </div>
           </div>
         </main>
 
         {/* 底部版权与备案信息：随弹性流沉底，弹起手机键盘时不悬浮遮挡输入框 */}
-        <footer className="pt-2 text-center text-[11px] leading-relaxed text-slate-500 sm:text-xs">
+        <footer className={`pt-2 text-center text-[11px] leading-relaxed sm:text-xs ${
+          activeHoliday ? "text-[#7c6758]" : "text-slate-500"
+        }`}>
           <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5">
             <span>{t.copyrightNotice}</span>
-            <span className="text-slate-300">│</span>
+            <span className={activeHoliday ? "text-[#d6c0aa]" : "text-slate-300"}>│</span>
             <a className="underline-offset-2 transition-colors hover:text-foreground hover:underline" href="https://beian.miit.gov.cn/" target="_blank" rel="noreferrer">
               {t.icpNotice}
             </a>
           </p>
           <p className="mt-0.5 flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5">
             <span>{t.licenseLine}</span>
-            <span className="text-rose-500" aria-hidden="true">❤</span>
+            <span className={activeHoliday ? "text-[#c93728]" : "text-rose-500"} aria-hidden="true">❤</span>
             <a className="underline-offset-2 transition-colors hover:text-foreground hover:underline" href="https://github.com/rickyxu83/OMS-Platform" rel="noreferrer" target="_blank">
               github.com/rickyxu83/OMS-Platform
             </a>
