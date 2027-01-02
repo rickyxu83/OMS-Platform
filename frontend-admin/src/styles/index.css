@@ -341,3 +341,202 @@ button:disabled:has(.btn-loader) {
     animation: none;
   }
 }
+
+/* 登录页节日装扮（效果4 · 剪纸迎春 / 元旦新年快乐：仅在节日配置命中的日期挂载） */
+.login-holiday-shell {
+  background:
+    radial-gradient(circle at 50% 45%, rgba(255, 252, 245, 0.9) 0%, rgba(247, 232, 206, 0.7) 58%, rgba(239, 217, 184, 0.85) 100%),
+    #faf2e3;
+}
+.login-holiday-backdrop {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.login-holiday-paper-grain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.28;
+}
+.login-holiday-mandala-wrap {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: min(105vw, 760px);
+  height: min(105vw, 760px);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.16;
+}
+@keyframes login-holiday-mandala-turn {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.login-holiday-mandala-svg {
+  width: 100%;
+  height: 100%;
+  animation: login-holiday-mandala-turn 120s linear infinite;
+  filter: drop-shadow(0 6px 12px rgba(158, 34, 23, 0.25));
+}
+.login-holiday-corner {
+  position: fixed;
+  pointer-events: none;
+  z-index: 2;
+  filter: drop-shadow(0 6px 10px rgba(125, 36, 22, 0.16));
+}
+.login-holiday-corner-tl {
+  top: 0;
+  left: 0;
+  width: min(260px, 44vw);
+}
+.login-holiday-corner-br {
+  bottom: 0;
+  right: 0;
+  width: min(260px, 44vw);
+  transform: rotate(180deg);
+}
+@keyframes login-holiday-plum-breeze {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(-2.2deg); }
+}
+.login-holiday-plum-sway {
+  position: fixed;
+  top: 12px;
+  right: -8px;
+  width: min(280px, 46vw);
+  pointer-events: none;
+  z-index: 2;
+  transform-origin: top right;
+  animation: login-holiday-plum-breeze 8s ease-in-out infinite alternate;
+  filter: drop-shadow(0 4px 8px rgba(125, 36, 22, 0.15));
+}
+@media (max-width: 639px) {
+  .login-holiday-corner-tl,
+  .login-holiday-corner-br {
+    width: 34vw;
+    opacity: 0.85;
+  }
+  .login-holiday-plum-sway {
+    width: 38vw;
+    opacity: 0.88;
+  }
+}
+.login-holiday-petal-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+.login-holiday-card {
+  background: rgba(255, 252, 246, 0.94);
+  border: 1.5px solid rgba(201, 55, 40, 0.32);
+  box-shadow:
+    0 26px 56px -14px rgba(138, 52, 34, 0.2),
+    0 0 0 5px rgba(255, 251, 244, 0.72),
+    0 0 0 6px rgba(214, 156, 56, 0.35);
+  backdrop-filter: blur(18px);
+}
+.login-holiday-ruyi-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 10px;
+  background: repeating-linear-gradient(
+    90deg,
+    #c93728 0px, #c93728 18px,
+    #d69c38 18px, #d69c38 22px,
+    #1e564a 22px, #1e564a 30px,
+    #d69c38 30px, #d69c38 34px
+  );
+  opacity: 0.85;
+}
+.login-holiday-seal-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  margin-top: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+.login-holiday-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.16rem 0.5rem;
+  border-radius: 5px;
+  background: #c93728;
+  color: #fff8ed;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  box-shadow: 0 2px 6px rgba(201, 55, 40, 0.32);
+}
+.login-holiday-seal-caption {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #1e564a;
+  letter-spacing: 0.06em;
+}
+@keyframes login-holiday-halo-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.login-holiday-logo-halo {
+  position: absolute;
+  width: 78px;
+  height: 78px;
+  border-radius: 9999px;
+  border: 1.5px dashed rgba(214, 156, 56, 0.55);
+  background: radial-gradient(circle, rgba(214, 156, 56, 0.18) 0%, rgba(201, 55, 40, 0.06) 60%, transparent 72%);
+  animation: login-holiday-halo-spin 28s linear infinite;
+}
+.login-holiday-input {
+  border-color: rgba(180, 136, 98, 0.34);
+  background-color: #fdf9f1;
+}
+.login-holiday-input:hover {
+  border-color: rgba(201, 55, 40, 0.5);
+}
+.login-holiday-input:focus-visible {
+  border-color: #c93728;
+  background-color: #ffffff;
+  box-shadow: 0 0 0 4px rgba(201, 55, 40, 0.1);
+}
+.login-holiday-checkbox[data-state="checked"] {
+  border-color: #1e564a;
+  background-color: #1e564a;
+}
+.login-holiday-submit {
+  border: 1px solid rgba(214, 156, 56, 0.55);
+  background: linear-gradient(135deg, #256a5c 0%, #1a4b41 100%);
+  color: #fdf7ea;
+  box-shadow:
+    0 10px 22px -6px rgba(30, 86, 74, 0.42),
+    inset 0 1px 0 rgba(246, 221, 168, 0.4);
+}
+.login-holiday-submit:hover {
+  filter: brightness(1.08);
+  box-shadow:
+    0 12px 24px -6px rgba(30, 86, 74, 0.5),
+    inset 0 1px 0 rgba(246, 221, 168, 0.45);
+}
+.login-holiday-version-chip {
+  color: #8f4722;
+  background: rgba(214, 156, 56, 0.16);
+  border: 1px solid rgba(214, 156, 56, 0.3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-holiday-mandala-svg,
+  .login-holiday-plum-sway,
+  .login-holiday-logo-halo {
+    animation: none;
+  }
+}
